@@ -1809,17 +1809,6 @@ a.notif-item:hover { background: rgba(255,255,255,.05); }
   --gta-orange: #FF9B55;
   --card-border: rgba(255, 155, 85, 0.22);
 }
-:root.theme-gta body {
-  background:
-    radial-gradient(1100px 600px at 85% -10%, rgba(243, 106, 120, 0.20), transparent 60%),
-    radial-gradient(900px 520px at 5% 105%, rgba(255, 155, 85, 0.16), transparent 60%),
-    radial-gradient(800px 500px at 50% 40%, rgba(123, 32, 143, 0.28), transparent 70%),
-    var(--bg);
-  background-attachment: fixed;
-}
-:root.theme-gta .blob.b1 { background: var(--gta-purple); }
-:root.theme-gta .blob.b2 { background: var(--gta-orange); }
-:root.theme-gta .blob.b3 { background: var(--gta-coral); }
 :root.theme-gta .btn.primary { background: linear-gradient(120deg, #C9349B, #F36A78 55%, #FF9B55); text-shadow: 0 1px 2px rgba(59, 20, 107, 0.45); }
 :root.theme-gta .btn.primary:hover { box-shadow: 0 14px 34px -8px rgba(243, 106, 120, 0.6); }
 :root.theme-gta .gradient-text { background-image: linear-gradient(100deg, #C9349B, #F36A78 40%, #FF9B55 72%, #FFB458); }
@@ -2021,3 +2010,34 @@ body.wn-lock { overflow: hidden; }
 #tepkiler { scroll-margin-top: 84px; }
 
 .admin-quick { margin: 0 0 16px; padding: 14px 16px; border-radius: 16px; display: flex; flex-direction: column; gap: 10px; background: rgba(139,92,246,.14); border: 1px solid var(--accent-1); font-size: .88rem; line-height: 1.5; }
+
+.admin-dialog { position: fixed; inset: 0; z-index: 2100; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(5,3,12,.8); backdrop-filter: blur(8px); }
+.admin-dialog-card { width: min(430px, 100%); padding: 22px; border-radius: 20px; display: flex; flex-direction: column; gap: 12px; background: rgba(16,14,24,.98); border: 1px solid var(--card-border); }
+.admin-dialog-card h3 { margin: 0; font-family: var(--font-head); }
+.admin-dialog-card input { font: inherit; padding: 11px 13px; border-radius: 12px; background: rgba(255,255,255,.05); border: 1px solid var(--card-border); color: var(--text); }
+
+
+/* ==================== TEMA PALETLERİ: her tema 7 renk; köşelerde renkli parıltılar ==================== */
+:root { --p1: #4c1d95; --p1-rgb: 76, 29, 149; --p2: #8b5cf6; --p2-rgb: 139, 92, 246; --p3: #d946ef; --p3-rgb: 217, 70, 239; --p4: #ec4899; --p4-rgb: 236, 72, 153; --p5: #6366f1; --p5-rgb: 99, 102, 241; --p6: #22d3ee; --p6-rgb: 34, 211, 238; --p7: #38bdf8; --p7-rgb: 56, 189, 248; }
+:root.theme-ocean { --p1: #0c4a6e; --p1-rgb: 12, 74, 110; --p2: #0369a1; --p2-rgb: 3, 105, 161; --p3: #0ea5e9; --p3-rgb: 14, 165, 233; --p4: #06b6d4; --p4-rgb: 6, 182, 212; --p5: #22d3ee; --p5-rgb: 34, 211, 238; --p6: #5eead4; --p6-rgb: 94, 234, 212; --p7: #99f6e4; --p7-rgb: 153, 246, 228; }
+:root.theme-sunset { --p1: #7c2d12; --p1-rgb: 124, 45, 18; --p2: #c2410c; --p2-rgb: 194, 65, 12; --p3: #f97316; --p3-rgb: 249, 115, 22; --p4: #ec4899; --p4-rgb: 236, 72, 153; --p5: #f43f5e; --p5-rgb: 244, 63, 94; --p6: #fbbf24; --p6-rgb: 251, 191, 36; --p7: #fde68a; --p7-rgb: 253, 230, 138; }
+:root.theme-emerald { --p1: #064e3b; --p1-rgb: 6, 78, 59; --p2: #047857; --p2-rgb: 4, 120, 87; --p3: #10b981; --p3-rgb: 16, 185, 129; --p4: #34d399; --p4-rgb: 52, 211, 153; --p5: #14b8a6; --p5-rgb: 20, 184, 166; --p6: #a3e635; --p6-rgb: 163, 230, 53; --p7: #d9f99d; --p7-rgb: 217, 249, 157; }
+:root.theme-aurora { --p1: #134e4a; --p1-rgb: 19, 78, 74; --p2: #0d9488; --p2-rgb: 13, 148, 136; --p3: #2dd4bf; --p3-rgb: 45, 212, 191; --p4: #a78bfa; --p4-rgb: 167, 139, 250; --p5: #38bdf8; --p5-rgb: 56, 189, 248; --p6: #f0abfc; --p6-rgb: 240, 171, 252; --p7: #e879f9; --p7-rgb: 232, 121, 249; }
+:root.theme-royal { --p1: #451a03; --p1-rgb: 69, 26, 3; --p2: #b45309; --p2-rgb: 180, 83, 9; --p3: #eab308; --p3-rgb: 234, 179, 8; --p4: #dc2626; --p4-rgb: 220, 38, 38; --p5: #f97316; --p5-rgb: 249, 115, 22; --p6: #fde047; --p6-rgb: 253, 224, 71; --p7: #fef3c7; --p7-rgb: 254, 243, 199; }
+:root.theme-gta { --p1: #3B146B; --p1-rgb: 59, 20, 107; --p2: #7B208F; --p2-rgb: 123, 32, 143; --p3: #C9349B; --p3-rgb: 201, 52, 155; --p4: #F36A78; --p4-rgb: 243, 106, 120; --p5: #F87572; --p5-rgb: 248, 117, 114; --p6: #FF9B55; --p6-rgb: 255, 155, 85; --p7: #FFB458; --p7-rgb: 255, 180, 88; }
+
+/* sol alt · sağ alt · sağ üst · sol üst · orta: seçili temanın renkleriyle */
+body {
+  background:
+    radial-gradient(900px 540px at 0% 100%, rgba(var(--p3-rgb), .26), transparent 62%),
+    radial-gradient(900px 540px at 100% 100%, rgba(var(--p6-rgb), .24), transparent 62%),
+    radial-gradient(1000px 560px at 100% 0%, rgba(var(--p5-rgb), .20), transparent 60%),
+    radial-gradient(900px 500px at 0% 0%, rgba(var(--p2-rgb), .22), transparent 60%),
+    radial-gradient(800px 480px at 50% 45%, rgba(var(--p4-rgb), .12), transparent 70%),
+    var(--bg);
+  background-attachment: fixed;
+}
+.blob.b1 { background: var(--p3); }
+.blob.b2 { background: var(--p6); }
+.blob.b3 { background: var(--p4); }
+

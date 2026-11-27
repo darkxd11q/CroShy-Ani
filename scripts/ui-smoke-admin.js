@@ -138,6 +138,33 @@ const resp = (status, body) => ({ ok: status < 400, status, json: async () => bo
     check('[onaylı] eşleşme yoksa "Eşleşen anı yok" yazar', /Eşleşen anı yok/.test(w.document.getElementById('approved-list').textContent) && cards() === 0);
   }
 
+  // ================= ÜST ÇUBUK: NORMAL HESABI BAĞLA / GEÇ (acil durum hesabı dahil) =================
+  {
+    const mkAdmin = (myAdmin) => {
+      const h = ejs.render(fs.readFileSync(P + '/views/admin.ejs', 'utf8'), { ...base, adminRole: 'superadmin', myAdmin }, { filename: P + '/views/admin.ejs' });
+      const win3 = new JSDOM(strip(h), { url: 'http://localhost/admin', pretendToBeVisual: true, runScripts: 'outside-only' }).window;
+      const c3 = []; win3.alert = () => {}; win3.confirm = () => true;
+      const navs3 = []; win3.CROSHY_NAVIGATE = (u) => navs3.push(u);
+      win3.HTMLMediaElement.prototype.play = () => Promise.resolve(); win3.HTMLMediaElement.prototype.pause = () => {};
+      win3.fetch = async (url, o = {}) => { c3.push({ url, body: o.body ? JSON.parse(o.body) : null }); return resp(200, { ok: true, redirect: '/' }); };
+      win3.eval(fs.readFileSync(P + '/public/js/lightbox.js', 'utf8') + '\n' + fs.readFileSync(P + '/public/js/admin.js', 'utf8'));
+      return { win3, c3, navs3 };
+    };
+    let t = mkAdmin({ isDb: false, totpEnabled: false, mustChange: false, canLink: true, linkedUser: null });
+    check('[kolay giriş] acil durum (.env) hesabında da üst çubukta "🔗 Normal hesabımı bağla" var, geçiş düğmesi henüz yok', !!t.win3.document.getElementById('linkUserHeader') && !t.win3.document.getElementById('switchToUser'));
+    t.win3.document.getElementById('linkUserHeader').click();
+    const dlg = t.win3.document.querySelector('.admin-dialog');
+    check('[kolay giriş] tıklayınca kullanıcı adı + şifre penceresi açılır', !!dlg && dlg.querySelectorAll('input').length === 2);
+    const ins = dlg.querySelectorAll('input'); ins[0].value = 'ayse'; ins[1].value = 'Sifre12345!';
+    dlg.querySelector('form').dispatchEvent(new t.win3.Event('submit', { cancelable: true })); await tick();
+    check('[kolay giriş] bağlama isteği doğru bilgilerle gider', t.c3.some((c) => c.url === '/api/identity/link-user' && c.body.username === 'ayse' && c.body.password === 'Sifre12345!'));
+    t = mkAdmin({ isDb: false, totpEnabled: false, mustChange: false, canLink: true, linkedUser: 'ayse' });
+    check('[kolay giriş] bağlıysa üst çubukta "👤 Normal hesabıma geç" var, bağla düğmesi yok', !!t.win3.document.getElementById('switchToUser') && !t.win3.document.getElementById('linkUserHeader'));
+    t.win3.document.getElementById('switchToUser').click(); await tick();
+    check('[kolay giriş] tıklayınca şifresiz geçilir (to=user) ve ana sayfaya gidilir', t.c3.some((c) => c.url === '/api/identity/switch' && c.body.to === 'user') && t.navs3[0] === '/');
+    check('[kolay giriş] Hesabım kartında da bağlama bölümü var (acil durum hesabı için)', /Normal hesabım \(şifresiz geçiş\)/.test(t.win3.document.body.textContent));
+  }
+
   const ok = results.every(Boolean);
   console.log('\n' + (ok ? 'ADMIN + ŞİKAYET ARAYÜZ KONTROLLERİ GEÇTİ ✅' : 'BAŞARISIZ KONTROLLER VAR ❌') + ` (${results.filter(Boolean).length}/${results.length})`);
   process.exit(ok ? 0 : 1);

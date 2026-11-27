@@ -3,6 +3,7 @@ const { adminGuard, adminLoginLimiter, app, asyncRoute, clearRememberCookie, cry
 const recovery = require('../../recovery');
 const { LATEST: LATEST_RELEASE } = require('../releases');
 const admins = require('../../admins');
+const { computeSwitchInfo } = require('../lib/identity');
 const totp = require('../lib/totp');
 const { record: auditRecord } = require('../audit');
 
@@ -281,20 +282,13 @@ async function switchInfo(req) {
   const sess = req.session;
   if (!sess) return { canSwitch: null, switchNeedsTotp: false };
   if (sess.sw && Date.now() - sess.sw.at < 60 * 1000) return sess.sw.value;
-  let value = { canSwitch: null, switchNeedsTotp: false };
   try {
-    if (sess.userId) {
-      const a = await admins.findByLinkedUser(sess.userId);
-      if (a && !a.disabled) value = { canSwitch: 'admin', switchNeedsTotp: !!a.totpEnabled };
-    } else if (sess.isAdmin && sess.adminId) {
-      const a = await admins.findById(sess.adminId);
-      if (a && !a.disabled && a.linkedUserId) value = { canSwitch: 'user', switchNeedsTotp: false };
-    }
+    const value = await computeSwitchInfo(sess);
+    sess.sw = { at: Date.now(), value };
+    return value;
   } catch {
-    return value; // veritabanı sorunu: önbelleğe alma
+    return { canSwitch: null, switchNeedsTotp: false }; // veritabanı sorunu: önbelleğe alma
   }
-  sess.sw = { at: Date.now(), value };
-  return value;
 }
 
 app.get(

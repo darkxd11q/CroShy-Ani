@@ -18,6 +18,7 @@
   };
 
   function show(release) {
+    if (document.querySelector('.wn-overlay')) return;
     const slides = release.slides || [];
     if (!slides.length) return;
     let i = 0;
@@ -156,6 +157,25 @@
     };
     tick();
   }
+
+  // Her sayfanın altında "📣 Neler yeni?" — duyuruyu istediğin zaman tekrar aç
+  function addFooterLink() {
+    const f = document.querySelector('footer.site');
+    if (!f || f.querySelector('.wn-link')) return;
+    const a = el('a', 'wn-link', '📣 Neler yeni?');
+    a.href = '#';
+    a.addEventListener('click', (e) => {
+      e.preventDefault();
+      if (document.querySelector('.wn-overlay')) return;
+      fetch('/api/whats-new?force=1')
+        .then((r) => r.json())
+        .then((d) => d.release && show(d.release))
+        .catch(() => {});
+    });
+    f.appendChild(document.createTextNode(' · '));
+    f.appendChild(a);
+  }
+  addFooterLink();
 
   fetch('/api/whats-new?seen=' + encodeURIComponent(store.get()) + (force ? '&force=1' : ''))
     .then((r) => r.json())

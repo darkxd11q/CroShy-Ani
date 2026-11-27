@@ -51,3 +51,38 @@ test('profil sayfasında GTA 6 seçeneği herkese açık, 7 renkli önizleme ile
   assert.ok(/disabled/.test(ocean), 'Okyanus kilitli olmalı');
   assert.ok(html.includes('Diğer temalar'));
 });
+
+const THEME_IDS = ['', 'ocean', 'sunset', 'emerald', 'aurora', 'royal', 'gta'];
+
+test('her tema (varsayılan dahil) 7 renkli palete sahip ve köşe parıltıları temanın renklerini kullanır', () => {
+  const css = fs.readFileSync(path.join(__dirname, '..', 'public', 'css', 'style.css'), 'utf8');
+  const section = css.slice(css.indexOf('TEMA PALETLERİ'));
+  for (const t of THEME_IDS) {
+    const sel = t === '' ? ':root {' : `:root.theme-${t} {`;
+    const i = section.indexOf(sel);
+    assert.ok(i >= 0, 'palet yok: ' + (t || 'varsayılan'));
+    const block = section.slice(i, section.indexOf('}', i));
+    for (let n = 1; n <= 7; n++) {
+      assert.match(block, new RegExp(`--p${n}:\\s*#[0-9a-fA-F]{6};\\s*--p${n}-rgb:\\s*\\d+, \\d+, \\d+;`), `${t || 'varsayılan'}: --p${n} eksik`);
+    }
+    const hexes = [...block.matchAll(/--p\d:\s*(#[0-9a-fA-F]{6})/g)].map((m) => m[1].toLowerCase());
+    assert.equal(new Set(hexes).size, 7, (t || 'varsayılan') + ': 7 FARKLI renk olmalı');
+  }
+  // dört köşe + orta parıltı, paletteki renklerle
+  for (const corner of ['at 0% 100%', 'at 100% 100%', 'at 100% 0%', 'at 0% 0%', 'at 50% 45%']) assert.ok(section.includes(corner), 'köşe parıltısı yok: ' + corner);
+  assert.match(section, /\.blob\.b1 \{ background: var\(--p3\); \}/);
+  assert.ok(!/:root\.theme-gta body/.test(css), 'GTA\'ya özel gövde kuralı kalmamalı (ortak kural kullanılır)');
+});
+
+test('profil tema seçicisinde her temanın önizlemesi en az 6 renkli', () => {
+  const ejs = require('ejs');
+  const html = ejs.render(fs.readFileSync(path.join(__dirname, '..', 'views', 'profile.ejs'), 'utf8'), {
+    username: 'ayse', bio: '', BADGE_INFO: {}, BADGE_ORDER: [], badges: ['member'], createdAt: Date.now(), totalCount: 0, approvedCount: 0, pendingCount: 0, totalLikes: 0, items: [],
+    limits: { imageBytes: 1, videoBytes: 1, videoDurationSec: 150, unlimited: false, premium: false }, hasCustomLimits: false, error: null, success: null, theme: null,
+    renderName: (n) => n, premium: true, canThemes: true, allowedThemes: ['gta', 'ocean', 'sunset', 'emerald', 'aurora', 'royal'], rewardExpiry: 0, avatarUrl: null, canGif: false,
+    nameChange: { used: 0, remaining: 2, nextAt: null }, nameStyle: null, canStyleName: false,
+  }, { filename: path.join(__dirname, '..', 'views', 'profile.ejs') });
+  const options = [...html.matchAll(/<button[^>]*name="theme"[^>]*value="([^"]*)"[^>]*>([\s\S]*?)<\/button>/g)];
+  assert.equal(options.length, 7);
+  for (const [, id, inner] of options) assert.ok((inner.match(/<span style="background:/g) || []).length >= 6, `${id || 'varsayılan'} önizlemesi 6 renkten az`);
+});

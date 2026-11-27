@@ -17,7 +17,7 @@ const win = (html, url) => new JSDOM(html, { url: url || 'http://localhost/', pr
 (async () => {
   // ================= GÜNCELLEME DUYURUSU =================
   async function news(opts = {}) {
-    const w = win('<body></body>', opts.url || 'http://localhost/');
+    const w = win(opts.html || '<body></body>', opts.url || 'http://localhost/');
     const calls = [];
     w.matchMedia = () => ({ matches: !!opts.reduced });
     w.fetch = async (url, o = {}) => { calls.push({ url: String(url), body: o.body ? JSON.parse(o.body) : null }); return resp(200, opts.reply || { release: LATEST, latestId: LATEST.id }); };
@@ -47,8 +47,15 @@ const win = (html, url) => new JSDOM(html, { url: url || 'http://localhost/', pr
   check('[duyuru] "hareketi azalt" ayarında parçacık animasyonu YOK, içerik var', !!n.$('.wn-overlay') && n.$$('.wn-p').length === 0);
   n = await news({ url: 'http://localhost/admin' });
   check('[duyuru] admin/giriş/yükleme sayfalarında hiç istek atılmaz, açılmaz', n.calls.length === 0 && !n.$('.wn-overlay'));
-  n = await news({ reply: { release: null, latestId: LATEST.id, firstVisit: true } });
-  check('[duyuru] siteyi ilk kez gören misafire gösterilmez, sürüm işaretlenir', !n.$('.wn-overlay') && n.w.localStorage.getItem('croshy_seen_release') === LATEST.id);
+  n = await news({ reply: { release: null, latestId: LATEST.id } });
+  check('[duyuru] sunucu "gösterme" derse (bu sürümü zaten görmüş) açılmaz, sürüm işaretlenir', !n.$('.wn-overlay') && n.w.localStorage.getItem('croshy_seen_release') === LATEST.id);
+  n = await news();
+  check('[duyuru] hiç kaydı olmayan ziyaretçi (misafir/admin) de duyuruyu GÖRÜR', !!n.$('.wn-overlay') && n.calls[0].url === '/api/whats-new?seen=');
+  n = await news({ html: '<body><footer class="site">CroShy Anı</footer></body>', reply: { release: null, latestId: LATEST.id }, seen: LATEST.id });
+  check('[duyuru] sayfa altında "📣 Neler yeni?" bağlantısı var; zaten görmüş olsa da tıklayınca tekrar açar', !n.$('.wn-overlay') && !!n.$('.wn-link'));
+  n.w.fetch = async (url) => { n.calls.push({ url: String(url) }); return resp(200, { release: LATEST, latestId: LATEST.id }); };
+  n.$('.wn-link').click(); await sleep(60);
+  check('[duyuru] bağlantı force=1 ile istek atar ve duyuruyu açar', /force=1/.test(n.calls[n.calls.length - 1].url) && !!n.$('.wn-overlay'));
   n = await news({ url: 'http://localhost/?whatsnew=1', seen: LATEST.id });
   check('[duyuru] ?whatsnew=1 önizleme isteği force ile gider', /force=1/.test(n.calls[0].url) && !!n.$('.wn-overlay'));
 

@@ -59,7 +59,8 @@
         </div>
       </div>
       <a href="/" class="btn ghost">Siteyi Gör</a>
-      <% if (myAdmin.linkedUser) { %><button type="button" class="btn small" id="switchToUser" title="Şifresiz: normal hesabına geç">👤 Normal hesabıma geç</button><% } %>
+      <% if (myAdmin.linkedUser) { %><button type="button" class="btn small" id="switchToUser" title="Şifresiz: normal hesabına geç">👤 Normal hesabıma geç</button>
+      <% } else if (myAdmin.canLink) { %><button type="button" class="btn small" id="linkUserHeader" title="Normal hesabını bir kez bağla; sonra şifresiz geçersin">🔗 Normal hesabımı bağla</button><% } %>
       <form method="POST" action="/admin/logout">
         <button type="submit" class="btn small">Çıkış Yap</button>
       </form>
@@ -146,7 +147,7 @@
           <button type="button" class="btn primary small" id="pwChangeBtn">Güncelle</button>
         </div>
       <% } %>
-      <% if (myAdmin.isDb) { %>
+      <% if (myAdmin.canLink) { %>
         <h3 style="margin:22px 0 8px; font-size:.95rem;">👤 Normal hesabım (şifresiz geçiş)</h3>
         <% if (myAdmin.linkedUser) { %>
           <p class="profile-section-sub">Bağlı hesap: <strong><%= myAdmin.linkedUser %></strong>. İki hesap arasında şifre yazmadan tek tuşla geçebilirsin (normal hesabın menüsünde "🛡️ Admin paneline geç" görünür<%= myAdmin.totpEnabled ? '; 2 adımlı doğrulaman açık olduğu için kod istenir' : '' %>).</p>

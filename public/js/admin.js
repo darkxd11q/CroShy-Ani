@@ -854,3 +854,64 @@ document.querySelectorAll('[data-report-action]').forEach((btn) => {
     });
   }
 })();
+
+
+// ---------- Üst çubuktan: "Normal hesabımı bağla" penceresi (acil durum hesabı dahil tüm yöneticiler) ----------
+(function () {
+  const btn = document.getElementById('linkUserHeader');
+  if (!btn) return;
+  const el = (tag, cls, text) => {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  };
+  btn.addEventListener('click', () => {
+    if (document.querySelector('.admin-dialog')) return;
+    const ov = el('div', 'admin-dialog');
+    const form = el('form', 'admin-dialog-card');
+    const name = el('input');
+    name.type = 'text';
+    name.placeholder = 'Normal hesap kullanıcı adı';
+    name.autocomplete = 'off';
+    name.required = true;
+    const pw = el('input');
+    pw.type = 'password';
+    pw.placeholder = 'Normal hesap şifresi';
+    pw.autocomplete = 'off';
+    pw.required = true;
+    const msg = el('div', 'avatar-status');
+    msg.setAttribute('role', 'status');
+    const row = el('div');
+    row.style.cssText = 'display:flex; gap:8px; justify-content:flex-end;';
+    const ok = el('button', 'btn primary small', 'Bağla');
+    ok.type = 'submit';
+    const cancel = el('button', 'btn ghost small', 'Vazgeç');
+    cancel.type = 'button';
+    cancel.addEventListener('click', () => ov.remove());
+    row.append(cancel, ok);
+    form.append(
+      el('h3', null, '🔗 Normal hesabını bağla'),
+      el('p', 'profile-section-sub', 'Anı paylaştığın normal hesabını bir kez bağla; sonra iki hesap arasında ŞİFRE YAZMADAN tek tuşla geçersin. Şifre yalnızca doğrulama için kullanılır, saklanmaz.'),
+      name,
+      pw,
+      msg,
+      row
+    );
+    ov.appendChild(form);
+    document.body.appendChild(ov);
+    name.focus();
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      ok.disabled = true;
+      try {
+        await adminFetch('/api/identity/link-user', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: name.value, password: pw.value }) });
+        window.location.reload();
+      } catch (err) {
+        msg.textContent = err.message;
+        msg.className = 'avatar-status err';
+        ok.disabled = false;
+      }
+    });
+  });
+})();

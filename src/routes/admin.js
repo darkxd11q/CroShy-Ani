@@ -72,7 +72,10 @@ app.get(
     const approvedItems = approvedRaw.items.map((i) => ({ ...i, likes: pageLikes[i.id] || 0 }));
     const approvedTotal = approvedRaw.total;
 
-    const linkedUserName = myAdminRecord && myAdminRecord.linkedUserId ? ((await users.findUserById(myAdminRecord.linkedUserId).catch(() => null)) || {}).username || null : null;
+    // Normal hesap bağlantısı: kişisel yönetici hesabı VE .env'deki ana admin hesabı için
+    const adminKey = require('../lib/identity').adminKeyOf(req.session);
+    const idLink = adminKey ? await require('../../identityLinks').findByAdmin(adminKey).catch(() => null) : null;
+    const linkedUserName = idLink ? ((await users.findUserById(idLink.userId).catch(() => null)) || {}).username || null : null;
     res.render('admin', {
       pending,
       approvedCount,
@@ -91,6 +94,7 @@ app.get(
         totpEnabled: !!(myAdminRecord && myAdminRecord.totpEnabled),
         mustChange: !!(myAdminRecord && myAdminRecord.mustChangePassword),
         linkedUser: linkedUserName,
+        canLink: !!adminKey,
       },
       deleteRetentionMs: DELETE_RETENTION_MS,
       username: req.session.username || 'admin',
