@@ -2041,3 +2041,32 @@ body {
 .blob.b2 { background: var(--p6); }
 .blob.b3 { background: var(--p4); }
 
+
+
+/* ==================== Göreceli zaman + çift tıkla beğen ==================== */
+.memory-card .card-time { margin-left: 8px; font-size: .72rem; font-weight: 400; color: rgba(255,255,255,.72); white-space: nowrap; }
+.memory-card .card-time::before { content: '·'; margin-right: 6px; }
+.comment-head time, .memory-owner time { cursor: help; }
+.memory-card, .memory-media { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.memory-media { position: relative; }
+.memory-media img { user-select: none; -webkit-user-drag: none; }
+.dt-heart {
+  position: absolute; left: 50%; top: 50%; z-index: 6; pointer-events: none;
+  font-size: clamp(72px, 20vw, 128px); line-height: 1;
+  transform: translate(-50%, -50%) scale(0); opacity: 0;
+  filter: drop-shadow(0 8px 26px rgba(236, 72, 153, .7));
+  animation: dt-heart .9s cubic-bezier(.17, .89, .32, 1.28) forwards;
+}
+.dt-heart svg { display: block; }
+@keyframes dt-heart {
+  0%   { transform: translate(-50%, -50%) scale(0);   opacity: 0; }
+  15%  { transform: translate(-50%, -50%) scale(1.25); opacity: 1; }
+  30%  { transform: translate(-50%, -50%) scale(.95); }
+  45%  { transform: translate(-50%, -50%) scale(1.05); opacity: 1; }
+  80%  { transform: translate(-50%, -62%) scale(1);   opacity: 1; }
+  100% { transform: translate(-50%, -90%) scale(1.1); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dt-heart { animation: dt-heart-rm .7s ease forwards; transform: translate(-50%, -50%) scale(1); }
+  @keyframes dt-heart-rm { 0% { opacity: 0; } 20%, 70% { opacity: 1; } 100% { opacity: 0; } }
+}

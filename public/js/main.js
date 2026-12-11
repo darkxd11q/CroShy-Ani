@@ -154,7 +154,7 @@ function renderRow(item, index) {
         </button>
         <div class="overlay">
           <div class="meta">
-            <div class="name card-uploader">${avatarHtml}<a href="/u/${encodeURIComponent(item.uploaderName)}" class="uploader-link">${styledName(item.uploaderName, item.uploaderStyle)}</a></div>
+            <div class="name card-uploader">${avatarHtml}<a href="/u/${encodeURIComponent(item.uploaderName)}" class="uploader-link">${styledName(item.uploaderName, item.uploaderStyle)}</a>${renderTime(item.createdAt)}</div>
             ${item.caption ? `<div class="caption">${richCaption(item.caption)}</div>` : ''}
             <a class="comment-chip" href="/m/${encodeURIComponent(item.id)}#comments" aria-label="Yorumlar">💬 ${item.commentCount || 0}</a>
           </div>
@@ -162,6 +162,53 @@ function renderRow(item, index) {
       </div>
     </div>
   `;
+}
+
+// Kartın üst kısmındaki göreceli zaman ("2s", "3g", "12 Kas"); üzerine gelince tam tarih-saat
+function renderTime(ts) {
+  const T = window.CroshyTime;
+  if (!T || !Number.isFinite(Number(ts))) return '';
+  return `<time class="card-time" datetime="${escapeHtml(new Date(ts).toISOString())}" title="${escapeHtml(T.formatFullDate(ts))}" data-ts="${Number(ts)}">${escapeHtml(T.formatRelativeTime(ts))}</time>`;
+}
+
+// ---- Çift tıkla / çift dokun = beğen (Instagram gibi) ----
+const HEART_SVG = '<svg viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true"><defs><linearGradient id="dtg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fb7185"/><stop offset="1" stop-color="#ec4899"/></linearGradient></defs><path fill="url(#dtg)" d="M12 21s-7.5-4.7-10-9.5C.4 8 2.4 4.5 6 4.5c2 0 3.4 1 4 2.2.6-1.2 2-2.2 4-2.2 3.6 0 5.6 3.5 4 7C19.5 16.3 12 21 12 21z"/></svg>';
+function showHeart(container) {
+  const h = document.createElement('span');
+  h.className = 'dt-heart';
+  h.setAttribute('aria-hidden', 'true');
+  h.innerHTML = HEART_SVG;
+  container.appendChild(h);
+  setTimeout(() => h.remove(), 1000);
+}
+// Tek tıklama (anı sayfasını açar) çift tıklamayla karışmasın diye ~300 ms beklenir
+const DOUBLE_TAP_MS = 300;
+let tapTimer = null;
+let lastTap = { card: null, at: 0 };
+function cardTap(card, e) {
+  const item = items[Number(card.dataset.index)];
+  if (!item) return;
+  if (e && (e.ctrlKey || e.metaKey || e.button === 1)) return goMemory(item, e); // yeni sekmede aç: gecikmesiz
+  const now = Date.now();
+  if (tapTimer && lastTap.card === card && now - lastTap.at <= DOUBLE_TAP_MS) {
+    clearTimeout(tapTimer);
+    tapTimer = null;
+    lastTap = { card: null, at: 0 };
+    return doubleTapLike(card, item);
+  }
+  clearTimeout(tapTimer);
+  lastTap = { card, at: now };
+  tapTimer = setTimeout(() => {
+    tapTimer = null;
+    goMemory(item, null);
+  }, DOUBLE_TAP_MS);
+}
+async function doubleTapLike(card, item) {
+  if (item.likedByMe) return showHeart(card); // zaten beğenilmiş: beğeniyi KALDIRMA, yalnızca animasyon
+  const btn = card.querySelector('.like-btn');
+  if (!btn || btn.disabled) return;
+  await handleLike(btn); // giriş yoksa giriş penceresi açılır
+  if (item.likedByMe) showHeart(card);
 }
 
 // Karta tıklayınca yorumların ve tepkilerin olduğu anı sayfası AÇILIR (doğrudan o bölüme kaydırılır)
@@ -196,7 +243,7 @@ TIMELINE.addEventListener('click', (e) => {
   }
   if (e.target.closest('a')) return; // gönderen profili / yorumlar: normal gezinme
   const card = e.target.closest('.memory-card');
-  if (card && items[Number(card.dataset.index)]) goMemory(items[Number(card.dataset.index)], e);
+  if (card && items[Number(card.dataset.index)]) cardTap(card, e);
 });
 TIMELINE.addEventListener('keydown', (e) => {
   if ((e.key === 'Enter' || e.key === ' ') && e.target.classList && e.target.classList.contains('memory-card')) {

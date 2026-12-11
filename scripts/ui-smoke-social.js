@@ -33,6 +33,7 @@ const resp = (status, body) => ({ ok: status < 400, status, json: async () => bo
     if (url === '/api/comments/9/delete') return resp(200, { ok: true });
     return resp(200, {});
   };
+  w.eval(fs.readFileSync(P + '/public/js/time-ago.js', 'utf8'));
   w.eval(fs.readFileSync(P + '/public/js/reaction-picker.js', 'utf8'));
   w.eval(fs.readFileSync(P + '/public/js/save-menu.js', 'utf8'));
   w.eval(fs.readFileSync(P + '/public/js/memory-page.js', 'utf8'));
@@ -57,6 +58,18 @@ const resp = (status, body) => ({ ok: status < 400, status, json: async () => bo
   check('[anı] yorum silindi, sayaç 0', !$('#commentList .comment') && $('#commentCount').textContent === '0');
   $('#shareBtn').click(); await tick();
   check('[anı] paylaş: bağlantı panoya kopyalandı', copied === 'https://x.com/m/abc' && /kopyalandı/.test($('#shareBtn').textContent));
+  // ---- fotoğrafa çift tıkla = beğen ----
+  const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
+  const likePosts = () => calls.filter((c) => c.url === '/api/like/abc').length;
+  mode['/api/like/abc'] = resp(200, { liked: true, count: 5 });
+  const photo = $('.memory-media'); const p0 = likePosts();
+  photo.click(); await sleepMs(500); photo.click(); await tick();
+  check('[anı] fotoğrafa TEK tıklama beğenmez (iki tıklama arası 300 ms\'den uzun)', likePosts() === p0 && !$('.memory-media .dt-heart'));
+  photo.click(); photo.click(); await tick(12);
+  check('[anı] fotoğrafa çift tıklama beğenir, düğme/sayı güncellenir, kalp animasyonu çıkar', likePosts() === p0 + 1 && $('#memoryLike').classList.contains('liked') && $('#likeCount').textContent === '5' && !!$('.memory-media .dt-heart'));
+  photo.click(); photo.click(); await tick(12);
+  check('[anı] zaten beğenilmişken çift tıklama beğeniyi KALDIRMAZ (yeni istek yok), kalp yine çıkar', likePosts() === p0 + 1 && $('#memoryLike').classList.contains('liked') && w.document.querySelectorAll('.memory-media .dt-heart').length >= 1);
+  delete mode['/api/like/abc'];
   mode['/api/like/abc'] = resp(401, {}); $('#memoryLike').click(); await tick();
   check('[anı] misafir beğenince giriş penceresi', modal === 1);
   mode['/api/memory/abc/comments'] = resp(429, { error: 'Çok hızlı yorum yazıyorsun.' });

@@ -9,4 +9,10 @@ function nextMidnightTR(now = Date.now()) {
   return startOfTodayTR(now) + DAY_MS;
 }
 
-module.exports = { startOfTodayTR, nextMidnightTR, TR_OFFSET_MS, DAY_MS };
+// Göreceli zaman: tarayıcıdaki public/js/time-ago.js ile AYNI kod (tek kaynak)
+const timeAgo = require('../../public/js/time-ago.js');
+const formatRelativeTime = timeAgo.formatRelativeTime;
+// Sunucuda <time title="..."> için tam tarih-saat Türkiye saatiyle yazılır
+const formatFullDate = (date) => timeAgo.formatFullDate(date, { timeZone: 'Europe/Istanbul' });
+
+module.exports = { startOfTodayTR, nextMidnightTR, TR_OFFSET_MS, DAY_MS, formatRelativeTime, formatFullDate };

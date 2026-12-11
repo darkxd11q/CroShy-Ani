@@ -1,6 +1,8 @@
 <%
   var replies = c.replies || [];
   var pinned = !!c.pinnedAt;
+  var _rel = locals.formatRelativeTime || function (t) { return new Date(t).toLocaleDateString('tr-TR'); };
+  var _full = locals.formatFullDate || function (t) { return new Date(t).toLocaleString('tr-TR'); };
 %>
 <li class="comment<%= isReply ? ' is-reply' : '' %><%= pinned ? ' is-pinned' : '' %>" data-id="<%= c.id %>">
   <% if (c.avatarUrl) { %><img class="comment-avatar" src="<%= c.avatarUrl %>" alt="" /><% } else { %><span class="comment-avatar fallback"><%= c.username.charAt(0).toUpperCase() %></span><% } %>
@@ -9,7 +11,7 @@
     <div class="comment-head">
       <a href="/u/<%= encodeURIComponent(c.username) %>" class="comment-author"><%- c.nameHtml %></a>
       <% if (c.byOwner) { %><span class="comment-owner-tag">anı sahibi</span><% } %>
-      <time><%= new Date(c.createdAt).toLocaleString('tr-TR') %></time>
+      <time datetime="<%= new Date(c.createdAt).toISOString() %>" title="<%= _full(c.createdAt) %>" data-ts="<%= c.createdAt %>"><%= _rel(c.createdAt) %></time>
       <% if (loggedIn && !c.isMine) { %><button type="button" class="comment-report" data-report-comment="<%= c.id %>" aria-label="Yorumu şikayet et">🚩</button><% } %>
       <% if (c.canDelete) { %><button type="button" class="comment-del" data-del="<%= c.id %>" aria-label="Yorumu sil">🗑️</button><% } %>
     </div>

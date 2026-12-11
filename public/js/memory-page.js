@@ -38,19 +38,46 @@
     setTimeout(align, 400);
   }
 
-  // ---- Beğeni ----
+  // ---- Beğeni (düğme ve fotoğrafa çift tıklama AYNI işlevi kullanır) ----
   const likeBtn = document.getElementById('memoryLike');
-  if (likeBtn) {
-    likeBtn.addEventListener('click', async () => {
-      likeBtn.disabled = true;
-      try {
-        const d = await api('/api/like/' + id);
-        likeBtn.classList.toggle('liked', d.liked);
-        likeBtn.setAttribute('aria-pressed', d.liked ? 'true' : 'false');
-        likeBtn.querySelector('.heart').textContent = d.liked ? '❤️' : '🤍';
-        document.getElementById('likeCount').textContent = d.count;
-      } catch {}
-      likeBtn.disabled = false;
+  async function toggleLike() {
+    if (!likeBtn || likeBtn.disabled) return null;
+    likeBtn.disabled = true;
+    let liked = null;
+    try {
+      const d = await api('/api/like/' + id);
+      likeBtn.classList.toggle('liked', d.liked);
+      likeBtn.setAttribute('aria-pressed', d.liked ? 'true' : 'false');
+      likeBtn.querySelector('.heart').textContent = d.liked ? '❤️' : '🤍';
+      document.getElementById('likeCount').textContent = d.count;
+      liked = d.liked;
+    } catch {}
+    likeBtn.disabled = false;
+    return liked;
+  }
+  if (likeBtn) likeBtn.addEventListener('click', () => toggleLike());
+
+  // Fotoğrafa çift tıkla / çift dokun = beğen (zaten beğenilmişse beğeniyi KALDIRMAZ, yalnızca kalp animasyonu)
+  const HEART_SVG = '<svg viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true"><defs><linearGradient id="dtg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fb7185"/><stop offset="1" stop-color="#ec4899"/></linearGradient></defs><path fill="url(#dtg)" d="M12 21s-7.5-4.7-10-9.5C.4 8 2.4 4.5 6 4.5c2 0 3.4 1 4 2.2.6-1.2 2-2.2 4-2.2 3.6 0 5.6 3.5 4 7C19.5 16.3 12 21 12 21z"/></svg>';
+  function showHeart(box) {
+    const h = el('span', 'dt-heart');
+    h.setAttribute('aria-hidden', 'true');
+    h.innerHTML = HEART_SVG;
+    box.appendChild(h);
+    setTimeout(() => h.remove(), 1000);
+  }
+  const photoBox = document.querySelector('.memory-media');
+  if (photoBox && photoBox.querySelector('img')) {
+    let lastTap = 0;
+    photoBox.addEventListener('click', async () => {
+      const now = Date.now();
+      if (now - lastTap > 300) {
+        lastTap = now;
+        return;
+      }
+      lastTap = 0;
+      if (likeBtn && likeBtn.classList.contains('liked')) return showHeart(photoBox);
+      if ((await toggleLike()) === true) showHeart(photoBox);
     });
   }
 
@@ -150,7 +177,12 @@
     a.innerHTML = c.nameHtml; // sunucu tarafında kaçışlanmış
     head.appendChild(a);
     if (c.byOwner) head.appendChild(el('span', 'comment-owner-tag', 'anı sahibi'));
-    head.appendChild(el('time', null, new Date(c.createdAt).toLocaleString('tr-TR')));
+    const T = window.CroshyTime;
+    const time = el('time', null, T ? T.formatRelativeTime(c.createdAt) : new Date(c.createdAt).toLocaleDateString('tr-TR'));
+    time.dateTime = new Date(c.createdAt).toISOString();
+    time.title = T ? T.formatFullDate(c.createdAt) : new Date(c.createdAt).toLocaleString('tr-TR');
+    time.dataset.ts = String(c.createdAt);
+    head.appendChild(time);
     if (loggedIn && !c.isMine) {
       const r = el('button', 'comment-report', '🚩');
       r.type = 'button';

@@ -59,6 +59,7 @@ tamamen üye tabanlı çalışır ve herkesin kendi profili vardır.
 - 🎉 Güncellemeden sonraki ilk girişte **"Neler yeni?"** tanıtımı: her özelliğe özgü auralı/animasyonlu slaytlar (yeni duyuru için `src/releases.js`'e giriş ekle)
 - 🛡️ Yöneticiler normal hesapları ile yönetici hesapları arasında **şifresiz** geçiş yapabilir (panelden bir kez bağlanır)
 - Bir anıya tıklayınca yorumlar ve tepkilerin olduğu sayfa doğrudan açılır
+- 🏫 **Yurt/okul gibi Cloudinary'yi engelleyen ağlarda** fotoğraf ve videolar kendiliğinden sitenin kendi adresi (`/cdn/...`) üzerinden yüklenir; engel yoksa doğrudan Cloudinary kullanılır
 - Yanlışlıkla silinen bir anı, kısa bir süre içinde geri getirilebilir
 
 **Tasarım**

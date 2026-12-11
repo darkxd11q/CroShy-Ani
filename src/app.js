@@ -1,5 +1,6 @@
 // Uygulamayı bir araya getirir (dinlemeye başlamaz — testler de bunu kullanır).
 const { app } = require('./core');
+require('./routes/cdn'); // oturum ara katmanından ÖNCE: medya istekleri oturum/veritabanına dokunmasın
 require('./middleware');
 require('./auditMiddleware');
 require('./routes/media');

@@ -17,6 +17,7 @@
 <link rel="manifest" href="/manifest.webmanifest" />
 <meta name="theme-color" content="#0b0a14" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
+<script src="/js/cdn-fallback.js"></script>
 <script src="/js/pwa.js" defer></script>
 <script src="/js/whats-new.js" defer></script>
 <script>(function(){var m=document.cookie.match(/(?:^|; )croshy_theme=([^;]+)/);if(m&&/^[a-z]+$/.test(m[1]))document.documentElement.classList.add('theme-'+m[1]);})();</script>
@@ -73,6 +74,8 @@
 
   <%
     var tags = locals.tags || [];
+    var _rel = locals.formatRelativeTime || function (t) { return new Date(t).toLocaleDateString('tr-TR'); };
+    var _full = locals.formatFullDate || function (t) { return new Date(t).toLocaleString('tr-TR'); };
     var isOwner = !!locals.isOwner;
     var commentTotal = locals.commentTotal != null ? locals.commentTotal : comments.length;
     var reactEntries = Object.entries(reactions.counts || {}).filter(function(e) { return e[1] > 0; }).sort(function(a, b) { return b[1] - a[1]; });
@@ -93,7 +96,7 @@
             <% if (owner.avatarUrl) { %><img class="memory-owner-avatar" src="<%= owner.avatarUrl %>" alt="" /><% } else { %><span class="memory-owner-avatar fallback"><%= owner.username.charAt(0).toUpperCase() %></span><% } %>
             <span class="memory-owner-name"><%- ownerNameHtml %></span>
           </a>
-          <time datetime="<%= new Date(item.createdAt).toISOString() %>"><%= new Date(item.createdAt).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' }) %></time>
+          <time datetime="<%= new Date(item.createdAt).toISOString() %>" title="<%= _full(item.createdAt) %>" data-ts="<%= item.createdAt %>"><%= _rel(item.createdAt) %></time>
           <% if (item.status !== 'approved') { %><span class="code-status active">Onay bekliyor</span><% } %>
         </div>
 
@@ -179,6 +182,7 @@
   <script src="/js/feedback-widget.js"></script>
   <script src="/js/reaction-picker.js"></script>
   <script src="/js/save-menu.js"></script>
+  <script src="/js/time-ago.js"></script>
   <script src="/js/memory-page.js"></script>
   <script src="/js/cookie-banner.js"></script>
 </body>

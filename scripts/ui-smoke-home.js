@@ -48,7 +48,7 @@ w.fetch = async (url, opts = {}) => {
 
 // ---- betikleri yükle (lightbox + main aynı kapsamda) ----
 const navs = []; w.CROSHY_NAVIGATE = (u) => navs.push(u);
-w.eval(fs.readFileSync(root + '/js/media-window.js', 'utf8') + '\n' + fs.readFileSync(root + '/js/main.js', 'utf8'));
+w.eval(fs.readFileSync(root + '/js/media-window.js', 'utf8') + '\n' + fs.readFileSync(root + '/js/time-ago.js', 'utf8') + '\n' + fs.readFileSync(root + '/js/main.js', 'utf8'));
 
 (async () => {
   await tick(8);
@@ -93,10 +93,42 @@ w.eval(fs.readFileSync(root + '/js/media-window.js', 'utf8') + '\n' + fs.readFil
   check('girişli beğeni: sayı ve durum güncellendi', likeBtn.classList.contains('liked') && likeBtn.querySelector('.like-count').textContent === '99' && likeBtn.getAttribute('aria-pressed') === 'true');
 
   // karta tıklayınca yorumların ve tepkilerin olduğu anı sayfası açılır
-  T.querySelector('.memory-card').click(); await tick(2);
+  const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
+  T.querySelector('.memory-card').click(); await sleepMs(100);
+  check('tek tıklama çift tıklama penceresi (~300ms) dolana kadar bekler', navs.length === 0);
+  await sleepMs(300);
   check('karta tıklayınca yorum + tepki sayfası açılır (/m/id#tepkiler)', navs.length === 1 && navs[0] === '/m/i1#tepkiler', navs.join(','));
   T.querySelector('.memory-card').dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
   check('klavyeden Enter ile de açılır; lightbox artık açılmaz', navs.length === 2 && !w.document.getElementById('lightbox'));
+
+  // ---- göreceli zaman ----
+  const ct = T.querySelector('.card-time');
+  check('kartta göreceli zaman var (eski tarih -> "1 Oca 1970"), üzerine gelince tam tarih', !!ct && ct.textContent === '1 Oca 1970' && /1970/.test(ct.title) && ct.dataset.ts === '1000' && !!ct.getAttribute('datetime'), ct && ct.textContent + ' | ' + ct.title);
+
+  // ---- çift tıkla beğen ----
+  const hearts = (c) => c.querySelectorAll('.dt-heart').length;
+  const likeCount = () => calls.filter((c) => /\/api\/like\//.test(c.url) && c.method === 'POST').length;
+  const cardAt = (i) => T.querySelectorAll('.memory-card')[i];
+  likeStatus = 200;
+  const navBefore = navs.length;
+  const c5 = cardAt(5); const l0 = likeCount();
+  c5.click(); c5.click(); await sleepMs(450);
+  check('çift tıklayınca beğenilir (POST /api/like/i6), kalp animasyonu çıkar, anı sayfası AÇILMAZ', likeCount() === l0 + 1 && calls.some((c) => c.url === '/api/like/i6') && hearts(c5) >= 1 && navs.length === navBefore && c5.querySelector('.like-btn').classList.contains('liked'));
+  const l1 = likeCount();
+  c5.click(); c5.click(); await sleepMs(450);
+  check('zaten beğenilmişse çift tıklama beğeniyi KALDIRMAZ (istek yok), kalp yine görünür', likeCount() === l1 && c5.querySelector('.like-btn').classList.contains('liked') && hearts(c5) >= 1);
+  likeStatus = 401;
+  const c6 = cardAt(6); const a0 = authModalCalled;
+  c6.click(); c6.click(); await sleepMs(450);
+  check('misafir çift tıklayınca giriş penceresi açılır, kalp çıkmaz', authModalCalled === a0 + 1 && hearts(c6) === 0 && !c6.querySelector('.like-btn').classList.contains('liked'));
+  const c7 = cardAt(7);
+  c7.click(); await sleepMs(450);
+  check('tek tıklama gecikmeden sonra yine anı sayfasını açar (/m/i8#tepkiler)', navs[navs.length - 1] === '/m/i8#tepkiler');
+  const nb = navs.length;
+  const likeBtn7 = cardAt(8).querySelector('.like-btn'); likeBtn7.click(); likeBtn7.click(); await sleepMs(450);
+  check('beğeni düğmesine çift tıklamak kartı açmaz (düğmeler hariç)', navs.length === nb);
+  await sleepMs(700);
+  check('kalp animasyonu kısa süre sonra kendiliğinden kaybolur', hearts(c5) === 0);
 
   // etiket filtresi
   T.querySelector('a.tag-link').click(); await tick(8);

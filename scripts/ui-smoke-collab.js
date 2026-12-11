@@ -185,6 +185,7 @@ const key = (w, el, k) => el.dispatchEvent(new w.KeyboardEvent('keydown', { key:
       owner: { username: 'ayse', avatarUrl: null, nameStyle: null }, ownerNameHtml: 'ayse', likeTotal: 0, likedByMe: false, reactions: { counts: { '😂': 3, '🔥': 1 }, mine: [] },
       EMOJIS: [], comments: thread(owner), commentTotal: 3, tags: ['yaz', 'deniz'], loggedIn: true, isOwner: owner, isPinnedOnProfile: false, canInteract: true,
       pageUrl: 'https://x/m/abc', ogImage: '', ogTitle: 't', ogDescription: 'd', renderRich, cloudImg,
+      formatRelativeTime: require(P + '/src/lib/time').formatRelativeTime, formatFullDate: require(P + '/src/lib/time').formatFullDate,
     }, { filename: P + '/views/memory.ejs' });
 
     const ownerHtml = render(true); const visitorHtml = render(false);
@@ -205,6 +206,10 @@ const key = (w, el, k) => el.dispatchEvent(new w.KeyboardEvent('keydown', { key:
       if (url === '/api/memory/abc/comments') return resp(200, { ok: true, comment: c(++n, 'ben', { parentId: calls[calls.length - 1].body.parentId ? Number(calls[calls.length - 1].body.parentId) : null, isMine: true, canDelete: true }) });
       return resp(200, { ok: true });
     };
+    const t1 = $('.comment[data-id="1"] .comment-head time');
+    check('[zaman] yorumlarda göreceli zaman + tam tarih title + data-ts (eski tarih -> "1 Oca 1970")', !!t1 && t1.textContent === '1 Oca 1970' && /1970/.test(t1.title) && t1.dataset.ts === '1001' && !!t1.getAttribute('datetime'), t1 && t1.textContent);
+    check('[zaman] anı sahibi satırında da göreceli zaman', /^(az önce|\d+[dsgh]|\d+ \p{L}+( \d{4})?)$/u.test($('.memory-owner time').textContent) && !!$('.memory-owner time').title);
+    w.eval(read('public/js/time-ago.js'));
     w.eval(read('public/js/memory-page.js'));
     $('[data-reply="3"]').click();
     check('[zincir] "Yanıtla" yorumun altında yanıt kutusu açar', !!$('.comment[data-id="3"] .reply-form') && $('.reply-form textarea').value === '');
@@ -212,6 +217,8 @@ const key = (w, el, k) => el.dispatchEvent(new w.KeyboardEvent('keydown', { key:
     check('[zincir] bir yanıta yanıt: tek kutu kalır, @ad ile başlar', $$('.reply-form').length === 1 && !!$('.comment[data-id="2"] .reply-form') && $('.reply-form textarea').value === '@ali ');
     $('.reply-form textarea').value = '@ali merhaba'; $('.reply-form').dispatchEvent(new w.Event('submit', { cancelable: true })); await tick();
     const posted = calls.find((x) => x.url === '/api/memory/abc/comments');
+    const t51 = $('.comment[data-id="51"] time');
+    check('[zaman] yeni eklenen yorum da aynı biçimde (göreceli + title + data-ts)', !!t51 && t51.textContent === '1 Oca 1970' && /1970/.test(t51.title) && t51.dataset.ts === '1051', t51 && t51.textContent);
     check('[zincir] yanıt parentId ile gönderilir ve ÜST yorumun altına eklenir (yanıtın altına değil)', posted && posted.body.parentId === '2' && posted.body.body === '@ali merhaba' && !!$('ul.replies[data-replies-of="1"] > .comment.is-reply[data-id="51"]') && $$('.reply-form').length === 0);
     check('[zincir] sayaç 4 oldu', $('#commentCount').textContent === '4');
     $('[data-reply="3"]').click(); $('.reply-form textarea').value = 'üste yanıt'; $('.reply-form').dispatchEvent(new w.Event('submit', { cancelable: true })); await tick();

@@ -10,6 +10,8 @@ const { invalidateSnapshot } = require('../snapshot');
 const { buildThread, countThread } = require('../lib/threads');
 
 app.locals.renderRich = renderRich;
+app.locals.formatRelativeTime = require('../lib/time').formatRelativeTime;
+app.locals.formatFullDate = require('../lib/time').formatFullDate;
 app.locals.cloudImg = cloudImg;
 
 const commentLimiter = createRateLimiter({ windowMs: 10 * 60 * 1000, max: 20, message: 'Çok hızlı yorum yazıyorsun. Biraz bekleyip tekrar dene.' });
