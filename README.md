@@ -60,6 +60,7 @@ tamamen üye tabanlı çalışır ve herkesin kendi profili vardır.
 - 🛡️ Yöneticiler normal hesapları ile yönetici hesapları arasında **şifresiz** geçiş yapabilir (panelden bir kez bağlanır)
 - Bir anıya tıklayınca yorumlar ve tepkilerin olduğu sayfa doğrudan açılır
 - 🏫 **Yurt/okul gibi Cloudinary'yi engelleyen ağlarda** fotoğraf ve videolar kendiliğinden sitenin kendi adresi (`/cdn/...`) üzerinden yüklenir; engel yoksa doğrudan Cloudinary kullanılır
+- ❤️ **Yorum beğenme**, ✏️ kendi yorumunu **düzenleme** ("düzenlendi" etiketiyle) ve 2'den fazla yanıtı olan yorumlarda **katlanabilir yanıtlar**
 - Yanlışlıkla silinen bir anı, kısa bir süre içinde geri getirilebilir
 
 **Tasarım**

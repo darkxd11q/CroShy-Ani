@@ -8,6 +8,7 @@ function commentFromRow(r) {
   return {
     id: r.id, itemId: r.item_id, userId: r.user_id, body: r.body, createdAt: Number(r.created_at),
     parentId: r.parent_id || null, pinnedAt: r.pinned_at ? Number(r.pinned_at) : null,
+    editedAt: r.edited_at ? Number(r.edited_at) : null,
   };
 }
 
@@ -31,6 +32,43 @@ async function getComment(id) {
   const { data, error } = await supabase.from('comments').select('*').eq('id', id).maybeSingle();
   if (error) throw error;
   return data ? commentFromRow(data) : null;
+}
+
+// Yalnızca YORUM SAHİBİ düzenleyebilir (user_id eşleşmezse hiçbir şey güncellenmez ve null döner)
+async function editComment(id, userId, body) {
+  const { data, error } = await supabase.from('comments').update({ body, edited_at: Date.now() }).eq('id', id).eq('user_id', userId).select().maybeSingle();
+  if (error) throw error;
+  return data ? commentFromRow(data) : null;
+}
+
+// Verilen yorumların beğeni sayıları ve (varsa) bu kullanıcının beğendikleri
+async function commentLikes(commentIds, userId) {
+  const counts = {};
+  const mine = new Set();
+  const ids = [...new Set(commentIds || [])];
+  if (ids.length === 0) return { counts, mine };
+  const rows = await fetchAll(supabase, 'comment_likes', 'comment_id, user_id', (q) => q.in('comment_id', ids).order('comment_id').order('user_id'));
+  for (const r of rows) {
+    counts[r.comment_id] = (counts[r.comment_id] || 0) + 1;
+    if (userId && r.user_id === userId) mine.add(r.comment_id);
+  }
+  return { counts, mine };
+}
+
+// Beğeniyi aç/kapat; güncel sayıyı döndürür
+async function toggleCommentLike(commentId, userId) {
+  const { data: existing, error } = await supabase.from('comment_likes').select('comment_id').eq('comment_id', commentId).eq('user_id', userId).maybeSingle();
+  if (error) throw error;
+  if (existing) {
+    const del = await supabase.from('comment_likes').delete().eq('comment_id', commentId).eq('user_id', userId);
+    if (del.error) throw del.error;
+  } else {
+    const ins = await supabase.from('comment_likes').insert({ comment_id: commentId, user_id: userId, created_at: Date.now() });
+    if (ins.error && ins.error.code !== '23505') throw ins.error; // eşzamanlı çift tık: zaten beğenilmiş
+  }
+  const { count, error: cErr } = await supabase.from('comment_likes').select('*', { count: 'exact', head: true }).eq('comment_id', commentId);
+  if (cErr) throw cErr;
+  return { liked: !existing, count: count || 0 };
 }
 
 // Üst yorum silinirse yanıtları da silinir
@@ -110,4 +148,4 @@ async function removeAllForItem(itemId) {
   await supabase.from('reactions').delete().eq('item_id', itemId);
 }
 
-module.exports = { EMOJIS, listComments, addComment, getComment, deleteComment, setPinned, commentCountsAll, reactionCountsAll, reactionSummary, toggleReaction, removeAllForItem };
+module.exports = { EMOJIS, listComments, addComment, getComment, editComment, commentLikes, toggleCommentLike, deleteComment, setPinned, commentCountsAll, reactionCountsAll, reactionSummary, toggleReaction, removeAllForItem };

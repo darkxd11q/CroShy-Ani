@@ -2070,3 +2070,23 @@ body {
   .dt-heart { animation: dt-heart-rm .7s ease forwards; transform: translate(-50%, -50%) scale(1); }
   @keyframes dt-heart-rm { 0% { opacity: 0; } 20%, 70% { opacity: 1; } 100% { opacity: 0; } }
 }
+
+
+/* ==================== Yorum beğenme / düzenleme / katlanabilir yanıtlar ==================== */
+.comment-like { flex-shrink: 0; align-self: flex-start; display: flex; flex-direction: column; align-items: center; gap: 1px; min-width: 32px; padding: 2px 4px; border: none; background: transparent; cursor: pointer; font: inherit; font-size: .7rem; color: var(--text-dim); }
+.comment-like .heart { font-size: 1rem; line-height: 1; transition: transform .15s ease; }
+.comment-like:hover .heart { transform: scale(1.18); }
+.comment-like.liked { color: #fb7185; }
+.comment-like.liked .heart { animation: clike-pop .35s ease; }
+.comment-like:disabled { opacity: .6; cursor: default; }
+.comment.is-reply > .comment-like .heart { font-size: .9rem; }
+@keyframes clike-pop { 0% { transform: scale(.6); } 60% { transform: scale(1.4); } 100% { transform: scale(1); } }
+.comment-edited { font-size: .7rem; color: var(--text-dim); opacity: .6; font-style: italic; cursor: help; }
+.comment-edit-form { margin-top: 6px; display: flex; flex-direction: column; gap: 6px; }
+.comment-edit-form textarea { width: 100%; resize: vertical; padding: 10px 12px; border-radius: 12px; font: inherit; font-size: .9rem; background: rgba(255,255,255,.05); border: 1px solid var(--accent-1); color: var(--text); outline: none; }
+.comment-edit-form .comment-form-row { display: flex; gap: 8px; align-items: center; }
+.comment-edit-form .fb-status { margin-right: auto; }
+.replies[hidden], .comment-body[hidden] { display: none; }
+.replies-toggle { display: block; margin-top: 8px; padding: 2px 0; border: none; background: transparent; color: var(--text-dim); font: inherit; font-size: .78rem; font-weight: 600; cursor: pointer; }
+.replies-toggle:hover { color: var(--text); }
+@media (prefers-reduced-motion: reduce) { .comment-like.liked .heart { animation: none; } }

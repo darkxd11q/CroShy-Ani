@@ -257,6 +257,92 @@ const key = (w, el, k) => el.dispatchEvent(new w.KeyboardEvent('keydown', { key:
     check('[liste] çıkarılan anı kartı sayfadan kalkar', !w.document.querySelector('.collection-item'));
   }
 
+  // ================= YORUM: beğeni + düzenleme + katlanabilir yanıtlar =================
+  {
+    const { renderRich } = require(P + '/src/lib/richtext'); const { cloudImg } = require(P + '/src/lib/cloud'); const TIME = require(P + '/src/lib/time');
+    const cm = (id, name, extra) => ({ id, userId: 'u' + id, username: name, avatarUrl: null, nameHtml: name, bodyHtml: 'yorum ' + id, body: 'yorum ' + id, createdAt: 1000 + id, parentId: null, pinnedAt: null, editedAt: null, byOwner: false, isMine: false, canDelete: false, canPin: false, canEdit: false, likes: 0, likedByMe: false, replies: [], ...extra });
+    const thread = [
+      cm(1, 'ayse', { isMine: true, canEdit: true, canDelete: true, likes: 2, editedAt: 5000, body: 'ilk <yorum> "x"', bodyHtml: 'ilk yorum', replies: [cm(2, 'a', { parentId: 1, canDelete: true }), cm(3, 'b', { parentId: 1, canDelete: true }), cm(4, 'c', { parentId: 1, canDelete: true })] }),
+      cm(5, 'can', { replies: [cm(6, 'd', { parentId: 5 })] }),
+      cm(7, 'ayse', { isMine: true, canEdit: true }),
+    ];
+    const html = ejs.render(read('views/memory.ejs'), {
+      item: { id: 'abc', url: 'https://res.cloudinary.com/c/image/upload/v1/a.jpg', type: 'image', caption: 'x', createdAt: Date.now(), status: 'approved', userId: 'u9' },
+      owner: { username: 'o', avatarUrl: null, nameStyle: null }, ownerNameHtml: 'o', likeTotal: 0, likedByMe: false, reactions: { counts: {}, mine: [] }, EMOJIS: [], comments: thread, commentTotal: 8,
+      tags: [], loggedIn: true, isOwner: false, canInteract: true, pageUrl: 'x', ogImage: '', ogTitle: 't', ogDescription: 'd', renderRich, cloudImg,
+      formatRelativeTime: TIME.formatRelativeTime, formatFullDate: TIME.formatFullDate,
+    }, { filename: P + '/views/memory.ejs' });
+    const w = win(strip(html), 'http://localhost/m/abc');
+    const $ = (s2) => w.document.querySelector(s2); const $$ = (s2) => [...w.document.querySelectorAll(s2)];
+    const calls = []; let authCalled = 0; let editFail = false; const likeState = {}; let n = 60;
+    w.confirm = () => true; w.alert = () => {}; w.openAuthModal = () => authCalled++;
+    w.fetch = async (url, o = {}) => {
+      const body = o.body ? JSON.parse(o.body) : null; calls.push({ url, body });
+      let m = url.match(/^\/api\/comments\/(\d+)\/like$/);
+      if (m) { if (authCalled === -1) return resp(401, {}); const id = m[1]; likeState[id] = !likeState[id]; return resp(200, { ok: true, liked: likeState[id], count: (id === '1' ? 2 : 0) + (likeState[id] ? 1 : 0) }); }
+      m = url.match(/^\/api\/comments\/(\d+)\/edit$/);
+      if (m) return editFail ? resp(400, { error: 'Yorum en fazla 300 karakter olabilir.' }) : resp(200, { ok: true, comment: { id: Number(m[1]), body: body.body, bodyHtml: '<em>güncel</em> ' + body.body, editedAt: 9000 } });
+      if (url === '/api/memory/abc/comments') return resp(200, { ok: true, comment: cm(++n, 'ben', { parentId: body.parentId ? Number(body.parentId) : null, isMine: true, canEdit: true, canDelete: true }) });
+      return resp(200, { ok: true });
+    };
+    w.eval(read('public/js/time-ago.js')); w.eval(read('public/js/memory-page.js'));
+    const rep1 = () => $('ul.replies[data-replies-of="1"]'); const tog1 = () => $('[data-toggle-replies="1"]');
+
+    // ---- katlanabilir yanıtlar ----
+    check('[katlama] 2\'den fazla yanıtlı yorumda yanıtlar başta GİZLİ, düğme "── 3 yanıtı gör"', rep1().hidden === true && tog1().textContent === '── 3 yanıtı gör' && tog1().getAttribute('aria-expanded') === 'false' && rep1().children.length === 3);
+    check('[katlama] 2 ya da daha az yanıtta katlama yok, yanıt görünür', !$('[data-toggle-replies="5"]') && $('ul.replies[data-replies-of="5"]').hidden === false);
+    tog1().click();
+    check('[katlama] düğmeye basınca yanıtlar AÇILIR, düğme "Yanıtları gizle" olur', rep1().hidden === false && tog1().textContent === '── Yanıtları gizle' && tog1().getAttribute('aria-expanded') === 'true');
+    tog1().click();
+    check('[katlama] tekrar basınca kapanır, "── 3 yanıtı gör"e döner', rep1().hidden === true && tog1().textContent === '── 3 yanıtı gör');
+    // kapalı listeye yanıt yazınca liste otomatik açılır
+    $('[data-reply="1"]').click(); $('.reply-form textarea').value = 'yeni yanıt'; $('.reply-form').dispatchEvent(new w.Event('submit', { cancelable: true })); await tick();
+    check('[katlama] kapalı konuya yanıt yazınca liste AÇILIR ve yeni yanıt görünür (4 yanıt)', rep1().hidden === false && rep1().children.length === 4 && tog1().textContent === '── Yanıtları gizle');
+    $('[data-del="61"]').click(); await tick();
+    check('[katlama] yanıt silinip 3\'e inince düğme kalır (etiket güncel)', rep1().children.length === 3 && !!tog1() && rep1().hidden === false);
+    $('[data-del="2"]').click(); await tick();
+    check('[katlama] 2 yanıta inince katlama düğmesi KALKAR, liste görünür', !tog1() && rep1().hidden === false && rep1().children.length === 2);
+
+    // ---- beğeni ----
+    const lk1 = () => $('[data-like-comment="1"]');
+    check('[beğeni] her yorumun sağında kalp + sayı var (başta 🤍 2)', lk1().querySelector('.heart').textContent === '🤍' && lk1().querySelector('.clike-count').textContent === '2' && $$('.comment').every((c) => !!c.querySelector(':scope > .comment-like')));
+    lk1().click(); await tick();
+    check('[beğeni] tıklayınca beğenir: ❤️, sayı 3, aria-pressed, POST /api/comments/1/like', lk1().classList.contains('liked') && lk1().querySelector('.heart').textContent === '❤️' && lk1().querySelector('.clike-count').textContent === '3' && lk1().getAttribute('aria-pressed') === 'true' && calls.some((c) => c.url === '/api/comments/1/like'));
+    lk1().click(); await tick();
+    check('[beğeni] tekrar tıklayınca geri alır (🤍, sayı 2)', !lk1().classList.contains('liked') && lk1().querySelector('.heart').textContent === '🤍' && lk1().querySelector('.clike-count').textContent === '2');
+    $('[data-like-comment="6"]').click(); await tick();
+    check('[beğeni] yanıtlar da beğenilebilir', $('[data-like-comment="6"]').classList.contains('liked') && $('[data-like-comment="6"] .clike-count').textContent === '1');
+
+    // ---- düzenleme ----
+    check('[düzenle] "Düzenle" yalnızca kendi yorumlarında (1 ve 7); başkalarında yok', $$('[data-edit-comment]').map((b) => b.dataset.editComment).join(',') === '1,7');
+    check('[düzenle] düzenlenmiş yorumun yanında silik "(düzenlendi)" etiketi var, düzenlenmemiş olanda yok', !!$('.comment[data-id="1"] .comment-head .comment-edited') && !$('.comment[data-id="7"] .comment-head .comment-edited'));
+    $('[data-edit-comment="1"]').click();
+    const ta = $('.comment[data-id="1"] .comment-edit-form textarea');
+    check('[düzenle] tıklayınca satır içi kutu açılır, mevcut (ham) metinle dolu; yorum gövdesi gizlenir', !!ta && ta.value === 'ilk <yorum> "x"' && $('.comment[data-id="1"] .comment-body').hidden === true && ta.maxLength === 300);
+    ta.value = 'yeni metin #yaz'; $('.comment[data-id="1"] .comment-edit-form').dispatchEvent(new w.Event('submit', { cancelable: true })); await tick();
+    check('[düzenle] kaydedince POST /api/comments/1/edit gider, gövde sunucunun kaçışlı HTML\'iyle güncellenir, kutu kapanır', calls.some((c) => c.url === '/api/comments/1/edit' && c.body.body === 'yeni metin #yaz') && /güncel/.test($('.comment[data-id="1"] .comment-body').innerHTML) && $('.comment[data-id="1"] .comment-body').hidden === false && !$('.comment[data-id="1"] .comment-edit-form'));
+    check('[düzenle] "(düzenlendi)" etiketi tek kopya kalır ve yeni metin bir sonraki düzenlemede kutuya gelir', $$('.comment[data-id="1"] > .comment-main > .comment-head .comment-edited').length === 1 && $('[data-edit-comment="1"]').dataset.body === 'yeni metin #yaz');
+    $('[data-edit-comment="7"]').click(); const ta7 = $('.comment[data-id="7"] .comment-edit-form textarea'); ta7.value = 'ilk kez düzenlendi';
+    $('.comment[data-id="7"] .comment-edit-form').dispatchEvent(new w.Event('submit', { cancelable: true })); await tick();
+    const tag7 = $('.comment[data-id="7"] .comment-head .comment-edited');
+    check('[düzenle] daha önce düzenlenmemiş yorum düzenlenince "(düzenlendi)" etiketi EKLENİR (tam tarih title ile)', !!tag7 && tag7.textContent === '(düzenlendi)' && /Düzenlenme/.test(tag7.title));
+    editFail = true; $('[data-edit-comment="7"]').click();
+    $('.comment[data-id="7"] .comment-edit-form textarea').value = 'x'; $('.comment[data-id="7"] .comment-edit-form').dispatchEvent(new w.Event('submit', { cancelable: true })); await tick();
+    check('[düzenle] sunucu hatası kutuda gösterilir, kutu açık kalır', /300 karakter/.test($('.comment[data-id="7"] .comment-edit-form .fb-status').textContent) && !!$('.comment[data-id="7"] .comment-edit-form'));
+    $('.comment[data-id="7"] .comment-edit-form textarea').dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    check('[düzenle] Esc ile vazgeçilir: kutu kalkar, eski metin görünür', !$('.comment[data-id="7"] .comment-edit-form') && $('.comment[data-id="7"] .comment-body').hidden === false);
+    editFail = false;
+    $('[data-edit-comment="7"]').click(); $('.comment[data-id="7"] .comment-edit-form textarea').value = '   ';
+    $('.comment[data-id="7"] .comment-edit-form').dispatchEvent(new w.Event('submit', { cancelable: true })); await tick();
+    check('[düzenle] boş metin istemcide reddedilir (istek gitmez)', /boş/.test($('.comment[data-id="7"] .comment-edit-form .fb-status').textContent) && calls.filter((c) => c.url === '/api/comments/7/edit').length === 2); // öncekiler: 1 başarılı + 1 hata denemesi; boş metin yeni istek GÖNDERMEZ
+
+    // ---- misafir ----
+    authCalled = 0;
+    w.fetch = async () => resp(401, {});
+    lk1().click(); await tick();
+    check('[beğeni] giriş yoksa (401) giriş penceresi açılır, sayı değişmez', authCalled === 1 && lk1().querySelector('.clike-count').textContent === '2' && !lk1().classList.contains('liked'));
+  }
+
   const ok = results.every(Boolean);
   console.log('\n' + (ok ? 'KOLEKSİYON / TASLAK / ZİNCİR ARAYÜZ KONTROLLERİ GEÇTİ ✅' : 'BAŞARISIZ KONTROLLER VAR ❌') + ` (${results.filter(Boolean).length}/${results.length})`);
   process.exit(ok ? 0 : 1);

@@ -157,6 +157,57 @@
   const countEl = document.getElementById('commentCount');
   const setCount = (delta) => (countEl.textContent = Math.max(0, Number(countEl.textContent) + delta));
 
+  const HEART = (liked) => (liked ? '❤️' : '🤍');
+  function setLikeUi(btn, liked, count) {
+    btn.classList.toggle('liked', !!liked);
+    btn.setAttribute('aria-pressed', liked ? 'true' : 'false');
+    btn.querySelector('.heart').textContent = HEART(liked);
+    btn.querySelector('.clike-count').textContent = String(count);
+  }
+  const fullDate = (ts) => (window.CroshyTime ? window.CroshyTime.formatFullDate(ts) : new Date(ts).toLocaleString('tr-TR'));
+  function editedTag(ts) {
+    const tag = el('span', 'comment-edited', '(düzenlendi)');
+    tag.title = 'Düzenlenme: ' + fullDate(ts);
+    return tag;
+  }
+  // Silik "(düzenlendi)" etiketi (yoksa ekler, varsa tarihini günceller)
+  function markEdited(li, ts) {
+    if (!ts) return;
+    const head = li.querySelector('.comment-head');
+    const old = head.querySelector('.comment-edited');
+    if (old) {
+      old.title = 'Düzenlenme: ' + fullDate(ts);
+      return;
+    }
+    const t = head.querySelector('time');
+    if (t) t.after(editedTag(ts));
+    else head.appendChild(editedTag(ts));
+  }
+
+  // 2'den fazla yanıt: "── X yanıtı gör" düğmesiyle katlanır; yanıt eklenince/silinince otomatik güncellenir
+  function syncReplies(rootLi, opts) {
+    const ul = rootLi.querySelector('.replies');
+    if (!ul) return;
+    const n = ul.children.length;
+    let btn = rootLi.querySelector('[data-toggle-replies]');
+    if (n <= 2) {
+      if (btn) btn.remove();
+      ul.hidden = false;
+      return;
+    }
+    const open = opts && opts.open !== undefined ? opts.open : !ul.hidden;
+    if (!btn) {
+      btn = el('button', 'replies-toggle');
+      btn.type = 'button';
+      btn.dataset.toggleReplies = rootLi.dataset.id;
+      ul.before(btn);
+    }
+    btn.dataset.count = String(n);
+    ul.hidden = !open;
+    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    btn.textContent = open ? '── Yanıtları gizle' : '── ' + n + ' yanıtı gör';
+  }
+
   function commentEl(c, isReply) {
     const li = el('li', 'comment' + (isReply ? ' is-reply' : '') + (c.pinnedAt ? ' is-pinned' : ''));
     li.dataset.id = c.id;
@@ -183,6 +234,7 @@
     time.title = T ? T.formatFullDate(c.createdAt) : new Date(c.createdAt).toLocaleString('tr-TR');
     time.dataset.ts = String(c.createdAt);
     head.appendChild(time);
+    if (c.editedAt) head.appendChild(editedTag(c.editedAt));
     if (loggedIn && !c.isMine) {
       const r = el('button', 'comment-report', '🚩');
       r.type = 'button';
@@ -208,6 +260,13 @@
       rb.dataset.name = c.username;
       actions.appendChild(rb);
     }
+    if (c.canEdit) {
+      const eb = el('button', 'comment-act', '✏️ Düzenle');
+      eb.type = 'button';
+      eb.dataset.editComment = c.id;
+      eb.dataset.body = c.body || '';
+      actions.appendChild(eb);
+    }
     if (c.canPin && !isReply) {
       const pb = el('button', 'comment-act', c.pinnedAt ? '📌 Sabitlemeyi kaldır' : '📌 Sabitle');
       pb.type = 'button';
@@ -222,8 +281,67 @@
       (c.replies || []).forEach((r) => replies.appendChild(commentEl(r, true)));
       main.appendChild(replies);
     }
-    li.append(avatar, main);
+    const like = el('button', 'comment-like' + (c.likedByMe ? ' liked' : ''));
+    like.type = 'button';
+    like.dataset.likeComment = c.id;
+    like.setAttribute('aria-pressed', c.likedByMe ? 'true' : 'false');
+    like.setAttribute('aria-label', 'Yorumu beğen');
+    like.append(el('span', 'heart', HEART(c.likedByMe)), el('span', 'clike-count', String(c.likes || 0)));
+    li.append(avatar, main, like);
+    if (!isReply && (c.replies || []).length > 2) syncReplies(li, { open: false });
     return li;
+  }
+
+  // Satır içi düzenleme kutusu (yalnızca yorum sahibi); Esc ya da "Vazgeç" ile kapanır
+  function openEditForm(li, btn) {
+    if (li.querySelector('.comment-edit-form')) return;
+    const bodyEl = li.querySelector('.comment-body');
+    const f = el('form', 'comment-edit-form');
+    const ta = el('textarea');
+    ta.maxLength = 300;
+    ta.rows = 3;
+    ta.value = btn.dataset.body || '';
+    ta.setAttribute('aria-label', 'Yorumu düzenle');
+    const row = el('div', 'comment-form-row');
+    const count = el('span', 'fb-count', ta.value.length + '/300');
+    const msg = el('span', 'fb-status');
+    const save = el('button', 'btn primary small', 'Kaydet');
+    save.type = 'submit';
+    const cancel = el('button', 'btn ghost small', 'Vazgeç');
+    cancel.type = 'button';
+    row.append(count, msg, save, cancel);
+    f.append(ta, row);
+    bodyEl.hidden = true;
+    bodyEl.after(f);
+    ta.focus();
+    const close = () => {
+      f.remove();
+      bodyEl.hidden = false;
+    };
+    ta.addEventListener('input', () => (count.textContent = ta.value.length + '/300'));
+    ta.addEventListener('keydown', (e) => e.key === 'Escape' && close());
+    cancel.addEventListener('click', close);
+    f.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const body = ta.value.trim();
+      if (!body) {
+        msg.textContent = 'Yorum boş olamaz.';
+        msg.className = 'fb-status err';
+        return;
+      }
+      save.disabled = true;
+      try {
+        const d = await api('/api/comments/' + btn.dataset.editComment + '/edit', { body });
+        bodyEl.innerHTML = d.comment.bodyHtml; // sunucu tarafında kaçışlanmış
+        btn.dataset.body = d.comment.body;
+        markEdited(li, d.comment.editedAt);
+        close();
+      } catch (err) {
+        msg.textContent = err.message;
+        msg.className = 'fb-status err';
+        save.disabled = false;
+      }
+    });
   }
 
   const form = document.getElementById('commentForm');
@@ -286,6 +404,7 @@
       try {
         const d = await api('/api/memory/' + id + '/comments', { body, parentId: target.id });
         rootLi.querySelector('.replies').appendChild(commentEl(d.comment, true));
+        syncReplies(rootLi, { open: true }); // yeni yanıt görünsün: kapalı liste açılır
         setCount(1);
         f.remove();
       } catch (err) {
@@ -297,6 +416,31 @@
   }
 
   list.addEventListener('click', async (e) => {
+    // Yanıtları aç / kapat
+    const toggle = e.target.closest('[data-toggle-replies]');
+    if (toggle) {
+      const rootLi = toggle.closest('.comment');
+      syncReplies(rootLi, { open: rootLi.querySelector('.replies').hidden });
+      return;
+    }
+    // Yorum beğen / geri al
+    const lk = e.target.closest('[data-like-comment]');
+    if (lk) {
+      if (lk.disabled) return;
+      lk.disabled = true;
+      try {
+        const d = await api('/api/comments/' + lk.dataset.likeComment + '/like');
+        setLikeUi(lk, d.liked, d.count);
+      } catch (err) {
+        if (err.message !== 'Giriş gerekli') alert(err.message);
+      }
+      lk.disabled = false;
+      return;
+    }
+    // Yorumu düzenle (satır içi)
+    const ed = e.target.closest('[data-edit-comment]');
+    if (ed) return openEditForm(ed.closest('.comment'), ed);
+
     const del = e.target.closest('[data-del]');
     if (del) {
       if (!confirm('Bu yorum silinsin mi?')) return;
@@ -304,7 +448,9 @@
         await api('/api/comments/' + del.dataset.del + '/delete');
         const li = del.closest('.comment');
         const removed = li.classList.contains('is-reply') ? 1 : 1 + li.querySelectorAll('.comment').length;
+        const parentLi = li.classList.contains('is-reply') ? li.closest('.comment:not(.is-reply)') : null;
         li.remove();
+        if (parentLi) syncReplies(parentLi); // yanıt sayısı 2'ye inerse katlama düğmesi kalkar
         setCount(-removed);
       } catch (err) {
         alert(err.message);

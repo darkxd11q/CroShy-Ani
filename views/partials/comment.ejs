@@ -1,6 +1,7 @@
 <%
   var replies = c.replies || [];
   var pinned = !!c.pinnedAt;
+  var collapse = !isReply && replies.length > 2; // 2'den fazla yanıt: başlangıçta gizli
   var _rel = locals.formatRelativeTime || function (t) { return new Date(t).toLocaleDateString('tr-TR'); };
   var _full = locals.formatFullDate || function (t) { return new Date(t).toLocaleString('tr-TR'); };
 %>
@@ -12,18 +13,22 @@
       <a href="/u/<%= encodeURIComponent(c.username) %>" class="comment-author"><%- c.nameHtml %></a>
       <% if (c.byOwner) { %><span class="comment-owner-tag">anı sahibi</span><% } %>
       <time datetime="<%= new Date(c.createdAt).toISOString() %>" title="<%= _full(c.createdAt) %>" data-ts="<%= c.createdAt %>"><%= _rel(c.createdAt) %></time>
+      <% if (c.editedAt) { %><span class="comment-edited" title="Düzenlenme: <%= _full(c.editedAt) %>">(düzenlendi)</span><% } %>
       <% if (loggedIn && !c.isMine) { %><button type="button" class="comment-report" data-report-comment="<%= c.id %>" aria-label="Yorumu şikayet et">🚩</button><% } %>
       <% if (c.canDelete) { %><button type="button" class="comment-del" data-del="<%= c.id %>" aria-label="Yorumu sil">🗑️</button><% } %>
     </div>
     <div class="comment-body"><%- c.bodyHtml %></div>
     <div class="comment-actions">
       <% if (canInteract) { %><button type="button" class="comment-act" data-reply="<%= c.id %>" data-name="<%= c.username %>">↩ Yanıtla</button><% } %>
+      <% if (c.canEdit) { %><button type="button" class="comment-act" data-edit-comment="<%= c.id %>" data-body="<%= c.body || '' %>">✏️ Düzenle</button><% } %>
       <% if (c.canPin) { %><button type="button" class="comment-act" data-pin-comment="<%= c.id %>" data-pinned="<%= pinned ? '1' : '0' %>"><%= pinned ? '📌 Sabitlemeyi kaldır' : '📌 Sabitle' %></button><% } %>
     </div>
     <% if (!isReply) { %>
-      <ul class="replies" data-replies-of="<%= c.id %>">
+      <% if (collapse) { %><button type="button" class="replies-toggle" data-toggle-replies="<%= c.id %>" data-count="<%= replies.length %>" aria-expanded="false">── <%= replies.length %> yanıtı gör</button><% } %>
+      <ul class="replies" data-replies-of="<%= c.id %>"<%= collapse ? ' hidden' : '' %>>
         <% replies.forEach(function(r) { %><%- include('comment', { c: r, isReply: true, loggedIn: loggedIn, canInteract: canInteract }) %><% }) %>
       </ul>
     <% } %>
   </div>
+  <button type="button" class="comment-like<%= c.likedByMe ? ' liked' : '' %>" data-like-comment="<%= c.id %>" aria-pressed="<%= c.likedByMe ? 'true' : 'false' %>" aria-label="Yorumu beğen"><span class="heart"><%= c.likedByMe ? '❤️' : '🤍' %></span><span class="clike-count"><%= c.likes || 0 %></span></button>
 </li>
