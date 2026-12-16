@@ -11,6 +11,11 @@ async function supabase_cleanup(userId) {
       console.error('Temizlik atlandı (' + t + '):', e.message);
     }
   }
+  try {
+    await require('../../blocks').removeAllForUser(userId);
+  } catch (e) {
+    console.error('Temizlik atlandı (user_blocks):', e.message);
+  }
 } // hashPassword, crypto, rememberTokens vb.
 const { notify } = require('../notify');
 const { extractMentions } = require('../lib/richtext');

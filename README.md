@@ -61,6 +61,7 @@ tamamen üye tabanlı çalışır ve herkesin kendi profili vardır.
 - Bir anıya tıklayınca yorumlar ve tepkilerin olduğu sayfa doğrudan açılır
 - 🏫 **Yurt/okul gibi Cloudinary'yi engelleyen ağlarda** fotoğraf ve videolar kendiliğinden sitenin kendi adresi (`/cdn/...`) üzerinden yüklenir; engel yoksa doğrudan Cloudinary kullanılır
 - ❤️ **Yorum beğenme**, ✏️ kendi yorumunu **düzenleme** ("düzenlendi" etiketiyle) ve 2'den fazla yanıtı olan yorumlarda **katlanabilir yanıtlar**
+- ⌨️ Yorum ve açıklamada **@kullanıcı / #etiket otomatik tamamlama** (ok tuşları + Enter) ve ❤️ beğeni sayısına tıklayınca **beğenenler listesi**
 - Yanlışlıkla silinen bir anı, kısa bir süre içinde geri getirilebilir
 
 **Tasarım**

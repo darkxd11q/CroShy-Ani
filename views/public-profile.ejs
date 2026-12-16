@@ -13,6 +13,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <script src="/js/cdn-fallback.js"></script>
 <script src="/js/pwa.js" defer></script>
+<script src="/js/toast.js"></script>
 <script src="/js/whats-new.js" defer></script>
 </head>
 <body>
@@ -86,6 +87,11 @@
           <% } %>
           <div class="profile-joined"><% if (createdAt) { %>CroShy Anı'na katıldı: <%= new Date(createdAt).toLocaleDateString('tr-TR') %><% } %></div>
           <% if (bio) { %><p class="profile-bio"><%= bio %></p><% } %>
+          <% if (locals.loggedIn && !isOwnProfile) { %>
+            <div class="profile-actions" style="margin-top: 10px;">
+              <button type="button" id="blockUserBtn" class="btn small <%= locals.isBlocked ? '' : 'danger' %>" data-username="<%= profileUsername %>" data-blocked="<%= locals.isBlocked ? '1' : '0' %>" aria-pressed="<%= locals.isBlocked ? 'true' : 'false' %>"><%= locals.isBlocked ? '✅ Engeli Kaldır' : '🚫 Engelle' %></button>
+            </div>
+          <% } %>
         </div>
       </div>
 
@@ -101,6 +107,11 @@
       </div>
     </div>
 
+    <div id="blockedProfileNotice" class="empty-state" <%= locals.isBlocked ? '' : 'hidden' %> style="margin-bottom: 32px;">
+      🚫 Bu kullanıcıyı engelledin. Anıları ve yorumları sana gösterilmiyor.
+    </div>
+
+    <div id="publicProfileContent" <%= locals.isBlocked ? 'hidden' : '' %>>
     <% if (locals.pinned) { %>
       <section class="pinned-memory" aria-label="Vitrin anısı">
         <h2 class="profile-section-title">📌 Vitrin anısı</h2>
@@ -135,6 +146,7 @@
         <% }) %>
       </div>
     <% } %>
+    </div>
   </div>
 
   <footer class="site">CroShy Anı · Herkese açık profil<span class="footer-links"> · <a href="/gizlilik">Gizlilik</a> · <a href="/kosullar">Şartlar</a> · <a href="/cerezler">Çerezler</a></span></footer>
@@ -143,6 +155,7 @@
   <script src="/js/feedback-widget.js"></script>
   <script src="/js/social-menu.js"></script>
   <script src="/js/lightbox.js"></script>
+  <script src="/js/block-user.js"></script>
   <script>
     const PROFILE_ITEMS = <%- JSON.stringify(items).replace(/</g, '\\u003c') %>;
     document.querySelectorAll('.public-item-card').forEach((card) => {

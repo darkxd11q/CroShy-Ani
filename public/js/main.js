@@ -86,12 +86,71 @@ function optimizeImg(url, width) {
 const REDUCED_MOTION = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
 const SAVE_DATA = !!(navigator.connection && navigator.connection.saveData);
 
+// ---- Video ses tercihi (kullanıcı sesi açarsa diğer videolar için hatırla) ----
+const MUTE_KEY = 'croshy_video_muted';
+function isVideoMuted() {
+  try {
+    const v = localStorage.getItem(MUTE_KEY);
+    return v === null ? true : v !== '0';
+  } catch {
+    return true;
+  }
+}
+function setVideoMutedPref(muted) {
+  try {
+    localStorage.setItem(MUTE_KEY, muted ? '1' : '0');
+  } catch {}
+  // Ekrandaki tüm video ses düğmelerini ve oynayan videoları eşitle
+  TIMELINE.querySelectorAll('.video-mute-btn').forEach((b) => {
+    b.textContent = muted ? '🔇' : '🔊';
+    b.setAttribute('aria-pressed', muted ? 'false' : 'true');
+    b.setAttribute('aria-label', muted ? 'Sesi aç' : 'Sesi kapat');
+  });
+  TIMELINE.querySelectorAll('video').forEach((v) => {
+    v.muted = muted;
+  });
+}
+
+function getMediaList(item) {
+  if (Array.isArray(item.mediaItems) && item.mediaItems.length > 0) return item.mediaItems;
+  return [{ url: item.url, type: item.type }];
+}
+
+function renderSingleMediaEl(media, label) {
+  const muted = isVideoMuted();
+  if (media.type === 'video') {
+    return `
+      <div class="video-wrap">
+        <video data-src="${escapeHtml(media.url)}" muted loop playsinline preload="none" aria-label="${label}"></video>
+        <div class="play-icon">▶</div>
+        <button type="button" class="video-mute-btn" aria-pressed="${muted ? 'false' : 'true'}" aria-label="${muted ? 'Sesi aç' : 'Sesi kapat'}" title="Ses aç/kapat">${muted ? '🔇' : '🔊'}</button>
+      </div>
+    `;
+  }
+  return `<img data-src="${escapeHtml(optimizeImg(media.url, 720))}" alt="${label}" decoding="async" />`;
+}
+
 function renderMedia(item) {
   const label = escapeHtml(item.caption || 'Paylaşılan anı');
-  // Videolar ekrana girince yüklenir/oynar (mobil veri ve pil tasarrufu)
-  return item.type === 'video'
-    ? `<video data-src="${escapeHtml(item.url)}" muted loop playsinline preload="none" aria-label="${label}"></video>`
-    : `<img data-src="${escapeHtml(optimizeImg(item.url, 720))}" alt="${label}" decoding="async" />`;
+  const list = getMediaList(item);
+  if (list.length <= 1) {
+    return renderSingleMediaEl(list[0], label);
+  }
+  const slides = list
+    .map((m, idx) => `<div class="carousel-slide" data-slide="${idx}">${renderSingleMediaEl(m, label)}</div>`)
+    .join('');
+  const dots = list
+    .map((_, idx) => `<button type="button" class="carousel-dot${idx === 0 ? ' active' : ''}" data-dot="${idx}" aria-label="${idx + 1}. medya" aria-current="${idx === 0 ? 'true' : 'false'}"></button>`)
+    .join('');
+  return `
+    <div class="carousel" data-count="${list.length}" data-current="0">
+      <div class="carousel-track">${slides}</div>
+      <span class="carousel-counter" aria-live="polite">1/${list.length}</span>
+      <button type="button" class="carousel-nav carousel-prev" aria-label="Önceki medya" hidden>‹</button>
+      <button type="button" class="carousel-nav carousel-next" aria-label="Sonraki medya">›</button>
+      <div class="carousel-dots">${dots}</div>
+    </div>
+  `;
 }
 
 const NAME_PRESETS = {
@@ -136,13 +195,14 @@ function renderRow(item, index) {
   const avatarHtml = item.uploaderAvatar
     ? '<img class="card-avatar" src="' + escapeHtml(item.uploaderAvatar) + '" alt="" />'
     : '';
+  const mediaList = getMediaList(item);
+  const badgeText = mediaList.length > 1 ? `🖼️ ${mediaList.length} Medya` : item.type === 'video' ? '🎬 Video' : '📷 Fotoğraf';
   return `
     <div class="memory-row ${side}">
       <span class="dot-marker"></span>
-      <div class="memory-card" data-index="${index}" tabindex="0" role="button" aria-label="${escapeHtml(item.uploaderName)} anısını büyüt">
+      <div class="memory-card" data-index="${index}" data-id="${escapeHtml(item.id)}" tabindex="0" role="button" aria-label="${escapeHtml(item.uploaderName)} anısını büyüt">
         ${renderMedia(item)}
-        ${item.type === 'video' ? '<div class="play-icon">▶</div>' : ''}
-        <span class="badge">${item.type === 'video' ? '🎬 Video' : '📷 Fotoğraf'}</span>
+        <span class="badge">${badgeText}</span>
         ${renderTop(item.topReactions)}
         <div class="card-tools">
           <button type="button" class="card-tool react-open" aria-haspopup="true" aria-label="Tepki ver" title="Tepki ver">😊</button>
@@ -170,6 +230,89 @@ function renderTime(ts) {
   if (!T || !Number.isFinite(Number(ts))) return '';
   return `<time class="card-time" datetime="${escapeHtml(new Date(ts).toISOString())}" title="${escapeHtml(T.formatFullDate(ts))}" data-ts="${Number(ts)}">${escapeHtml(T.formatRelativeTime(ts))}</time>`;
 }
+
+// ---- Karusel etkileşimi (oklar, noktalar, scroll-snap senkronizasyonu) ----
+function syncCarousel(carousel, idx) {
+  const track = carousel.querySelector('.carousel-track');
+  if (!track) return;
+  const slides = [...track.querySelectorAll('.carousel-slide')];
+  const current = Math.max(0, Math.min(slides.length - 1, idx));
+  carousel.dataset.current = String(current);
+  const counter = carousel.querySelector('.carousel-counter');
+  if (counter) counter.textContent = current + 1 + '/' + slides.length;
+  carousel.querySelectorAll('.carousel-dot').forEach((d, i) => {
+    d.classList.toggle('active', i === current);
+    d.setAttribute('aria-current', i === current ? 'true' : 'false');
+  });
+  const prevBtn = carousel.querySelector('.carousel-prev');
+  const nextBtn = carousel.querySelector('.carousel-next');
+  if (prevBtn) prevBtn.hidden = current === 0;
+  if (nextBtn) nextBtn.hidden = current === slides.length - 1;
+
+  // Aktif olmayan slaytlardaki videoları duraklat, aktif slayttakini oynat
+  slides.forEach((s, i) => {
+    const v = s.querySelector('video');
+    if (!v) return;
+    if (i === current) tryPlayVideo(v);
+    else v.pause();
+  });
+}
+
+function goToCarouselSlide(carousel, idx) {
+  const track = carousel.querySelector('.carousel-track');
+  if (!track) return;
+  const count = Number(carousel.dataset.count) || 1;
+  const target = Math.max(0, Math.min(count - 1, idx));
+  track.scrollTo({ left: target * track.clientWidth, behavior: REDUCED_MOTION ? 'auto' : 'smooth' });
+  syncCarousel(carousel, target);
+}
+
+function bindCarousel(carousel) {
+  const track = carousel.querySelector('.carousel-track');
+  if (!track) return;
+  let scrollTimer = null;
+  track.addEventListener(
+    'scroll',
+    () => {
+      clearTimeout(scrollTimer);
+      scrollTimer = setTimeout(() => {
+        const w = track.clientWidth || 1;
+        syncCarousel(carousel, Math.round(track.scrollLeft / w));
+      }, 60);
+    },
+    { passive: true }
+  );
+}
+
+// ---- Prefetch: kartın üzerine gelince veya dokununca /m/:id sayfasını hafifçe önceden getir ----
+const prefetchedIds = new Set();
+function prefetchMemory(id) {
+  if (!id || SAVE_DATA || prefetchedIds.has(id)) return;
+  prefetchedIds.add(id);
+  const href = '/m/' + encodeURIComponent(id);
+  const link = document.createElement('link');
+  link.rel = 'prefetch';
+  link.as = 'document';
+  link.href = href;
+  document.head.appendChild(link);
+}
+
+TIMELINE.addEventListener(
+  'mouseenter',
+  (e) => {
+    const card = e.target.closest && e.target.closest('.memory-card');
+    if (card && card.dataset.id) prefetchMemory(card.dataset.id);
+  },
+  true
+);
+TIMELINE.addEventListener(
+  'touchstart',
+  (e) => {
+    const card = e.target.closest && e.target.closest('.memory-card');
+    if (card && card.dataset.id) prefetchMemory(card.dataset.id);
+  },
+  { passive: true }
+);
 
 // ---- Çift tıkla / çift dokun = beğen (Instagram gibi) ----
 const HEART_SVG = '<svg viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true"><defs><linearGradient id="dtg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fb7185"/><stop offset="1" stop-color="#ec4899"/></linearGradient></defs><path fill="url(#dtg)" d="M12 21s-7.5-4.7-10-9.5C.4 8 2.4 4.5 6 4.5c2 0 3.4 1 4 2.2.6-1.2 2-2.2 4-2.2 3.6 0 5.6 3.5 4 7C19.5 16.3 12 21 12 21z"/></svg>';
@@ -203,12 +346,11 @@ function cardTap(card, e) {
     goMemory(item, null);
   }, DOUBLE_TAP_MS);
 }
-async function doubleTapLike(card, item) {
-  if (item.likedByMe) return showHeart(card); // zaten beğenilmiş: beğeniyi KALDIRMA, yalnızca animasyon
+function doubleTapLike(card, item) {
+  showHeart(card);
+  if (item.likedByMe) return; // zaten beğenilmiş: beğeniyi KALDIRMA, yalnızca animasyon
   const btn = card.querySelector('.like-btn');
-  if (!btn || btn.disabled) return;
-  await handleLike(btn); // giriş yoksa giriş penceresi açılır
-  if (item.likedByMe) showHeart(card);
+  if (btn) handleLike(btn);
 }
 
 // Karta tıklayınca yorumların ve tepkilerin olduğu anı sayfası AÇILIR (doğrudan o bölüme kaydırılır)
@@ -221,6 +363,37 @@ function goMemory(item, e) {
 
 // ---- Olay yönetimi (tek yerden; sonradan eklenen kartlar da çalışır) ----
 TIMELINE.addEventListener('click', (e) => {
+  const muteBtn = e.target.closest('.video-mute-btn');
+  if (muteBtn) {
+    e.stopPropagation();
+    const nextMuted = !isVideoMuted();
+    setVideoMutedPref(nextMuted);
+    const wrap = muteBtn.closest('.video-wrap');
+    const vid = wrap && wrap.querySelector('video');
+    if (vid && vid.paused) tryPlayVideo(vid);
+    return;
+  }
+  const prevBtn = e.target.closest('.carousel-prev');
+  if (prevBtn) {
+    e.stopPropagation();
+    const car = prevBtn.closest('.carousel');
+    if (car) goToCarouselSlide(car, (Number(car.dataset.current) || 0) - 1);
+    return;
+  }
+  const nextBtn = e.target.closest('.carousel-next');
+  if (nextBtn) {
+    e.stopPropagation();
+    const car = nextBtn.closest('.carousel');
+    if (car) goToCarouselSlide(car, (Number(car.dataset.current) || 0) + 1);
+    return;
+  }
+  const dotBtn = e.target.closest('.carousel-dot');
+  if (dotBtn) {
+    e.stopPropagation();
+    const car = dotBtn.closest('.carousel');
+    if (car) goToCarouselSlide(car, Number(dotBtn.dataset.dot) || 0);
+    return;
+  }
   const reactBtn = e.target.closest('.react-open');
   if (reactBtn) {
     e.stopPropagation();
@@ -284,39 +457,67 @@ function openSave(btn) {
   });
 }
 
+// ---- Beğeni: 0 ms iyimser arayüz + son-istek koruması + 401/hata rollback ----
+const likeSeqMap = new Map();
+function paintLikeBtn(btn, liked, count) {
+  btn.classList.toggle('liked', !!liked);
+  btn.setAttribute('aria-pressed', liked ? 'true' : 'false');
+  btn.querySelector('.heart').textContent = liked ? '❤️' : '🤍';
+  btn.querySelector('.like-count').textContent = String(Math.max(0, count));
+}
+
 async function handleLike(btn) {
   const id = btn.dataset.id;
-  btn.disabled = true;
+  const item = items.find((i) => i.id === id);
+  const prevLiked = item ? !!item.likedByMe : btn.classList.contains('liked');
+  const prevCount = item ? Number(item.likes || 0) : Number(btn.querySelector('.like-count')?.textContent || 0);
+  const nextLiked = !prevLiked;
+  const nextCount = Math.max(0, prevCount + (nextLiked ? 1 : -1));
+  const mySeq = (likeSeqMap.get(id) || 0) + 1;
+  likeSeqMap.set(id, mySeq);
+
+  // Anında (0 ms) arayüzü güncelle
+  if (item) {
+    item.likedByMe = nextLiked;
+    item.likes = nextCount;
+  }
+  paintLikeBtn(btn, nextLiked, nextCount);
+  btn.classList.add('pulse');
+  setTimeout(() => btn.classList.remove('pulse'), 400);
+
   try {
     const res = await fetch(`/api/like/${encodeURIComponent(id)}`, { method: 'POST' });
+    if ((likeSeqMap.get(id) || 0) !== mySeq) return;
     if (res.status === 401) {
-      // beğenmek için giriş gerekir (hesap başına 1 beğeni)
+      if (item) {
+        item.likedByMe = prevLiked;
+        item.likes = prevCount;
+      }
+      paintLikeBtn(btn, prevLiked, prevCount);
       if (window.openAuthModal) window.openAuthModal('login');
       else location.href = '/login?next=/';
       return;
     }
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || 'İşlem başarısız.');
 
-    const item = items.find((i) => i.id === id);
     if (item) {
       item.likes = data.count;
       item.likedByMe = data.liked;
     }
-    btn.classList.toggle('liked', data.liked);
-    btn.setAttribute('aria-pressed', data.liked ? 'true' : 'false');
-    btn.querySelector('.heart').textContent = data.liked ? '❤️' : '🤍';
-    btn.querySelector('.like-count').textContent = data.count;
-    btn.classList.add('pulse');
-    setTimeout(() => btn.classList.remove('pulse'), 400);
+    paintLikeBtn(btn, data.liked, data.count);
   } catch (e) {
-    // sessizce yut, kritik değil
-  } finally {
-    btn.disabled = false;
+    if ((likeSeqMap.get(id) || 0) !== mySeq) return;
+    if (item) {
+      item.likedByMe = prevLiked;
+      item.likes = prevCount;
+    }
+    paintLikeBtn(btn, prevLiked, prevCount);
+    if (window.showToast) window.showToast(e.message || 'Beğeni güncellenemedi.', 'err');
   }
 }
 
-// ---- Kartların görünür olunca belirmesi + videoların tembel oynatılması ----
+// ---- Kartların görünür olunca belirmesi + videoların sessiz otomatik oynatılması ----
 const revealIO = new IntersectionObserver(
   (entries) => {
     entries.forEach((entry) => {
@@ -329,16 +530,38 @@ const revealIO = new IntersectionObserver(
   { threshold: 0.18 }
 );
 
+function isActiveCarouselSlide(videoEl) {
+  const slide = videoEl.closest('.carousel-slide');
+  if (!slide) return true;
+  const car = slide.closest('.carousel');
+  if (!car) return true;
+  return Number(slide.dataset.slide) === (Number(car.dataset.current) || 0);
+}
+
+function tryPlayVideo(v) {
+  if (!v || REDUCED_MOTION || SAVE_DATA) return;
+  if (!isActiveCarouselSlide(v)) return;
+  if (!v.getAttribute('src') && v.dataset.src) v.src = v.dataset.src + '#t=0.1';
+  v.muted = isVideoMuted();
+  const p = v.play();
+  if (p && p.catch) {
+    p.catch(() => {
+      // Tarayıcı sesli otomatik oynatmayı engellerse sessize alıp tekrar başlat
+      if (!v.muted) {
+        v.muted = true;
+        const p2 = v.play();
+        if (p2 && p2.catch) p2.catch(() => {});
+      }
+    });
+  }
+}
+
 const videoIO = new IntersectionObserver(
   (entries) => {
     entries.forEach((entry) => {
       const v = entry.target;
       if (entry.isIntersecting && entry.intersectionRatio >= 0.5) {
-        if (!v.getAttribute('src')) v.src = v.dataset.src + '#t=0.1';
-        if (!REDUCED_MOTION && !SAVE_DATA) {
-          const p = v.play();
-          if (p && p.catch) p.catch(() => {}); // eski tarayıcılarda play() söz döndürmeyebilir
-        }
+        tryPlayVideo(v);
       } else {
         v.pause();
       }
@@ -403,7 +626,6 @@ function applyMediaWindow() {
     } else if (first >= 0 && r.top >= vh) break;
   }
   if (!measured || first < 0) {
-    // ölçülemiyorsa (ya da hiç kart görünmüyorsa) ekrana en yakın kartı baz al
     let nearest = 0;
     if (measured) {
       nearest = cards.length - 1;
@@ -413,19 +635,26 @@ function applyMediaWindow() {
   }
   const load = MW.compute(items.map((it) => it.type), first, last);
   cards.forEach((card, i) => {
-    const img = card.querySelector('img[data-src]');
-    const vid = card.querySelector('video[data-src]');
+    const imgs = card.querySelectorAll('img[data-src]');
+    const vids = card.querySelectorAll('video[data-src]');
     if (load.has(i)) {
-      if (img && !img.getAttribute('src')) img.src = img.dataset.src;
-      if (vid && !vid.getAttribute('src')) {
-        vid.preload = 'metadata';
-        vid.src = vid.dataset.src + '#t=0.1';
-      }
-    } else if (vid && vid.getAttribute('src')) {
-      // pencerenin dışında kalan videonun belleği boşaltılır
-      vid.pause();
-      vid.removeAttribute('src');
-      vid.load();
+      imgs.forEach((img) => {
+        if (!img.getAttribute('src')) img.src = img.dataset.src;
+      });
+      vids.forEach((vid) => {
+        if (!vid.getAttribute('src')) {
+          vid.preload = 'metadata';
+          vid.src = vid.dataset.src + '#t=0.1';
+        }
+      });
+    } else {
+      vids.forEach((vid) => {
+        if (vid.getAttribute('src')) {
+          vid.pause();
+          vid.removeAttribute('src');
+          vid.load();
+        }
+      });
     }
   });
 }
@@ -440,6 +669,7 @@ function appendItems(newItems) {
   [...wrap.children].forEach((row) => {
     TIMELINE.appendChild(row);
     revealIO.observe(row);
+    row.querySelectorAll('.carousel').forEach(bindCarousel);
     row.querySelectorAll('video[data-src]').forEach((v) => videoIO.observe(v));
   });
   scheduleMedia();

@@ -1,5 +1,6 @@
 // Sayfalar: ana sayfa, yükleme, herkese açık profil, kod kullanma.
 const { BADGE_INFO, BADGE_ORDER, ROOT, app, asyncRoute, canStyleName, db, likes, path, redeemCodes, redeemGuard, requireUserPage, users } = require('../core');
+const blocks = require('../../blocks');
 
 // ---------- Sayfalar ----------
 
@@ -19,14 +20,20 @@ app.get(
     const user = await users.findUserByUsername(req.params.username);
     if (!user) return res.status(404).sendFile(path.join(ROOT, 'public', '404.html'));
 
-    const [myItems, likeCounts] = await Promise.all([db.getItemsByUserId(user.id), likes.getAllCounts()]);
+    const viewerId = req.session && req.session.userId;
+    const isOwnProfile = !!(req.session && req.session.username === user.username);
+    const [myItems, likeCounts, isBlocked] = await Promise.all([
+      db.getItemsByUserId(user.id),
+      likes.getAllCounts(),
+      viewerId && !isOwnProfile ? blocks.isBlocked(viewerId, user.id) : Promise.resolve(false),
+    ]);
     const approvedItems = myItems
       .filter((i) => i.status === 'approved')
       .map((i) => ({ ...i, likes: likeCounts[i.id] || 0, ip: undefined }))
       .sort((a, b) => b.createdAt - a.createdAt);
     const totalLikes = approvedItems.reduce((sum, i) => sum + i.likes, 0);
-    // Vitrin anısı: hâlâ onaylı ve yayındaysa profilin en üstünde gösterilir
-    const pinned = user.pinnedItemId ? approvedItems.find((i) => i.id === user.pinnedItemId) || null : null;
+    // Vitrin anısı: hâlâ onaylı ve yayındaysa profilin en üstünde gösterilir (engelliyse gizlenir)
+    const pinned = !isBlocked && user.pinnedItemId ? approvedItems.find((i) => i.id === user.pinnedItemId) || null : null;
 
     res.render('public-profile', {
       profileUsername: user.username,
@@ -39,9 +46,11 @@ app.get(
       createdAt: user.createdAt,
       approvedCount: approvedItems.length,
       totalLikes,
-      items: approvedItems,
+      items: isBlocked ? [] : approvedItems,
       pinned,
-      isOwnProfile: req.session && req.session.username === user.username,
+      isOwnProfile,
+      loggedIn: !!viewerId,
+      isBlocked,
     });
   })
 );

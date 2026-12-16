@@ -25,10 +25,18 @@ async function fetchAll(table, column, filter) {
 
 async function referencedPublicIds() {
   const [items, avatars] = await Promise.all([
-    fetchAll('items', 'public_id'), // silinmiş (yumuşak) olanlar dahil: onları temizlik işi siler
+    fetchAll('items', 'public_id, media_items'), // silinmiş (yumuşak) olanlar dahil: onları temizlik işi siler
     fetchAll('app_users', 'avatar_public_id', (q) => q.not('avatar_public_id', 'is', null)),
   ]);
-  return new Set([...items.map((r) => r.public_id), ...avatars.map((r) => r.avatar_public_id)].filter(Boolean));
+  const ids = [];
+  for (const r of items) {
+    if (r.public_id) ids.push(r.public_id);
+    if (Array.isArray(r.media_items)) {
+      for (const m of r.media_items) if (m && (m.publicId || m.public_id)) ids.push(m.publicId || m.public_id);
+    }
+  }
+  for (const a of avatars) if (a.avatar_public_id) ids.push(a.avatar_public_id);
+  return new Set(ids);
 }
 
 async function purgeOrphanUploads() {

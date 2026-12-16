@@ -13,6 +13,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <script src="/js/cdn-fallback.js"></script>
 <script src="/js/pwa.js" defer></script>
+<script src="/js/toast.js"></script>
 <script src="/js/whats-new.js" defer></script>
 </head>
 <body>
@@ -160,34 +161,60 @@
     </details>
     <% } %>
 
+    <% var likedItems = locals.likedItems || []; %>
     <details class="acc" id="acc-animlar" open>
-      <summary class="acc-summary"><span>🖼️ Anılarım (<%= items.length %>)</span><span class="acc-hint">Gönderdiklerin ve durumları</span></summary>
+      <summary class="acc-summary"><span>🖼️ Anılarım & ❤️ Beğendiklerim</span><span class="acc-hint">Gönderdiklerin ve beğendiğin anılar</span></summary>
       <div class="acc-body">
-
-      <% if (items.length === 0) { %>
-        <div class="empty-state">Henüz bir anı göndermedin.</div>
-      <% } else { %>
-        <div class="profile-grid">
-          <% items.forEach(function(item) { %>
-            <div class="profile-item-card">
-              <% if (item.type === 'video') { %>
-                <video src="<%= item.url %>" muted loop autoplay playsinline></video>
-              <% } else { %>
-                <img src="<%= item.url %>" alt="" />
-              <% } %>
-              <span class="profile-item-status <%= item.status === 'approved' ? 'is-approved' : 'is-pending' %>">
-                <%= item.status === 'approved' ? '✓ Onaylı' : '⏳ Bekliyor' %>
-              </span>
-              <span class="profile-item-likes">❤️ <%= item.likes %></span>
-              <% if (item.status === 'approved') { %><button type="button" class="profile-item-pin <%= item.id === locals.pinnedItemId ? 'is-pinned' : '' %>" data-pin="<%= item.id %>" data-pinned="<%= item.id === locals.pinnedItemId ? '1' : '0' %>" aria-label="<%= item.id === locals.pinnedItemId ? 'Vitrinden kaldır' : 'Vitrin anısı yap' %>" title="<%= item.id === locals.pinnedItemId ? 'Vitrinden kaldır' : 'Profilinde en üstte göster' %>">📌</button><% } %>
-              <form method="POST" action="/profile/delete/<%= item.id %>" onsubmit="return confirm('Bu anıyı silmek istediğine emin misin? Bu işlem geri alınamaz.');" style="position:absolute; top:6px; right:6px; margin:0;">
-                <button type="submit" class="profile-item-delete" aria-label="Sil">✕</button>
-              </form>
-            </div>
-          <% }) %>
+        <div class="profile-tabs" role="tablist" aria-label="Anı sekmeleri">
+          <button type="button" class="profile-tab active" role="tab" aria-selected="true" data-profile-tab="mine">🖼️ Anılarım (<%= items.length %>)</button>
+          <button type="button" class="profile-tab" role="tab" aria-selected="false" data-profile-tab="liked">❤️ Beğendiklerim (<%= likedItems.length %>)</button>
         </div>
-      <% } %>
-    
+
+        <div id="profileTabMine" role="tabpanel">
+          <% if (items.length === 0) { %>
+            <div class="empty-state">Henüz bir anı göndermedin.</div>
+          <% } else { %>
+            <div class="profile-grid">
+              <% items.forEach(function(item) { %>
+                <div class="profile-item-card">
+                  <% if (item.type === 'video') { %>
+                    <video src="<%= item.url %>" muted loop autoplay playsinline></video>
+                  <% } else { %>
+                    <img src="<%= item.url %>" alt="" />
+                  <% } %>
+                  <span class="profile-item-status <%= item.status === 'approved' ? 'is-approved' : 'is-pending' %>">
+                    <%= item.status === 'approved' ? '✓ Onaylı' : '⏳ Bekliyor' %>
+                  </span>
+                  <span class="profile-item-likes">❤️ <%= item.likes %></span>
+                  <% if (item.status === 'approved') { %><button type="button" class="profile-item-pin <%= item.id === locals.pinnedItemId ? 'is-pinned' : '' %>" data-pin="<%= item.id %>" data-pinned="<%= item.id === locals.pinnedItemId ? '1' : '0' %>" aria-label="<%= item.id === locals.pinnedItemId ? 'Vitrinden kaldır' : 'Vitrin anısı yap' %>" title="<%= item.id === locals.pinnedItemId ? 'Vitrinden kaldır' : 'Profilinde en üstte göster' %>">📌</button><% } %>
+                  <form method="POST" action="/profile/delete/<%= item.id %>" onsubmit="return confirm('Bu anıyı silmek istediğine emin misin? Bu işlem geri alınamaz.');" style="position:absolute; top:6px; right:6px; margin:0;">
+                    <button type="submit" class="profile-item-delete" aria-label="Sil">✕</button>
+                  </form>
+                </div>
+              <% }) %>
+            </div>
+          <% } %>
+        </div>
+
+        <div id="profileTabLiked" role="tabpanel" hidden>
+          <% if (likedItems.length === 0) { %>
+            <div class="empty-state">Henüz beğendiğin bir anı yok. ❤️</div>
+          <% } else { %>
+            <div class="profile-grid">
+              <% likedItems.forEach(function(item) { %>
+                <a class="profile-item-card liked-item-card" href="/m/<%= encodeURIComponent(item.id) %>">
+                  <% if (item.type === 'video') { %>
+                    <video src="<%= item.url %>" muted loop playsinline preload="metadata"></video>
+                  <% } else { %>
+                    <img src="<%= item.url %>" alt="<%= item.caption || 'Beğenilen anı' %>" loading="lazy" />
+                  <% } %>
+                  <span class="profile-item-status is-approved">@<%= item.uploaderName %></span>
+                  <span class="profile-item-likes">❤️ <%= item.likes %></span>
+                </a>
+              <% }) %>
+            </div>
+          <% } %>
+        </div>
       </div>
     </details>
 
@@ -318,6 +345,11 @@
         <button type="submit" class="btn small">Yeni kodlar oluştur</button>
       </form>
 
+      <h3 class="profile-section-title acc-sub">🚫 Engellenen Kullanıcılar</h3>
+      <div id="blockedUsersList" class="blocked-users-list" aria-live="polite">
+        <p class="profile-section-sub">Yükleniyor…</p>
+      </div>
+
       <h3 class="profile-section-title acc-sub">🛡️ Verilerim ve Hesabım</h3>
       <p class="profile-section-sub">KVKK kapsamındaki haklarını buradan kullanabilirsin. <a href="/gizlilik" style="color:var(--accent-3);">Gizlilik metnini oku</a></p>
       <a href="/profile/export" class="btn small" download>⬇️ Verilerimi indir (JSON)</a>
@@ -363,6 +395,7 @@
   <script src="/js/tag-input.js"></script>
   <script src="/js/drafts.js"></script>
   <script src="/js/pin.js"></script>
+  <script src="/js/block-user.js"></script>
   <script src="/js/profile-accordion.js"></script>
   <script src="/js/name-style-editor.js"></script>
   <script src="/js/cloud-upload.js"></script>

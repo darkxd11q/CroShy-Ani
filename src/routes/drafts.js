@@ -2,14 +2,14 @@
 // Taslak günlük hakka SAYILMAZ (yayınlanırken sayılır), kimseye görünmez, 30 gün sonra silinir.
 const core = require('../core');
 const { app, asyncRoute, requireUserApi, createRateLimiter, db, users, logs, effectiveLimitsFor, getSettingsSafe, cloudinary, formatDuration, ABSOLUTE_VIDEO_CEILING_BYTES, SAFE_CLOUD_URL, crypto } = core;
-const { checkMedia } = require('../lib/mediaChecks');
+const { checkMedia, extractMediaList, destroyMediaList } = require('../lib/mediaChecks');
 const { collectTags } = require('../lib/tags');
 
 const DRAFT_MAX = 10;
 const DRAFT_DAYS = 30;
 const limiter = createRateLimiter({ name: 'draftLimiter', windowMs: 60 * 60 * 1000, max: 60, message: 'Çok fazla taslak işlemi yaptın. Biraz bekle.' });
 
-const pub = (d) => ({ id: d.id, url: d.url, type: d.type, caption: d.caption || '', tags: d.tags || [], createdAt: d.createdAt, expiresAt: d.createdAt + DRAFT_DAYS * 24 * 60 * 60 * 1000 });
+const pub = (d) => ({ id: d.id, url: d.url, type: d.type, mediaItems: d.mediaItems || [{ url: d.url, publicId: d.publicId || '', type: d.type }], caption: d.caption || '', tags: d.tags || [], createdAt: d.createdAt, expiresAt: d.createdAt + DRAFT_DAYS * 24 * 60 * 60 * 1000 });
 
 async function destroyAsset(publicId, type) {
   try {
@@ -41,18 +41,19 @@ app.post(
     const bad = await checkMedia({ body: req.body, limits, cloudinary, formatDuration, ceilingBytes: ABSOLUTE_VIDEO_CEILING_BYTES, safeUrl: SAFE_CLOUD_URL });
     if (bad) return res.status(bad.status).json({ error: bad.error });
 
-    const { url, publicId, type } = req.body;
+    const mediaList = extractMediaList(req.body).map((m) => ({ url: m.url, publicId: m.publicId, type: m.type }));
+    const primary = mediaList[0];
     if ((await db.countDrafts(me.id)) >= DRAFT_MAX) {
-      await destroyAsset(publicId, type);
+      await destroyMediaList(mediaList, cloudinary, 'taslak limiti');
       return res.status(409).json({ error: `En fazla ${DRAFT_MAX} taslak saklayabilirsin. Önce birini paylaş ya da sil.` });
     }
     const caption = String(req.body.caption || '').trim().slice(0, 200);
     const t = collectTags({ tagsInput: req.body.tags, caption, required: false });
     if (t.error) {
-      await destroyAsset(publicId, type);
+      await destroyMediaList(mediaList, cloudinary, 'taslak etiketi');
       return res.status(400).json({ error: t.error });
     }
-    const draft = { id: crypto.randomUUID(), url, publicId, type, uploaderName: me.username, userId: me.id, ip: null, caption, tags: t.tags, status: 'draft', createdAt: Date.now() };
+    const draft = { id: crypto.randomUUID(), url: primary.url, publicId: primary.publicId, type: primary.type, mediaItems: mediaList, uploaderName: me.username, userId: me.id, ip: null, caption, tags: t.tags, status: 'draft', createdAt: Date.now() };
     await db.insertItem(draft);
     res.json({ ok: true, draft: pub(draft) });
   })
@@ -110,7 +111,8 @@ app.post(
   asyncRoute(async (req, res) => {
     const d = await db.getDraft(req.params.id, req.session.userId);
     if (!d) return res.status(404).json({ error: 'Taslak bulunamadı.' });
-    await destroyAsset(d.publicId, d.type);
+    const assets = Array.isArray(d.mediaItems) && d.mediaItems.length > 0 ? d.mediaItems : [{ publicId: d.publicId, type: d.type }];
+    await destroyMediaList(assets, cloudinary, 'taslak silme');
     await db.deleteDraft(d.id, d.userId);
     res.json({ ok: true });
   })

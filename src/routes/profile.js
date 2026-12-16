@@ -1,5 +1,10 @@
 // Profil: şifre, biyografi, tema, fotoğraf, isim.
-const { AVATAR_GIF_MAX_BYTES, AVATAR_MAX_BYTES, REWARD_THEMES, SAFE_CLOUD_URL, allowedThemesFor, app, asyncRoute, avatarLimiter, awards, buildOwnProfileData, canStyleName, canUseGifAvatar, cloudinary, db, hashPassword, renamedUsers, requireUserApi, requireUserPage, sanitizeNameStyle, setThemeCookie, users, validateNewUsername, verifyHashedPassword } = require('../core');
+const { AVATAR_GIF_MAX_BYTES, AVATAR_MAX_BYTES, REWARD_THEMES, SAFE_CLOUD_URL, allowedThemesFor, app, asyncRoute, avatarLimiter, awards, buildOwnProfileData, canStyleName, canUseGifAvatar, cloudinary, createRateLimiter, db, hashPassword, likes, renamedUsers, requireUserApi, requireUserPage, sanitizeNameStyle, setThemeCookie, users, validateNewUsername, verifyHashedPassword } = require('../core');
+const { runInBackground } = require('../notify');
+const blocks = require('../../blocks');
+const { getSnapshot } = require('../snapshot');
+
+const blockLimiter = createRateLimiter({ name: 'blockLimiter', windowMs: 10 * 60 * 1000, max: 120, message: 'Çok hızlı işlem yapıyorsun. Biraz bekle.' });
 
 app.get(
   '/profile',
@@ -138,11 +143,7 @@ app.post(
     const oldPublicId = user && user.avatarPublicId;
     await users.setAvatar(user.id, { url, publicId });
     if (oldPublicId && oldPublicId !== publicId) {
-      try {
-        await cloudinary.uploader.destroy(oldPublicId, { resource_type: 'image' });
-      } catch (e) {
-        console.error('Eski avatar silinemedi:', e.message);
-      }
+      runInBackground('destroy-old-avatar', () => cloudinary.uploader.destroy(oldPublicId, { resource_type: 'image' }));
     }
     res.json({ ok: true, avatarUrl: url });
   })
@@ -153,14 +154,10 @@ app.post(
   requireUserApi,
   asyncRoute(async (req, res) => {
     const user = await users.findUserById(req.session.userId);
-    if (user && user.avatarPublicId) {
-      try {
-        await cloudinary.uploader.destroy(user.avatarPublicId, { resource_type: 'image' });
-      } catch (e) {
-        console.error('Avatar silinemedi:', e.message);
-      }
-    }
     await users.clearAvatar(req.session.userId);
+    if (user && user.avatarPublicId) {
+      runInBackground('destroy-avatar', () => cloudinary.uploader.destroy(user.avatarPublicId, { resource_type: 'image' }));
+    }
     res.json({ ok: true });
   })
 );
@@ -209,5 +206,66 @@ app.post(
     if (style === undefined) return res.status(400).json({ error: 'Geçersiz renk seçimi.' });
     await users.setNameStyle(user.id, style);
     res.json({ ok: true, style });
+  })
+);
+
+// ---------- Kullanıcı engelleme / sessize alma ----------
+app.post(
+  '/api/users/:username/block',
+  requireUserApi,
+  blockLimiter,
+  asyncRoute(async (req, res) => {
+    const meId = req.session.userId;
+    const target = await users.findUserByUsername(req.params.username);
+    if (!target) return res.status(404).json({ error: 'Kullanıcı bulunamadı.' });
+    if (target.id === meId) return res.status(400).json({ error: 'Kendini engelleyemezsin.' });
+
+    const r = await blocks.toggleBlock(meId, target.id);
+    res.json({ ok: true, blocked: r.blocked, username: target.username, userId: target.id });
+  })
+);
+
+app.get(
+  '/api/profile/blocks',
+  requireUserApi,
+  asyncRoute(async (req, res) => {
+    const rows = await blocks.listBlocked(req.session.userId);
+    const map = rows.length ? await users.getUsersByIds(rows.map((r) => r.blockedId)) : {};
+    const list = rows
+      .map((r) => {
+        const u = map[r.blockedId];
+        if (!u) return null;
+        return { id: u.id, username: u.username, avatarUrl: u.avatarUrl || null, createdAt: r.createdAt };
+      })
+      .filter(Boolean);
+    res.json({ blocks: list });
+  })
+);
+
+// ---------- Beğendiklerim (kullanıcının kendi beğendiği onaylı anılar) ----------
+app.get(
+  '/api/profile/likes',
+  requireUserApi,
+  asyncRoute(async (req, res) => {
+    const uid = req.session.userId;
+    const [likedRows, snap, blockedIds] = await Promise.all([
+      likes.listLikedItemsForIp('u:' + uid, 100),
+      getSnapshot(),
+      blocks.getBlockedIds(uid),
+    ]);
+    const list = likedRows
+      .map((r) => snap.byId.get(r.itemId))
+      .filter((it) => it && !blockedIds.has(it.userId))
+      .map((it) => ({
+        id: it.id,
+        url: it.url,
+        type: it.type,
+        mediaItems: it.mediaItems || [{ url: it.url, type: it.type }],
+        uploaderName: it.uploaderName,
+        caption: it.caption || '',
+        likes: it.likes || 0,
+        createdAt: it.createdAt,
+      }));
+    res.json({ items: list });
   })
 );

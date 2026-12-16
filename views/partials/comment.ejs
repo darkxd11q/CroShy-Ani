@@ -5,7 +5,7 @@
   var _rel = locals.formatRelativeTime || function (t) { return new Date(t).toLocaleDateString('tr-TR'); };
   var _full = locals.formatFullDate || function (t) { return new Date(t).toLocaleString('tr-TR'); };
 %>
-<li class="comment<%= isReply ? ' is-reply' : '' %><%= pinned ? ' is-pinned' : '' %>" data-id="<%= c.id %>">
+<li id="comment-<%= c.id %>" class="comment<%= isReply ? ' is-reply' : '' %><%= pinned ? ' is-pinned' : '' %>" data-id="<%= c.id %>">
   <% if (c.avatarUrl) { %><img class="comment-avatar" src="<%= c.avatarUrl %>" alt="" /><% } else { %><span class="comment-avatar fallback"><%= c.username.charAt(0).toUpperCase() %></span><% } %>
   <div class="comment-main">
     <% if (pinned) { %><div class="comment-pinned-label">📌 Sabitlenmiş yorum</div><% } %>

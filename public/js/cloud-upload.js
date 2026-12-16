@@ -1,10 +1,10 @@
 // Cloudinary'e doğrudan yükleme için hedef adres + alanlar. Sunucu giriş/yasak/günlük
 // hak kontrolü yapıp kısa ömürlü bir imza verir (imzasız preset artık gerekmiyor).
-window.cloudUploadTarget = async function (kind, resourceType) {
+window.cloudUploadTarget = async function (kind, resourceType, extra) {
   const res = await fetch('/api/upload-signature', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ kind, resourceType }),
+    body: JSON.stringify({ kind, resourceType, ...(extra || {}) }),
   });
   const data = await res.json().catch(() => ({}));
   if (res.status === 401) {

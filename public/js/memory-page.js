@@ -4,14 +4,26 @@
   const id = page.dataset.id;
   const canInteract = page.dataset.canInteract === '1';
   const loggedIn = page.dataset.loggedIn === '1';
+  const isOwnerPage = page.dataset.isOwner === '1';
+  const viewerName = page.dataset.viewerName || 'Sen';
+  const viewerAvatar = page.dataset.viewerAvatar || '';
+  const REDUCED_MOTION = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  const toast = (msg, type) => {
+    if (window.showToast) window.showToast(msg, type);
+  };
+
+  function openLogin() {
+    if (window.openAuthModal) window.openAuthModal('login');
+    else location.href = '/login?next=' + encodeURIComponent(location.pathname + location.hash);
+  }
 
   async function api(url, body) {
     const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
     const data = await res.json().catch(() => ({}));
     if (res.status === 401) {
-      if (window.openAuthModal) window.openAuthModal('login');
-      else location.href = '/login?next=' + encodeURIComponent(location.pathname);
-      throw new Error('Giriş gerekli');
+      openLogin();
+      throw Object.assign(new Error('Giriş gerekli'), { auth: true });
     }
     if (!res.ok) throw new Error(data.error || 'İşlem başarısız.');
     return data;
@@ -22,6 +34,65 @@
     if (text != null) e.textContent = text;
     return e;
   };
+  const escHtml = (s) =>
+    String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const clientRich = (text) =>
+    escHtml(text)
+      .replace(/(^|[\s(])#([\p{L}\p{N}_]{2,24})/gu, (m, pre, tag) => `${pre}<a class="tag-link" href="/?tag=${encodeURIComponent(tag.toLowerCase())}">#${tag}</a>`)
+      .replace(/(^|[\s(])@([\p{L}\p{N}_.\-]{3,10})/gu, (m, pre, name) => {
+        const clean = name.replace(/[.\-]+$/, '');
+        return `${pre}<a class="mention-link" href="/u/${encodeURIComponent(clean)}">@${clean}</a>${name.slice(clean.length)}`;
+      });
+
+  // ---- Karusel (birden fazla medya varsa: oklar, scroll-snap, noktalar, 1/3 sayacı) ----
+  function initCarousel(root) {
+    const track = root.querySelector('.carousel-track');
+    if (!track) return;
+    const slides = [...track.querySelectorAll('.carousel-slide')];
+    if (slides.length <= 1) return;
+    const counter = root.querySelector('.carousel-counter');
+    const dots = [...root.querySelectorAll('.carousel-dot')];
+    const prevBtn = root.querySelector('.carousel-prev');
+    const nextBtn = root.querySelector('.carousel-next');
+    let current = 0;
+
+    function sync(idx) {
+      current = Math.max(0, Math.min(slides.length - 1, idx));
+      if (counter) counter.textContent = current + 1 + '/' + slides.length;
+      dots.forEach((d, i) => {
+        d.classList.toggle('active', i === current);
+        d.setAttribute('aria-current', i === current ? 'true' : 'false');
+      });
+      if (prevBtn) prevBtn.hidden = current === 0;
+      if (nextBtn) nextBtn.hidden = current === slides.length - 1;
+      slides.forEach((s, i) => {
+        const v = s.querySelector('video');
+        if (v && i !== current) v.pause();
+      });
+    }
+    function goTo(idx) {
+      const target = Math.max(0, Math.min(slides.length - 1, idx));
+      track.scrollTo({ left: target * track.clientWidth, behavior: REDUCED_MOTION ? 'auto' : 'smooth' });
+      sync(target);
+    }
+    if (prevBtn) prevBtn.addEventListener('click', (e) => { e.stopPropagation(); goTo(current - 1); });
+    if (nextBtn) nextBtn.addEventListener('click', (e) => { e.stopPropagation(); goTo(current + 1); });
+    dots.forEach((d, i) => d.addEventListener('click', (e) => { e.stopPropagation(); goTo(i); }));
+    let scrollTimer = null;
+    track.addEventListener(
+      'scroll',
+      () => {
+        clearTimeout(scrollTimer);
+        scrollTimer = setTimeout(() => {
+          const w = track.clientWidth || 1;
+          sync(Math.round(track.scrollLeft / w));
+        }, 60);
+      },
+      { passive: true }
+    );
+    sync(0);
+  }
+  document.querySelectorAll('.memory-media .carousel').forEach(initCarousel);
 
   // Galeriden gelindiyse (#tepkiler) doğrudan tepki + yorum bölümüne kaydır; görsel yüklenince yer kaymasın diye tekrar hizala
   if (location.hash === '#tepkiler') {
@@ -38,22 +109,43 @@
     setTimeout(align, 400);
   }
 
-  // ---- Beğeni (düğme ve fotoğrafa çift tıklama AYNI işlevi kullanır) ----
+  // ---- Beğeni (0 ms iyimser güncelleme + son-istek koruması + rollback) ----
   const likeBtn = document.getElementById('memoryLike');
+  const likeCountEl = document.getElementById('likeCount');
+  let likeSeq = 0;
+
+  function applyMemoryLikeUi(liked, count) {
+    if (!likeBtn) return;
+    likeBtn.classList.toggle('liked', liked);
+    likeBtn.setAttribute('aria-pressed', liked ? 'true' : 'false');
+    likeBtn.querySelector('.heart').textContent = liked ? '❤️' : '🤍';
+    if (likeCountEl) likeCountEl.textContent = String(Math.max(0, count));
+  }
+
   async function toggleLike() {
-    if (!likeBtn || likeBtn.disabled) return null;
-    likeBtn.disabled = true;
-    let liked = null;
+    if (!likeBtn) return null;
+    const prevLiked = likeBtn.classList.contains('liked');
+    const prevCount = Number(likeCountEl ? likeCountEl.textContent : 0) || 0;
+    const nextLiked = !prevLiked;
+    const nextCount = Math.max(0, prevCount + (nextLiked ? 1 : -1));
+    const mySeq = ++likeSeq;
+
+    // 0 ms iyimser arayüz
+    applyMemoryLikeUi(nextLiked, nextCount);
+    likeBtn.classList.add('pulse');
+    setTimeout(() => likeBtn.classList.remove('pulse'), 380);
+
     try {
       const d = await api('/api/like/' + id);
-      likeBtn.classList.toggle('liked', d.liked);
-      likeBtn.setAttribute('aria-pressed', d.liked ? 'true' : 'false');
-      likeBtn.querySelector('.heart').textContent = d.liked ? '❤️' : '🤍';
-      document.getElementById('likeCount').textContent = d.count;
-      liked = d.liked;
-    } catch {}
-    likeBtn.disabled = false;
-    return liked;
+      if (mySeq !== likeSeq) return nextLiked;
+      applyMemoryLikeUi(d.liked, d.count);
+      return d.liked;
+    } catch (err) {
+      if (mySeq !== likeSeq) return null;
+      applyMemoryLikeUi(prevLiked, prevCount);
+      if (!err.auth) toast(err.message || 'Beğeni güncellenemedi.', 'err');
+      return null;
+    }
   }
   if (likeBtn) likeBtn.addEventListener('click', () => toggleLike());
 
@@ -69,70 +161,204 @@
   const photoBox = document.querySelector('.memory-media');
   if (photoBox && photoBox.querySelector('img')) {
     let lastTap = 0;
-    photoBox.addEventListener('click', async () => {
+    photoBox.addEventListener('click', (e) => {
+      if (e.target.closest('button, video')) return;
       const now = Date.now();
       if (now - lastTap > 300) {
         lastTap = now;
         return;
       }
       lastTap = 0;
-      if (likeBtn && likeBtn.classList.contains('liked')) return showHeart(photoBox);
-      if ((await toggleLike()) === true) showHeart(photoBox);
+      showHeart(photoBox);
+      if (likeBtn && !likeBtn.classList.contains('liked')) toggleLike();
     });
   }
 
-  // ---- Emoji tepkileri: sayısı olanlar çip olarak görünür; "Tepki ver" ile seçici açılır ----
+  // ---- Beğenenler penceresi: beğeni sayısına tıklayınca (kalp düğmesinden AYRI) ----
+  const likersModal = document.getElementById('likersModal');
+  const likeCountBtn = document.getElementById('likeCount');
+  if (likersModal && likeCountBtn) {
+    const likersList = document.getElementById('likersList');
+    const likersMore = document.getElementById('likersMore');
+    const likersTitle = document.getElementById('likersTitle');
+    const closeBtn = document.getElementById('likersClose');
+    let reqSeq = 0;
+
+    function onLikersKey(e) {
+      if (e.key === 'Escape') return closeLikers();
+      if (e.key === 'Tab') {
+        const f = [...likersModal.querySelectorAll('button, a[href]')];
+        if (!f.length) return;
+        const first = f[0];
+        const last = f[f.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+    }
+    function closeLikers() {
+      reqSeq++;
+      likersModal.hidden = true;
+      document.removeEventListener('keydown', onLikersKey);
+      likeCountBtn.focus();
+    }
+    function likerRow(u) {
+      const a = el('a', 'liker');
+      a.href = '/u/' + encodeURIComponent(u.username);
+      let av;
+      if (u.avatarUrl) {
+        av = el('img', 'liker-avatar');
+        av.src = u.avatarUrl;
+        av.alt = '';
+      } else {
+        av = el('span', 'liker-avatar fallback', u.username.charAt(0).toUpperCase());
+      }
+      const name = el('span', 'liker-name');
+      name.innerHTML = u.nameHtml; // sunucu tarafında kaçışlanmış
+      a.append(av, name);
+      return a;
+    }
+    async function openLikers() {
+      likersModal.hidden = false;
+      likersList.textContent = '';
+      likersMore.hidden = true;
+      likersList.appendChild(el('p', 'likers-note', 'Yükleniyor…'));
+      document.addEventListener('keydown', onLikersKey);
+      closeBtn.focus();
+      const my = ++reqSeq;
+      try {
+        const res = await fetch('/api/memory/' + encodeURIComponent(id) + '/likes');
+        const d = await res.json().catch(() => ({}));
+        if (my !== reqSeq) return;
+        if (!res.ok) throw new Error(d.error || 'Beğenenler yüklenemedi.');
+        likersTitle.textContent = '❤️ Beğenenler (' + d.total + ')';
+        likersList.textContent = '';
+        d.users.forEach((u) => likersList.appendChild(likerRow(u)));
+        if (d.users.length === 0) {
+          likersList.appendChild(el('p', 'likers-note', d.total === 0 ? 'Henüz beğenen yok. İlk beğenen sen ol! ❤️' : d.total + ' kişi beğendi (hesapları gösterilemiyor).'));
+        } else if (d.others > 0) {
+          likersMore.textContent = 've ' + d.others + ' kişi daha';
+          likersMore.hidden = false;
+        }
+      } catch (err) {
+        if (my !== reqSeq) return;
+        likersList.textContent = '';
+        likersList.appendChild(el('p', 'likers-note err', err.message));
+      }
+    }
+    likeCountBtn.addEventListener('click', openLikers);
+    closeBtn.addEventListener('click', closeLikers);
+    likersModal.addEventListener('click', (e) => e.target === likersModal && closeLikers());
+  }
+
+  // ---- Emoji tepkileri (0 ms iyimser çip güncellemesi + son-istek koruması + rollback) ----
   const chips = document.getElementById('reactChips');
+  function readSummaryFromChips() {
+    const counts = {};
+    const mine = [];
+    if (!chips) return { counts, mine };
+    chips.querySelectorAll('.react-chip').forEach((b) => {
+      const emoji = b.dataset.emoji;
+      const n = Number(b.querySelector('.react-count')?.textContent || 0);
+      if (emoji && n > 0) counts[emoji] = n;
+      if (emoji && b.classList.contains('active')) mine.push(emoji);
+    });
+    return { counts, mine };
+  }
+  let currentSummary = readSummaryFromChips();
+  if (window.CroshyReact && window.CroshyReact.setCache) window.CroshyReact.setCache(id, currentSummary);
+
   function paintChips(summary) {
+    currentSummary = {
+      counts: { ...((summary && summary.counts) || {}) },
+      mine: [...((summary && summary.mine) || [])],
+    };
+    if (window.CroshyReact && window.CroshyReact.setCache) window.CroshyReact.setCache(id, currentSummary);
     if (!chips) return;
     chips.textContent = '';
     const order = window.CroshyReact ? window.CroshyReact.EMOJIS : [];
-    Object.entries(summary.counts || {})
+    Object.entries(currentSummary.counts)
       .filter(([, n]) => n > 0)
       .sort((a, b) => b[1] - a[1] || order.indexOf(a[0]) - order.indexOf(b[0]))
       .forEach(([emoji, n]) => {
-        const b = el('button', 'react-chip' + ((summary.mine || []).includes(emoji) ? ' active' : ''));
+        const active = currentSummary.mine.includes(emoji);
+        const b = el('button', 'react-chip' + (active ? ' active' : ''));
         b.type = 'button';
         b.dataset.emoji = emoji;
-        b.setAttribute('aria-pressed', (summary.mine || []).includes(emoji) ? 'true' : 'false');
+        b.setAttribute('aria-pressed', active ? 'true' : 'false');
         b.append(el('span', null, emoji), el('span', 'react-count', String(n)));
         chips.appendChild(b);
       });
   }
+
+  let reactSeq = 0;
   if (chips) {
     chips.addEventListener('click', async (e) => {
       const b = e.target.closest('.react-chip');
       if (!b) return;
-      b.disabled = true;
+      const emoji = b.dataset.emoji;
+      const prev = { counts: { ...currentSummary.counts }, mine: [...currentSummary.mine] };
+      const next = { counts: { ...currentSummary.counts }, mine: [...currentSummary.mine] };
+      const idx = next.mine.indexOf(emoji);
+      if (idx >= 0) {
+        next.mine.splice(idx, 1);
+        next.counts[emoji] = Math.max(0, (Number(next.counts[emoji]) || 1) - 1);
+        if (next.counts[emoji] === 0) delete next.counts[emoji];
+      } else {
+        next.mine.push(emoji);
+        next.counts[emoji] = (Number(next.counts[emoji]) || 0) + 1;
+      }
+
+      const mySeq = ++reactSeq;
+      paintChips(next);
+
       try {
-        paintChips((await api('/api/memory/' + id + '/react', { emoji: b.dataset.emoji })).summary);
+        const d = await api('/api/memory/' + id + '/react', { emoji });
+        if (mySeq !== reactSeq) return;
+        paintChips(d.summary);
       } catch (err) {
-        if (err.message !== 'Giriş gerekli') alert(err.message);
-        b.disabled = false;
+        if (mySeq !== reactSeq) return;
+        paintChips(prev);
+        if (!err.auth) toast(err.message || 'Tepki gönderilemedi.', 'err');
       }
     });
   }
   const reactOpen = document.getElementById('reactOpen');
-  if (reactOpen) reactOpen.addEventListener('click', () => window.CroshyReact && window.CroshyReact.open(reactOpen, id, { onSummary: paintChips }));
+  if (reactOpen) {
+    reactOpen.addEventListener('click', () =>
+      window.CroshyReact && window.CroshyReact.open(reactOpen, id, { initialSummary: currentSummary, onSummary: paintChips })
+    );
+  }
 
   // ---- Kaydet (koleksiyon) ----
   const saveBtn = document.getElementById('saveBtn');
   if (saveBtn) saveBtn.addEventListener('click', () => window.CroshySave && window.CroshySave.open(saveBtn, id, { onChange: ({ saved }) => saveBtn.classList.toggle('saved', saved) }));
 
-  // ---- Profilimde sabitle (vitrin anısı) ----
+  // ---- Profilimde sabitle (0 ms iyimser güncelleme + son-istek koruması + rollback) ----
   const pinBtn = document.getElementById('pinProfileBtn');
   if (pinBtn) {
+    let pinSeq = 0;
+    const applyPinBtn = (pinned) => {
+      pinBtn.dataset.pinned = pinned ? '1' : '0';
+      pinBtn.textContent = pinned ? '📌 Vitrinden kaldır' : '📌 Profilimde sabitle';
+    };
     pinBtn.addEventListener('click', async () => {
-      pinBtn.disabled = true;
-      const pinned = pinBtn.dataset.pinned === '1';
+      const wasPinned = pinBtn.dataset.pinned === '1';
+      const mySeq = ++pinSeq;
+      applyPinBtn(!wasPinned);
       try {
-        await api(pinned ? '/api/profile/unpin' : '/api/profile/pin', { itemId: id });
-        pinBtn.dataset.pinned = pinned ? '0' : '1';
-        pinBtn.textContent = pinned ? '📌 Profilimde sabitle' : '📌 Vitrinden kaldır';
+        await api(wasPinned ? '/api/profile/unpin' : '/api/profile/pin', { itemId: id });
+        if (mySeq !== pinSeq) return;
+        toast(wasPinned ? 'Vitrin anısı kaldırıldı.' : 'Profilinde vitrin anısı olarak sabitlendi 📌', 'ok');
       } catch (err) {
-        if (err.message !== 'Giriş gerekli') alert(err.message);
+        if (mySeq !== pinSeq) return;
+        applyPinBtn(wasPinned);
+        if (!err.auth) toast(err.message || 'Sabitleme başarısız.', 'err');
       }
-      pinBtn.disabled = false;
     });
   }
 
@@ -145,24 +371,25 @@
         if (navigator.share) await navigator.share({ title: document.title, url });
         else {
           await navigator.clipboard.writeText(url);
-          shareBtn.textContent = '✅ Bağlantı kopyalandı';
-          setTimeout(() => (shareBtn.textContent = '🔗 Paylaş'), 2000);
+          toast('Bağlantı panoya kopyalandı 🔗', 'ok');
         }
       } catch {}
     });
   }
 
-  // ---- Yorumlar: üst yorum + yanıt zinciri + sabitleme ----
+  // ---- Yorumlar: üst yorum + yanıt zinciri + sabitleme + 0 ms iyimser gönderim/beğeni ----
   const list = document.getElementById('commentList');
   const countEl = document.getElementById('commentCount');
-  const setCount = (delta) => (countEl.textContent = Math.max(0, Number(countEl.textContent) + delta));
+  const setCount = (delta) => {
+    if (countEl) countEl.textContent = String(Math.max(0, Number(countEl.textContent) + delta));
+  };
 
   const HEART = (liked) => (liked ? '❤️' : '🤍');
   function setLikeUi(btn, liked, count) {
     btn.classList.toggle('liked', !!liked);
     btn.setAttribute('aria-pressed', liked ? 'true' : 'false');
     btn.querySelector('.heart').textContent = HEART(liked);
-    btn.querySelector('.clike-count').textContent = String(count);
+    btn.querySelector('.clike-count').textContent = String(Math.max(0, count));
   }
   const fullDate = (ts) => (window.CroshyTime ? window.CroshyTime.formatFullDate(ts) : new Date(ts).toLocaleString('tr-TR'));
   function editedTag(ts) {
@@ -170,7 +397,6 @@
     tag.title = 'Düzenlenme: ' + fullDate(ts);
     return tag;
   }
-  // Silik "(düzenlendi)" etiketi (yoksa ekler, varsa tarihini günceller)
   function markEdited(li, ts) {
     if (!ts) return;
     const head = li.querySelector('.comment-head');
@@ -184,7 +410,6 @@
     else head.appendChild(editedTag(ts));
   }
 
-  // 2'den fazla yanıt: "── X yanıtı gör" düğmesiyle katlanır; yanıt eklenince/silinince otomatik güncellenir
   function syncReplies(rootLi, opts) {
     const ul = rootLi.querySelector('.replies');
     if (!ul) return;
@@ -209,7 +434,8 @@
   }
 
   function commentEl(c, isReply) {
-    const li = el('li', 'comment' + (isReply ? ' is-reply' : '') + (c.pinnedAt ? ' is-pinned' : ''));
+    const li = el('li', 'comment' + (isReply ? ' is-reply' : '') + (c.pinnedAt ? ' is-pinned' : '') + (c.optimistic ? ' is-optimistic' : ''));
+    li.id = 'comment-' + c.id;
     li.dataset.id = c.id;
     let avatar;
     if (c.avatarUrl) {
@@ -225,7 +451,7 @@
     const head = el('div', 'comment-head');
     const a = el('a', 'comment-author');
     a.href = '/u/' + encodeURIComponent(c.username);
-    a.innerHTML = c.nameHtml; // sunucu tarafında kaçışlanmış
+    a.innerHTML = c.nameHtml; // sunucu tarafında (veya istemcide) kaçışlanmış
     head.appendChild(a);
     if (c.byOwner) head.appendChild(el('span', 'comment-owner-tag', 'anı sahibi'));
     const T = window.CroshyTime;
@@ -235,14 +461,14 @@
     time.dataset.ts = String(c.createdAt);
     head.appendChild(time);
     if (c.editedAt) head.appendChild(editedTag(c.editedAt));
-    if (loggedIn && !c.isMine) {
+    if (loggedIn && !c.isMine && !c.optimistic) {
       const r = el('button', 'comment-report', '🚩');
       r.type = 'button';
       r.dataset.reportComment = c.id;
       r.setAttribute('aria-label', 'Yorumu şikayet et');
       head.appendChild(r);
     }
-    if (c.canDelete) {
+    if (c.canDelete && !c.optimistic) {
       const del = el('button', 'comment-del', '🗑️');
       del.type = 'button';
       del.dataset.del = c.id;
@@ -250,24 +476,24 @@
       head.appendChild(del);
     }
     const body = el('div', 'comment-body');
-    body.innerHTML = c.bodyHtml; // sunucu tarafında kaçışlanmış
+    body.innerHTML = c.bodyHtml;
 
     const actions = el('div', 'comment-actions');
-    if (canInteract) {
+    if (canInteract && !c.optimistic) {
       const rb = el('button', 'comment-act', '↩ Yanıtla');
       rb.type = 'button';
       rb.dataset.reply = c.id;
       rb.dataset.name = c.username;
       actions.appendChild(rb);
     }
-    if (c.canEdit) {
+    if (c.canEdit && !c.optimistic) {
       const eb = el('button', 'comment-act', '✏️ Düzenle');
       eb.type = 'button';
       eb.dataset.editComment = c.id;
       eb.dataset.body = c.body || '';
       actions.appendChild(eb);
     }
-    if (c.canPin && !isReply) {
+    if (c.canPin && !isReply && !c.optimistic) {
       const pb = el('button', 'comment-act', c.pinnedAt ? '📌 Sabitlemeyi kaldır' : '📌 Sabitle');
       pb.type = 'button';
       pb.dataset.pinComment = c.id;
@@ -292,7 +518,50 @@
     return li;
   }
 
-  // Satır içi düzenleme kutusu (yalnızca yorum sahibi); Esc ya da "Vazgeç" ile kapanır
+  function makeOptimisticComment(body) {
+    return {
+      id: 'tmp-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+      username: viewerName,
+      avatarUrl: viewerAvatar || null,
+      nameHtml: escHtml(viewerName),
+      body,
+      bodyHtml: clientRich(body),
+      createdAt: Date.now(),
+      likes: 0,
+      likedByMe: false,
+      byOwner: isOwnerPage,
+      isMine: true,
+      canEdit: true,
+      canDelete: true,
+      canPin: false,
+      optimistic: true,
+      replies: [],
+    };
+  }
+
+  // ---- #comment-<cid> derin bağlantı: gerekirse yanıtları aç, yumuşak kaydır, 2 sn vurgula ----
+  function highlightCommentFromHash() {
+    const m = location.hash && location.hash.match(/^#comment-(\d+)$/);
+    if (!m) return;
+    const cid = m[1];
+    const target = document.getElementById('comment-' + cid) || (list && list.querySelector('[data-id="' + cid + '"]'));
+    if (!target) return;
+    const parentUl = target.closest('.replies');
+    if (parentUl && parentUl.hidden) {
+      const rootLi = parentUl.closest('.comment:not(.is-reply)');
+      if (rootLi) syncReplies(rootLi, { open: true });
+    }
+    requestAnimationFrame(() => {
+      target.scrollIntoView({ behavior: REDUCED_MOTION ? 'auto' : 'smooth', block: 'center' });
+      target.classList.remove('comment-highlight');
+      void target.offsetWidth;
+      target.classList.add('comment-highlight');
+      setTimeout(() => target.classList.remove('comment-highlight'), 2000);
+    });
+  }
+  highlightCommentFromHash();
+  window.addEventListener('hashchange', highlightCommentFromHash);
+
   function openEditForm(li, btn) {
     if (li.querySelector('.comment-edit-form')) return;
     const bodyEl = li.querySelector('.comment-body');
@@ -329,21 +598,25 @@
         msg.className = 'fb-status err';
         return;
       }
-      save.disabled = true;
+      const prevHtml = bodyEl.innerHTML;
+      const prevRaw = btn.dataset.body || '';
+      bodyEl.innerHTML = clientRich(body);
+      btn.dataset.body = body;
+      close();
       try {
         const d = await api('/api/comments/' + btn.dataset.editComment + '/edit', { body });
-        bodyEl.innerHTML = d.comment.bodyHtml; // sunucu tarafında kaçışlanmış
+        bodyEl.innerHTML = d.comment.bodyHtml;
         btn.dataset.body = d.comment.body;
         markEdited(li, d.comment.editedAt);
-        close();
       } catch (err) {
-        msg.textContent = err.message;
-        msg.className = 'fb-status err';
-        save.disabled = false;
+        bodyEl.innerHTML = prevHtml;
+        btn.dataset.body = prevRaw;
+        if (!err.auth) toast(err.message || 'Yorum düzenlenemedi.', 'err');
       }
     });
   }
 
+  // ---- Yeni yorum: 0 ms iyimser ekleme + hata durumunda geri alma ----
   const form = document.getElementById('commentForm');
   if (form && canInteract) {
     const ta = document.getElementById('commentBody');
@@ -354,21 +627,32 @@
       e.preventDefault();
       const body = ta.value.trim();
       if (!body) return;
-      form.querySelector('button[type=submit]').disabled = true;
       status.textContent = '';
+
+      const none = document.getElementById('noComments');
+      if (none) none.hidden = true;
+      const tempNode = commentEl(makeOptimisticComment(body), false);
+      list.appendChild(tempNode);
+      setCount(1);
+      ta.value = '';
+      chars.textContent = '0/300';
+
       try {
         const d = await api('/api/memory/' + id + '/comments', { body });
-        const none = document.getElementById('noComments');
         if (none) none.remove();
-        list.appendChild(commentEl(d.comment, false));
-        setCount(1);
-        ta.value = '';
-        chars.textContent = '0/300';
+        tempNode.replaceWith(commentEl(d.comment, false));
       } catch (err) {
+        tempNode.remove();
+        setCount(-1);
+        if (none && list.children.length === 0) none.hidden = false;
+        if (!ta.value) {
+          ta.value = body;
+          chars.textContent = body.length + '/300';
+        }
         status.textContent = err.message;
         status.className = 'fb-status err';
+        if (!err.auth) toast(err.message || 'Yorum gönderilemedi.', 'err');
       }
-      form.querySelector('button[type=submit]').disabled = false;
     });
   }
 
@@ -400,74 +684,140 @@
       e.preventDefault();
       const body = ta.value.trim();
       if (!body) return;
-      send.disabled = true;
+      const repliesUl = rootLi.querySelector('.replies');
+      const tempNode = commentEl(makeOptimisticComment(body), true);
+      repliesUl.appendChild(tempNode);
+      syncReplies(rootLi, { open: true });
+      setCount(1);
+      f.remove();
       try {
         const d = await api('/api/memory/' + id + '/comments', { body, parentId: target.id });
-        rootLi.querySelector('.replies').appendChild(commentEl(d.comment, true));
-        syncReplies(rootLi, { open: true }); // yeni yanıt görünsün: kapalı liste açılır
-        setCount(1);
-        f.remove();
+        tempNode.replaceWith(commentEl(d.comment, true));
+        syncReplies(rootLi, { open: true });
       } catch (err) {
-        msg.textContent = err.message;
-        msg.className = 'fb-status err';
-        send.disabled = false;
+        tempNode.remove();
+        syncReplies(rootLi);
+        setCount(-1);
+        if (!err.auth) toast(err.message || 'Yanıt gönderilemedi.', 'err');
       }
     });
   }
 
+  const commentLikeSeq = new Map();
+  let commentPinSeq = 0;
+
+  function applyCommentPinDom(targetLi, pinned) {
+    // Önceki sabit yorumu temizle
+    list.querySelectorAll('.comment.is-pinned').forEach((other) => {
+      other.classList.remove('is-pinned');
+      const lbl = other.querySelector('.comment-pinned-label');
+      if (lbl) lbl.remove();
+      const pb = other.querySelector('[data-pin-comment]');
+      if (pb) {
+        pb.dataset.pinned = '0';
+        pb.textContent = '📌 Sabitle';
+      }
+    });
+    if (pinned && targetLi) {
+      targetLi.classList.add('is-pinned');
+      const main = targetLi.querySelector('.comment-main');
+      if (main && !main.querySelector('.comment-pinned-label')) {
+        main.prepend(el('div', 'comment-pinned-label', '📌 Sabitlenmiş yorum'));
+      }
+      const pb = targetLi.querySelector('[data-pin-comment]');
+      if (pb) {
+        pb.dataset.pinned = '1';
+        pb.textContent = '📌 Sabitlemeyi kaldır';
+      }
+      list.prepend(targetLi);
+    }
+  }
+
   list.addEventListener('click', async (e) => {
-    // Yanıtları aç / kapat
     const toggle = e.target.closest('[data-toggle-replies]');
     if (toggle) {
       const rootLi = toggle.closest('.comment');
       syncReplies(rootLi, { open: rootLi.querySelector('.replies').hidden });
       return;
     }
-    // Yorum beğen / geri al
+
+    // Yorum beğen / geri al (0 ms iyimser + son-istek koruması + rollback)
     const lk = e.target.closest('[data-like-comment]');
     if (lk) {
-      if (lk.disabled) return;
-      lk.disabled = true;
+      const cid = lk.dataset.likeComment;
+      if (String(cid).startsWith('tmp-')) return;
+      const prevLiked = lk.classList.contains('liked');
+      const prevCount = Number(lk.querySelector('.clike-count')?.textContent || 0) || 0;
+      const nextLiked = !prevLiked;
+      const nextCount = Math.max(0, prevCount + (nextLiked ? 1 : -1));
+      const mySeq = (commentLikeSeq.get(cid) || 0) + 1;
+      commentLikeSeq.set(cid, mySeq);
+
+      setLikeUi(lk, nextLiked, nextCount);
       try {
-        const d = await api('/api/comments/' + lk.dataset.likeComment + '/like');
+        const d = await api('/api/comments/' + cid + '/like');
+        if ((commentLikeSeq.get(cid) || 0) !== mySeq) return;
         setLikeUi(lk, d.liked, d.count);
       } catch (err) {
-        if (err.message !== 'Giriş gerekli') alert(err.message);
+        if ((commentLikeSeq.get(cid) || 0) !== mySeq) return;
+        setLikeUi(lk, prevLiked, prevCount);
+        if (!err.auth) toast(err.message || 'Beğeni kaydedilemedi.', 'err');
       }
-      lk.disabled = false;
       return;
     }
-    // Yorumu düzenle (satır içi)
+
     const ed = e.target.closest('[data-edit-comment]');
     if (ed) return openEditForm(ed.closest('.comment'), ed);
 
+    // Yorum sil (iyimser gizleme + rollback)
     const del = e.target.closest('[data-del]');
     if (del) {
       if (!confirm('Bu yorum silinsin mi?')) return;
+      const li = del.closest('.comment');
+      const removed = li.classList.contains('is-reply') ? 1 : 1 + li.querySelectorAll('.comment').length;
+      const parentLi = li.classList.contains('is-reply') ? li.closest('.comment:not(.is-reply)') : null;
+      const parentNode = li.parentNode;
+      const nextSibling = li.nextSibling;
+
+      li.remove();
+      if (parentLi) syncReplies(parentLi);
+      setCount(-removed);
+
       try {
         await api('/api/comments/' + del.dataset.del + '/delete');
-        const li = del.closest('.comment');
-        const removed = li.classList.contains('is-reply') ? 1 : 1 + li.querySelectorAll('.comment').length;
-        const parentLi = li.classList.contains('is-reply') ? li.closest('.comment:not(.is-reply)') : null;
-        li.remove();
-        if (parentLi) syncReplies(parentLi); // yanıt sayısı 2'ye inerse katlama düğmesi kalkar
-        setCount(-removed);
+        toast('Yorum silindi.', 'info');
       } catch (err) {
-        alert(err.message);
+        parentNode.insertBefore(li, nextSibling);
+        if (parentLi) syncReplies(parentLi);
+        setCount(removed);
+        if (!err.auth) toast(err.message || 'Yorum silinemedi.', 'err');
       }
       return;
     }
+
     const reply = e.target.closest('[data-reply]');
     if (reply) return openReplyForm(reply.closest('.comment'), { id: reply.dataset.reply, name: reply.dataset.name });
+
+    // Yorum sabitle / kaldır (0 ms iyimser + rollback)
     const pin = e.target.closest('[data-pin-comment]');
     if (pin) {
-      pin.disabled = true;
+      const targetLi = pin.closest('.comment');
+      const prevPinnedLi = list.querySelector('.comment.is-pinned');
+      const nextPinned = pin.dataset.pinned !== '1';
+      const prevParent = targetLi.parentNode;
+      const prevNext = targetLi.nextSibling;
+      const mySeq = ++commentPinSeq;
+
+      applyCommentPinDom(targetLi, nextPinned);
       try {
-        await api('/api/comments/' + pin.dataset.pinComment + '/pin', { pinned: pin.dataset.pinned !== '1' });
-        location.reload(); // sabit yorum en üste çıkar
+        await api('/api/comments/' + pin.dataset.pinComment + '/pin', { pinned: nextPinned });
+        if (mySeq !== commentPinSeq) return;
+        toast(nextPinned ? 'Yorum en üste sabitlendi 📌' : 'Yorum sabitlemesi kaldırıldı.', 'ok');
       } catch (err) {
-        alert(err.message);
-        pin.disabled = false;
+        if (mySeq !== commentPinSeq) return;
+        applyCommentPinDom(prevPinnedLi, !!prevPinnedLi);
+        if (prevParent && targetLi !== prevPinnedLi) prevParent.insertBefore(targetLi, prevNext);
+        if (!err.auth) toast(err.message || 'Sabitleme başarısız.', 'err');
       }
     }
   });

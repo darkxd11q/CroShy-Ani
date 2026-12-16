@@ -6,7 +6,7 @@ async function adminFetch(url, options) {
   const res = await fetch(url, options);
 
   if (res.status === 401) {
-    alert('Oturumun sona ermiş görünüyor. Tekrar giriş yapman için yönlendiriliyorsun.');
+    if (window.showToast) window.showToast('Oturumun sona ermiş görünüyor. Tekrar giriş yapman için yönlendiriliyorsun.', 'warn');
     window.location.href = '/admin/login';
     throw new Error('Oturum sona erdi');
   }
@@ -112,7 +112,7 @@ document.querySelectorAll('#limits-list [data-action="reset-limits"]').forEach((
       });
       window.location.reload();
     } catch (err) {
-      alert('Hata: ' + err.message);
+      if (window.showToast) window.showToast('Hata: ' + err.message, 'err');
       btn.disabled = false;
     }
   });
@@ -157,7 +157,7 @@ document.querySelectorAll('#badges-list [data-action="revoke-badge"]').forEach((
       });
       window.location.reload();
     } catch (err) {
-      alert('Hata: ' + err.message);
+      if (window.showToast) window.showToast('Hata: ' + err.message, 'err');
       btn.disabled = false;
     }
   });
@@ -193,7 +193,7 @@ document.querySelectorAll('#approved-list [data-action="delete-approved"]').forE
         }, 300);
       }
     } catch (err) {
-      alert('Hata: ' + err.message);
+      if (window.showToast) window.showToast('Hata: ' + err.message, 'err');
       btn.disabled = false;
     }
   });
@@ -219,7 +219,7 @@ document.querySelectorAll('#deleted-list [data-action="restore"]').forEach((btn)
         }, 300);
       }
     } catch (err) {
-      alert('Hata: ' + err.message);
+      if (window.showToast) window.showToast('Hata: ' + err.message, 'err');
       btn.disabled = false;
     }
   });
@@ -270,7 +270,7 @@ async function handlePendingAction(id, action, btn) {
       }
     }, 300);
   } catch (e) {
-    if (e.message !== 'Oturum sona erdi') alert('Hata: ' + e.message);
+    if (e.message !== 'Oturum sona erdi' && window.showToast) window.showToast('Hata: ' + e.message, 'err');
     buttons.forEach((b) => (b.disabled = false));
   }
 }
@@ -296,7 +296,7 @@ async function handleUnban(ip, btn) {
       }
     }, 300);
   } catch (e) {
-    if (e.message !== 'Oturum sona erdi') alert('Hata: ' + e.message);
+    if (e.message !== 'Oturum sona erdi' && window.showToast) window.showToast('Hata: ' + e.message, 'err');
     btn.disabled = false;
   }
 }
@@ -434,7 +434,7 @@ document.querySelectorAll('[data-fb-action]').forEach((btn) => {
       await adminFetch('/api/admin/feedback/' + btn.dataset.id + '/' + action, { method: 'POST' });
       window.location.reload();
     } catch (err) {
-      alert('Hata: ' + err.message);
+      if (window.showToast) window.showToast('Hata: ' + err.message, 'err');
       btn.disabled = false;
     }
   });
@@ -500,10 +500,10 @@ document.querySelectorAll('[data-fb-action]').forEach((btn) => {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ username: u.username, newUsername: nn.trim() }),
         });
-        alert('Kullanıcı adı güncellendi.');
+        if (window.showToast) window.showToast('Kullanıcı adı güncellendi.', 'ok');
         search();
       } catch (err) {
-        alert('Hata: ' + err.message);
+        if (window.showToast) window.showToast('Hata: ' + err.message, 'err');
       }
     });
     const del = document.createElement('button');
@@ -518,10 +518,10 @@ document.querySelectorAll('[data-fb-action]').forEach((btn) => {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ username: u.username, confirm: typed }),
         });
-        alert('Hesap silindi (' + r.removedItems + ' anı kaldırıldı).');
+        if (window.showToast) window.showToast('Hesap silindi (' + r.removedItems + ' anı kaldırıldı).', 'ok');
         search();
       } catch (err) {
-        alert('Hata: ' + err.message);
+        if (window.showToast) window.showToast('Hata: ' + err.message, 'err');
       }
     });
     const ban = document.createElement('button');
@@ -538,7 +538,7 @@ document.querySelectorAll('[data-fb-action]').forEach((btn) => {
         });
         search();
       } catch (err) {
-        alert('Hata: ' + err.message);
+        if (window.showToast) window.showToast('Hata: ' + err.message, 'err');
       }
     });
     const reset = document.createElement('button');
@@ -554,7 +554,7 @@ document.querySelectorAll('[data-fb-action]').forEach((btn) => {
         });
         prompt('Geçici şifre (kullanıcıya ilet; giriş yapınca profilinden değiştirmeli):', r.tempPassword);
       } catch (err) {
-        alert('Hata: ' + err.message);
+        if (window.showToast) window.showToast('Hata: ' + err.message, 'err');
       }
     });
     actions.append(rename, ban, reset, del);
@@ -577,7 +577,7 @@ document.querySelectorAll('[data-unban-user]').forEach((btn) => {
       });
       window.location.reload();
     } catch (err) {
-      alert('Hata: ' + err.message);
+      if (window.showToast) window.showToast('Hata: ' + err.message, 'err');
       btn.disabled = false;
     }
   });
@@ -598,7 +598,7 @@ document.querySelectorAll('[data-report-action]').forEach((btn) => {
       });
       window.location.reload();
     } catch (err) {
-      alert('Hata: ' + err.message);
+      if (window.showToast) window.showToast('Hata: ' + err.message, 'err');
       btn.disabled = false;
     }
   });
@@ -619,7 +619,7 @@ document.querySelectorAll('[data-report-action]').forEach((btn) => {
         prompt('"' + r.username + '" oluşturuldu. Geçici şifre (bir kez gösterilir, kişiye ilet):', r.tempPassword);
         window.location.reload();
       } catch (err) {
-        alert('Hata: ' + err.message);
+        if (window.showToast) window.showToast('Hata: ' + err.message, 'err');
       }
     });
   }
@@ -641,7 +641,7 @@ document.querySelectorAll('[data-report-action]').forEach((btn) => {
         }
         window.location.reload();
       } catch (err) {
-        alert('Hata: ' + err.message);
+        if (window.showToast) window.showToast('Hata: ' + err.message, 'err');
       }
     });
   });
@@ -770,7 +770,7 @@ document.querySelectorAll('[data-report-action]').forEach((btn) => {
         });
         c.remove();
       } catch (err) {
-        alert('Hata: ' + err.message);
+        if (window.showToast) window.showToast('Hata: ' + err.message, 'err');
         del.disabled = false;
       }
     });
@@ -803,10 +803,10 @@ document.querySelectorAll('[data-report-action]').forEach((btn) => {
     clearTimeout(timer);
     timer = setTimeout(() => {
       q = search.value.trim();
-      load(true).catch((e) => alert('Hata: ' + e.message));
+      load(true).catch((e) => window.showToast && window.showToast('Hata: ' + e.message, 'err'));
     }, 300);
   });
-  more.addEventListener('click', () => load(false).catch((e) => alert('Hata: ' + e.message)));
+  more.addEventListener('click', () => load(false).catch((e) => window.showToast && window.showToast('Hata: ' + e.message, 'err')));
 })();
 
 
@@ -822,7 +822,7 @@ document.querySelectorAll('[data-report-action]').forEach((btn) => {
       const r = await post('/api/identity/switch', { to: 'user' });
       go(r.redirect || '/');
     } catch (e) {
-      alert('Hata: ' + e.message);
+      if (window.showToast) window.showToast('Hata: ' + e.message, 'err');
     }
   }
   ['switchToUser', 'switchToUser2'].forEach((id) => {

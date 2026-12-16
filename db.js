@@ -1,12 +1,30 @@
 const supabase = require('./supabaseClient');
 const { fetchAll } = require('./pager');
 
+function normalizeMediaItems(row) {
+  const arr = Array.isArray(row.media_items) ? row.media_items : Array.isArray(row.mediaItems) ? row.mediaItems : [];
+  const clean = arr
+    .filter((m) => m && typeof m.url === 'string' && (m.type === 'image' || m.type === 'video'))
+    .slice(0, 3)
+    .map((m) => ({
+      url: m.url,
+      publicId: m.publicId || m.public_id || '',
+      type: m.type,
+    }));
+  if (clean.length > 0) return clean;
+  if (row.url && (row.type === 'image' || row.type === 'video')) {
+    return [{ url: row.url, publicId: row.public_id || row.publicId || '', type: row.type }];
+  }
+  return [];
+}
+
 function fromRow(row) {
   return {
     id: row.id,
     url: row.url,
     publicId: row.public_id,
     type: row.type,
+    mediaItems: normalizeMediaItems(row),
     uploaderName: row.uploader_name,
     userId: row.user_id,
     ip: row.ip,
@@ -20,7 +38,10 @@ function fromRow(row) {
 }
 
 function toRow(item) {
-  return {
+  const mediaItems = Array.isArray(item.mediaItems) && item.mediaItems.length > 0
+    ? item.mediaItems.slice(0, 3).map((m) => ({ url: m.url, publicId: m.publicId || '', type: m.type }))
+    : [];
+  const row = {
     id: item.id,
     url: item.url,
     public_id: item.publicId,
@@ -33,6 +54,8 @@ function toRow(item) {
     created_at: item.createdAt,
     tags: item.tags || [],
   };
+  if (mediaItems.length > 0) row.media_items = mediaItems;
+  return row;
 }
 
 // Aşağıdaki tüm "normal" sorgular (pending/approved/tek öğe/kullanıcının

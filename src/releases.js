@@ -44,6 +44,49 @@ const RELEASES = [
       },
     ],
   },
+  {
+    id: '2026-12-a',
+    title: 'SÜPER HIZ & MOBİL GÜNCELLEMESİ! ⚡',
+    subtitle: 'CroShy Anı artık çok daha hızlı, çoklu medyalı ve mobilde bambaşka. 6 büyük yenilik seni bekliyor ✨',
+    slides: [
+      {
+        id: 'hiz', short: '0 ms Hız', emoji: '⚡', aura: 'spark', particles: ['⚡', '❤️', '✨', '🚀'],
+        title: '0 ms ANLIK TEPKİ: Bekleme devri bitti!',
+        text: 'Beğeni, tepki, kaydetme, sabitleme ve yorumlar artık tıkladığın anda 0 ms gecikmeyle güncellenir. Bilgi ve hata mesajları şık toast bildirimleriyle köşeden akar.',
+        bullets: ['⚡ Beğeni, tepki ve yorumlarda sıfır bekleme', '🛡️ Hızlı ardışık tıklamalarda akıllı son-istek koruması', '✨ Koyu temaya uyumlu modern toast bildirimleri'],
+      },
+      {
+        id: 'karusel', short: 'Karusel', emoji: '🖼️', aura: 'draft', particles: ['🖼️', '📸', '🎬', '✨'],
+        title: 'ÇOKLU MEDYA: Tek anıda 3’e kadar paylaşım!',
+        text: 'Artık tek bir anıya 3 fotoğraf ya da 1 video + 2 fotoğraf ekleyebilirsin. Yüklerken sürükleyip sırala; akışta sağa sola kaydırarak incele.',
+        bullets: ['📸 3 fotoğraf veya 1 video + 2 fotoğraf desteği', '↔️ Dokunmatik kaydırma, oklar, noktalar ve 1/3 sayacı', '🔀 Yükleme ekranında sürükle-bırak ve oklarla sıralama'],
+      },
+      {
+        id: 'video', short: 'Video', emoji: '🎬', aura: 'chat', particles: ['🎬', '🔊', '🔇', '▶️'],
+        title: 'AKILLI VİDEO: Ekrana gelince otomatik oynar!',
+        text: 'Akışta gezerken videolar sessizce otomatik başlar, ekrandan çıkınca duraklar. Sağ alttaki ses ikonuyla tek dokunuşla sesi aç; tercihin diğer videolarda hatırlanır.',
+        bullets: ['▶️ Görünür olunca sessiz otomatik oynatma', '🔊 Tek dokunuşla ses aç/kapat + kalıcı tercih', '🔋 Ekrandan çıkınca otomatik duraklama'],
+      },
+      {
+        id: 'mobil', short: 'Mobil Bar', emoji: '📱', aura: 'search', particles: ['📱', '🏠', '🔍', '➕', '⚡'],
+        title: 'MOBİL ALT ÇUBUK & ANINDA AÇILAN KARTLAR',
+        text: 'Telefonda tam ekran konforu: Ana Sayfa, Ara, Anı Ekle, Bildirimler ve Profil tek başparmak mesafesinde. Kartların üzerine gelince sayfa arka planda hazırlanır.',
+        bullets: ['📱 Mobilde sabit alt gezinme çubuğu + okunmamış rozeti', '⚡ Akıllı ön yükleme (prefetch) ile anında açılan anılar', '🔍 Tek dokunuşta arama ve keşif'],
+      },
+      {
+        id: 'gizlilik', short: 'Kontrol', emoji: '🛡️', aura: 'bookmark', particles: ['🛡️', '❤️', '🚫', '👤'],
+        title: 'ENGELLEME & PROFİLDE “BEĞENDİKLERİM”',
+        text: 'İstemediğin kullanıcıları profilinden tek tıkla engelle; anı ve yorumları akışta, aramada ve anı sayfalarında karşına çıkmasın. Beğendiğin tüm anılar artık profilinde!',
+        bullets: ['🚫 Profilde Engelle / Engeli Kaldır (akış + arama + yorum filtresi)', '❤️ Profilim → Beğendiklerim sekmesi', '⚙️ Hesap ayarlarından engellenenleri kolayca yönet'],
+      },
+      {
+        id: 'bildirimler', short: 'Bildirim', emoji: '🔔', aura: 'bell', particles: ['🔔', '💬', '❤️', '✨'],
+        title: 'GRUPLANMIŞ BİLDİRİMLER & YORUM VURGULAMA',
+        text: 'Aynı anıya gelen beğeniler ve tepkiler artık “ahmet ve 3 kişi daha anını beğendi” şeklinde derli toplu görünür. Yorum bildirimine tıklayınca doğrudan o yoruma kayar ve parlar!',
+        bullets: ['🔔 Aynı anıdaki beğeni/tepki/yorumlar akıllıca gruplanır', '🎯 Yorum bildiriminde doğrudan hedef yoruma kaydırma', '✨ Katlı yanıtları otomatik açıp 2 sn vurgulama'],
+      },
+    ],
+  },
 ];
 
 const LATEST = RELEASES[RELEASES.length - 1];

@@ -85,7 +85,28 @@ async function countLikesForItemIds(itemIds) {
   return count || 0;
 }
 
+// Anıyı HESAPLA beğenenlerin kimlikleri (yeniden eskiye). Eski, IP'ye bağlı (anonimleştirilmiş) beğeniler kimlik taşımaz: dahil edilmez.
+async function listLikerIds(itemId, limit = 200) {
+  const { data, error } = await supabase.from('likes').select('ip, ts').eq('item_id', itemId).like('ip', 'u:%').order('ts', { ascending: false }).limit(limit);
+  if (error) throw error;
+  return (data || []).map((r) => String(r.ip).slice(2));
+}
+
+// Bir IP'nin / hesabın beğendiği öğeleri yeniden eskiye sıralı döndürür (Profil -> Beğendiklerim)
+async function listLikedItemsForIp(ip, limit = 100) {
+  const { data, error } = await supabase
+    .from('likes')
+    .select('item_id, ts')
+    .eq('ip', ip)
+    .order('ts', { ascending: false })
+    .limit(limit);
+  if (error) throw error;
+  return (data || []).map((r) => ({ itemId: r.item_id, ts: Number(r.ts) }));
+}
+
 module.exports = {
+  listLikerIds,
+  listLikedItemsForIp,
   countLikes,
   toggleLike,
   getAllCounts,

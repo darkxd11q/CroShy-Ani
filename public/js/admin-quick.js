@@ -29,7 +29,7 @@
               body = { to: 'admin', totp: code };
               continue;
             }
-            alert(d.error || 'Geçiş yapılamadı.');
+            if (window.showToast) window.showToast(d.error || 'Geçiş yapılamadı.', 'err');
             break;
           }
         } catch {}

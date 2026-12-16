@@ -1,12 +1,13 @@
 // Anılar: liste, beğeni, gönderme.
 const { ABSOLUTE_VIDEO_CEILING_BYTES, SAFE_CLOUD_URL, app, asyncRoute, bans, cloudinary, crypto, db, effectiveLimitsFor, formatDuration, getSettingsSafe, likes, logs, requireUserApi, users, viewsStore } = require('../core');
-const { notify } = require('../notify');
+const { notifyAsync } = require('../notify');
 const { nextMidnightTR } = require('../lib/time');
 const { getSnapshot, invalidateSnapshot, createBrowse, getBrowse, seenKeyFor } = require('../snapshot');
 const { extractTags } = require('../lib/richtext');
 const { collectTags } = require('../lib/tags');
-const { checkMedia } = require('../lib/mediaChecks');
+const { checkMedia, extractMediaList, destroyMediaList } = require('../lib/mediaChecks');
 const collections = require('../../collections');
+const blocks = require('../../blocks');
 
 // ---------- Herkese açık API ----------
 
@@ -46,12 +47,16 @@ app.get(
     const uid = req.session && req.session.userId;
     const seenKey = seenKeyFor(req);
 
-    const snap = await getSnapshot();
+    const [snap, blockedIds] = await Promise.all([
+      getSnapshot(),
+      uid ? blocks.getBlockedIds(uid) : Promise.resolve(new Set()),
+    ]);
     let browse = getBrowse(req.query.token);
     let token = req.query.token;
 
-    if (!browse || browse.sort !== sort || browse.tag !== tag) {
+    if (!browse || browse.sort !== sort || browse.tag !== tag || (uid && browse.uid !== uid)) {
       let list = snap.items;
+      if (blockedIds.size > 0) list = list.filter((i) => !blockedIds.has(i.userId));
       if (tag) list = list.filter((i) => (i.tags || []).includes(tag));
 
       let ordered;
@@ -65,11 +70,17 @@ app.get(
         const old = list.filter((i) => seen.has(i.id)).sort((a, b) => b.createdAt - a.createdAt);
         ordered = [...unseen, ...old];
       }
-      token = createBrowse(ordered.map((i) => i.id), { sort, tag });
+      token = createBrowse(ordered.map((i) => i.id), { sort, tag, uid: uid || null });
       browse = getBrowse(token);
     }
 
-    const pageIds = browse.ids.slice(offset, offset + limit);
+    const visibleIds = blockedIds.size > 0
+      ? browse.ids.filter((id) => {
+          const it = snap.byId.get(id);
+          return it && !blockedIds.has(it.userId);
+        })
+      : browse.ids;
+    const pageIds = visibleIds.slice(offset, offset + limit);
     const pageItems = pageIds.map((id) => snap.byId.get(id)).filter(Boolean);
     const [liked, saved] = uid
       ? await Promise.all([likes.getLikedSetForIp('u:' + uid), collections.savedItemIds(uid).catch(() => new Set())])
@@ -80,10 +91,10 @@ app.get(
 
     res.json({
       items: pageItems.map((i) => ({ ...i, likedByMe: liked.has(i.id), savedByMe: saved.has(i.id) })),
-      total: browse.ids.length,
+      total: visibleIds.length,
       offset,
       nextOffset: offset + pageIds.length,
-      hasMore: offset + limit < browse.ids.length,
+      hasMore: offset + limit < visibleIds.length,
       token,
     });
   })
@@ -103,7 +114,7 @@ app.post(
     const result = await likes.toggleLike(item.id, 'u:' + user.id);
     invalidateSnapshot();
     if (result.liked && item.userId && item.userId !== user.id) {
-      notify(item.userId, {
+      notifyAsync(item.userId, {
         type: 'like',
         text: `${user.username} anını beğendi ❤️`,
         link: `/m/${item.id}`,
@@ -173,19 +184,15 @@ app.post(
       });
     }
 
-    // Kaynak / boyut / süre doğrulaması (taslaklarla ORTAK); ihlalde yüklenen dosya Cloudinary'den de silinir
+    // Kaynak / boyut / süre / çoklu medya doğrulaması (taslaklarla ORTAK); ihlalde yüklenen dosyalar Cloudinary'den de silinir
     const bad = await checkMedia({ body: req.body, limits, cloudinary, formatDuration, ceilingBytes: ABSOLUTE_VIDEO_CEILING_BYTES, safeUrl: SAFE_CLOUD_URL });
     if (bad) return res.status(bad.status).json({ error: bad.error });
 
-    const { url, publicId, type, caption } = req.body;
+    const mediaList = extractMediaList(req.body).map((m) => ({ url: m.url, publicId: m.publicId, type: m.type }));
+    const primary = mediaList[0];
+    const { caption } = req.body;
     const cleanCaption = (caption || '').toString().trim();
-    const kill = async (why) => {
-      try {
-        await cloudinary.uploader.destroy(publicId, { resource_type: type });
-      } catch (e) {
-        console.error(`Cloudinary silme hatası (${why}):`, e.message);
-      }
-    };
+    const kill = (why) => destroyMediaList(mediaList, cloudinary, why);
     if (!cleanCaption) {
       await kill('açıklama yok');
       return res.status(400).json({ error: 'Açıklama yazman zorunlu.' });
@@ -200,9 +207,10 @@ app.post(
 
     const item = {
       id: crypto.randomUUID(),
-      url,
-      publicId,
-      type,
+      url: primary.url,
+      publicId: primary.publicId,
+      type: primary.type,
+      mediaItems: mediaList,
       // İsim her zaman oturum açmış kullanıcıdan alınır, client'tan gelen
       // herhangi bir isim asla güvenilmez / kullanılmaz.
       uploaderName: (uploader && uploader.username) || req.session.username,

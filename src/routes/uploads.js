@@ -2,6 +2,7 @@
 // preset" ile değil, sunucunun verdiği kısa ömürlü imzayla yükler. Böylece giriş
 // yapmamış / yasaklı / günlük hakkı dolmuş biri Cloudinary hesabına dosya yükleyemez.
 const { app, cloudinary, createRateLimiter, effectiveLimitsFor, getSettingsSafe, logs, requireUserApi, users, asyncRoute } = require('../core');
+const { MAX_MEDIA_ITEMS, MAX_VIDEO_ITEMS, validateMediaComposition } = require('../lib/mediaChecks');
 
 const FORMATS = {
   image: 'jpg,jpeg,png,webp,gif,heic,heif,avif',
@@ -23,6 +24,20 @@ app.post(
     const kind = req.body.kind === 'avatar' ? 'avatar' : 'media';
     const resourceType = req.body.resourceType === 'video' ? 'video' : 'image';
     if (kind === 'avatar' && resourceType !== 'image') return res.status(400).json({ error: 'Geçersiz tür.' });
+    if (kind === 'media' && Array.isArray(req.body.mediaTypes)) {
+      const compErr = validateMediaComposition(req.body.mediaTypes.map((type) => ({ type })));
+      if (compErr) return res.status(compErr.status).json({ error: compErr.error });
+    }
+    if (kind === 'media' && req.body.totalCount != null) {
+      const tc = Number(req.body.totalCount);
+      const vc = Number(req.body.videoCount || 0);
+      if (!Number.isFinite(tc) || tc < 1 || tc > MAX_MEDIA_ITEMS) {
+        return res.status(400).json({ error: `Bir anıda en fazla ${MAX_MEDIA_ITEMS} medya olabilir.` });
+      }
+      if (!Number.isFinite(vc) || vc < 0 || vc > MAX_VIDEO_ITEMS) {
+        return res.status(400).json({ error: 'Bir anıda en fazla 1 video olabilir (en fazla 1 video + 2 fotoğraf).' });
+      }
+    }
 
     const cloudName = process.env.CLOUDINARY_CLOUD_NAME || '';
     const apiKey = process.env.CLOUDINARY_API_KEY;

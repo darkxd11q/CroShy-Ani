@@ -404,12 +404,20 @@ async function purgeExpiredDeletions() {
   try {
     const expired = await db.getExpiredDeletedItems(Date.now() - DELETE_RETENTION_MS);
     for (const item of expired) {
-      try {
-        await cloudinary.uploader.destroy(item.publicId, {
-          resource_type: item.type === 'video' ? 'video' : 'image',
-        });
-      } catch (e) {
-        console.error('Cloudinary silme hatası (süresi dolan):', e.message);
+      const assets = Array.isArray(item.mediaItems) && item.mediaItems.length > 0
+        ? item.mediaItems
+        : [{ publicId: item.publicId, type: item.type }];
+      const destroyed = new Set();
+      for (const a of assets) {
+        if (!a || !a.publicId || destroyed.has(a.publicId)) continue;
+        destroyed.add(a.publicId);
+        try {
+          await cloudinary.uploader.destroy(a.publicId, {
+            resource_type: a.type === 'video' ? 'video' : 'image',
+          });
+        } catch (e) {
+          console.error('Cloudinary silme hatası (süresi dolan):', e.message);
+        }
       }
       await db.hardDeleteItem(item.id);
       await likes.removeAllForItem(item.id);
@@ -552,26 +560,29 @@ function requireUserApi(req, res, next) {
 // Bir kullanıcının profil sayfası için gereken tüm veriyi tek yerden toplar
 // (kendi profili — pending dahil tüm anıları + limitleri + bio görür).
 async function buildOwnProfileData(userId, username) {
-  const [user, myItems, globalSettings] = await Promise.all([
+  const blocks = require('../blocks');
+  const { getSnapshot } = require('./snapshot');
+  const [user, myItems, globalSettings, likeCounts, rewardExpiry, nameChange, recoveryUnused, likedRows, snap, blockedIds] = await Promise.all([
     users.findUserById(userId),
     db.getItemsByUserId(userId),
     getSettingsSafe(),
+    likes.getAllCounts(),
+    awards.getRewardExpiry(userId),
+    users.getNameChangeInfo(userId),
+    require('../recovery').countUnused(userId).catch(() => null),
+    likes.listLikedItemsForIp('u:' + userId, 100).catch(() => []),
+    getSnapshot().catch(() => ({ byId: new Map() })),
+    blocks.getBlockedIds(userId),
   ]);
 
   const approvedItems = myItems.filter((i) => i.status === 'approved');
   const pendingCount = myItems.filter((i) => i.status === 'pending').length;
-  // Tüm beğeni sayılarını tek seferde çekip kendi anılarınkileri topluyoruz —
-  // ayrı bir "toplam beğeni" sorgusuna gerek kalmıyor.
-  const likeCounts = await likes.getAllCounts();
   const totalLikes = approvedItems.reduce((sum, i) => sum + (likeCounts[i.id] || 0), 0);
   const limits = effectiveLimitsFor(user, globalSettings);
-
-  const [rewardExpiry, nameChange, recoveryUnused] = await Promise.all([
-    awards.getRewardExpiry(userId),
-    users.getNameChangeInfo(userId),
-    require('../recovery').countUnused(userId).catch(() => null),
-  ]);
   const allowedThemes = allowedThemesFor(user, rewardExpiry);
+  const likedItems = (likedRows || [])
+    .map((r) => snap.byId && snap.byId.get(r.itemId))
+    .filter((it) => it && !blockedIds.has(it.userId));
 
   const items = myItems.map((i) => ({ ...i, likes: likeCounts[i.id] || 0 }));
 
@@ -587,6 +598,7 @@ async function buildOwnProfileData(userId, username) {
     pendingCount,
     totalLikes,
     items,
+    likedItems,
     limits,
     premium: !!limits.premium,
     theme: user ? user.theme : null,

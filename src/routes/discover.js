@@ -1,17 +1,46 @@
 // Geçen yıl bugün, arama + trend etiketler, yıl özeti.
 const core = require('../core');
-const { app, asyncRoute, requireUserPage, createRateLimiter } = core;
+const { app, asyncRoute, requireUserPage, requireUserApi, createRateLimiter } = core;
 const supabase = require('../../supabaseClient');
 const { fetchAll } = require('../../pager');
 const { getSnapshot } = require('../snapshot');
+const snapshotMod = require('../snapshot');
 const { onThisDay } = require('../lib/onthisday');
-const { searchItems, searchUsers, searchTags, trendingTags, popularTags } = require('../lib/search');
+const { searchItems, searchUsers, searchTags, trendingTags, popularTags, suggestUsers, suggestTags } = require('../lib/search');
 const { buildWrapped, trYear } = require('../lib/wrapped');
 const { cloudImg, videoPoster } = require('../lib/cloud');
+const blocks = require('../../blocks');
 
 app.locals.videoPoster = videoPoster;
 
 const searchLimiter = createRateLimiter({ name: 'searchLimiter', windowMs: 10 * 60 * 1000, max: 200, message: 'Çok fazla arama yaptın. Biraz bekle.' });
+
+const suggestLimiter = createRateLimiter({ name: 'suggestLimiter', windowMs: 60 * 1000, max: 120, message: 'Çok hızlı yazıyorsun. Biraz bekle.' });
+const sq = (v) => String(v == null ? '' : v).slice(0, 40);
+
+// Yorum / açıklama kutusunda @kullanıcı otomatik tamamlama (giriş gerekir; en fazla 6 sonuç)
+app.get(
+  '/api/suggest/users',
+  requireUserApi,
+  suggestLimiter,
+  asyncRoute(async (req, res) => {
+    const snap = await snapshotMod.getSnapshot();
+    res.set('Cache-Control', 'private, max-age=30');
+    res.json({ users: suggestUsers(snap.items, sq(req.query.q), 6) });
+  })
+);
+
+// #etiket otomatik tamamlama (gerçek kullanımdan; "croshy" önerilmez; en fazla 6 sonuç)
+app.get(
+  '/api/suggest/tags',
+  requireUserApi,
+  suggestLimiter,
+  asyncRoute(async (req, res) => {
+    const snap = await snapshotMod.getSnapshot();
+    res.set('Cache-Control', 'private, max-age=30');
+    res.json({ tags: suggestTags(snap.items, sq(req.query.q), 6) });
+  })
+);
 
 const pub = (i) => ({
   id: i.id, url: i.url, type: i.type, uploaderName: i.uploaderName, uploaderAvatar: i.uploaderAvatar || null,
@@ -21,14 +50,21 @@ const pub = (i) => ({
 app.get(
   '/api/on-this-day',
   asyncRoute(async (req, res) => {
-    const snap = await getSnapshot();
-    const groups = onThisDay(snap.items).map((g) => ({ ...g, items: g.items.map(pub) }));
-    res.set('Cache-Control', 'public, max-age=300');
+    const uid = req.session && req.session.userId;
+    const [snap, blockedIds] = await Promise.all([
+      getSnapshot(),
+      uid ? blocks.getBlockedIds(uid) : Promise.resolve(new Set()),
+    ]);
+    const source = blockedIds.size > 0 ? snap.items.filter((i) => !blockedIds.has(i.userId)) : snap.items;
+    const groups = onThisDay(source).map((g) => ({ ...g, items: g.items.map(pub) }));
+    res.set('Cache-Control', uid ? 'private, max-age=60' : 'public, max-age=300');
     res.json({ groups });
   })
 );
 
-app.get('/ara', (req, res) => res.render('search', { q: String(req.query.q || '').slice(0, 60) }));
+const renderSearch = (req, res) => res.render('search', { q: String(req.query.q || '').slice(0, 60) });
+app.get('/ara', renderSearch);
+app.get('/search', renderSearch);
 
 app.get(
   '/api/search',
@@ -39,13 +75,18 @@ app.get(
     const limit = Math.min(40, Math.max(1, Number(req.query.limit) || 20));
     if (q.replace(/#/g, '').length < 2) return res.json({ q, items: [], users: [], tags: [], total: 0, hasMore: false, nextOffset: 0 });
 
-    const snap = await getSnapshot();
-    const r = searchItems(snap.items, q, { limit, offset });
+    const uid = req.session && req.session.userId;
+    const [snap, blockedIds] = await Promise.all([
+      getSnapshot(),
+      uid ? blocks.getBlockedIds(uid) : Promise.resolve(new Set()),
+    ]);
+    const visibleItems = blockedIds.size > 0 ? snap.items.filter((i) => !blockedIds.has(i.userId)) : snap.items;
+    const r = searchItems(visibleItems, q, { limit, offset });
     res.json({
       q,
       items: r.items.map(pub),
-      users: offset === 0 ? searchUsers(snap.items, q) : [],
-      tags: offset === 0 ? searchTags(snap.items, q) : [],
+      users: offset === 0 ? searchUsers(visibleItems, q) : [],
+      tags: offset === 0 ? searchTags(visibleItems, q) : [],
       total: r.total,
       nextOffset: offset + r.items.length,
       hasMore: offset + r.items.length < r.total,

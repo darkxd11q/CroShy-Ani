@@ -1,15 +1,17 @@
 // Bildirim çanı: liste, okunmamış sayısı, hepsini okundu yap.
 const { app, asyncRoute, requireUserApi } = require('../core');
 const notifications = require('../../notifications');
+const { groupNotifications } = require('../lib/notifGroup');
 
 app.get(
   '/api/notifications',
   requireUserApi,
   asyncRoute(async (req, res) => {
-    const [items, unread] = await Promise.all([
-      notifications.list(req.session.userId, 30),
+    const [rawItems, unread] = await Promise.all([
+      notifications.list(req.session.userId, 60),
       notifications.unreadCount(req.session.userId),
     ]);
+    const items = groupNotifications(rawItems).slice(0, 30);
     res.json({ items, unread });
   })
 );

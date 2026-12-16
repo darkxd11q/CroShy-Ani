@@ -2,6 +2,7 @@ const dropzone = document.getElementById('dropzone');
 const fileInput = document.getElementById('fileInput');
 const filenameEl = document.getElementById('filename');
 const fileHint = document.getElementById('fileHint');
+const mediaQueueEl = document.getElementById('mediaQueue');
 const form = document.getElementById('upload-form');
 const submitBtn = document.getElementById('submitBtn');
 const statusMsg = document.getElementById('statusMsg');
@@ -21,13 +22,22 @@ const draftBtn = document.getElementById('draftBtn');
 // Çok uzun videoları "kırpacağım" diyerek sınırsız depolamayı önlemek için
 // makul bir üst sınır — sadece muaf olmayan hesaplar için geçerli.
 const ABSOLUTE_VIDEO_CEILING_BYTES = 300 * 1024 * 1024; // 300 MB
+const MAX_MEDIA_ITEMS = 3;
+const MAX_VIDEO_ITEMS = 1;
 
-let selectedFile = null;
+// Seçilen medyalar: [{ id, file, type: 'image'|'video', previewUrl, duration, needsTrim }]
+let selectedItems = [];
+let itemUid = 0;
 let config = null;
 let remainingToday = null;
 let myLimits = null; // /api/me üzerinden gelen fiili (kişiye özel ya da genel) sınırlar
 let videoDuration = null; // saniye, sadece video seçiliyken
 let needsTrim = false;
+let dragIdx = -1;
+
+const toast = (msg, type) => {
+  if (window.showToast) window.showToast(msg, type);
+};
 
 function formatMb(bytes) {
   return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
@@ -76,8 +86,8 @@ fetch('/api/me')
     myLimits = me;
 
     fileHint.textContent = me.unlimited
-      ? 'JPG, PNG, MP4, MOV… — dosya boyutu ve süre sınırın yok ✨'
-      : `JPG, PNG, MP4, MOV… — foto en fazla ${formatMb(me.maxImageBytes)}, video en fazla ${formatMb(me.maxVideoBytes)} / ${formatTime(me.maxVideoDurationSec)}`;
+      ? 'JPG, PNG, MP4, MOV… — en fazla 3 medya (en fazla 1 video + 2 foto), boyut/süre sınırın yok ✨'
+      : `En fazla 3 medya (3 foto veya 1 video + 2 foto) · foto maks ${formatMb(me.maxImageBytes)}, video maks ${formatMb(me.maxVideoBytes)} / ${formatTime(me.maxVideoDurationSec)}`;
 
     const limitNote = me.hasCustomLimits ? ' · Senin için özel sınırlar tanımlı ✨' : '';
 
@@ -112,40 +122,80 @@ fetch('/api/config')
   })
 );
 dropzone.addEventListener('drop', (e) => {
-  const file = e.dataTransfer.files[0];
-  if (file) {
-    fileInput.files = e.dataTransfer.files;
-    handleFile(file);
+  if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
+    addFiles([...e.dataTransfer.files]);
   }
 });
 fileInput.addEventListener('change', () => {
-  if (fileInput.files[0]) handleFile(fileInput.files[0]);
+  if (fileInput.files && fileInput.files.length) {
+    addFiles([...fileInput.files]);
+    fileInput.value = '';
+  }
 });
 
-async function handleFile(file) {
-  selectedFile = file;
-  videoDuration = null;
-  needsTrim = false;
-  trimField.style.display = 'none';
-  filenameEl.textContent = `${file.name} (${formatMb(file.size)})`;
+function validateAddition(existing, incomingFiles) {
+  const combined = [
+    ...existing.map((it) => it.type),
+    ...incomingFiles.map((f) => (f.type && f.type.startsWith('video/') ? 'video' : 'image')),
+  ];
+  if (combined.length > MAX_MEDIA_ITEMS) {
+    return `Bir anıda en fazla ${MAX_MEDIA_ITEMS} medya olabilir.`;
+  }
+  const videos = combined.filter((t) => t === 'video').length;
+  const images = combined.filter((t) => t === 'image').length;
+  if (videos > MAX_VIDEO_ITEMS) {
+    return 'Bir anıda en fazla 1 video olabilir (en fazla 1 video + 2 fotoğraf).';
+  }
+  if (videos === 1 && images > 2) {
+    return 'Video eklediğinde yanında en fazla 2 fotoğraf olabilir (toplam 3 medya).';
+  }
+  return null;
+}
 
-  if (!file.type.startsWith('video/')) return;
+async function addFiles(files) {
+  const validFiles = files.filter((f) => f && f.type && (f.type.startsWith('image/') || f.type.startsWith('video/')));
+  if (validFiles.length === 0) {
+    const msg = 'Lütfen yalnızca fotoğraf veya video dosyası seç.';
+    showStatus(msg, 'err');
+    toast(msg, 'err');
+    return;
+  }
 
-  const limit = myLimits ? myLimits.maxVideoDurationSec : 150;
+  const err = validateAddition(selectedItems, validFiles);
+  if (err) {
+    showStatus(err, 'err');
+    toast(err, 'err');
+    return;
+  }
 
-  try {
-    filenameEl.textContent += ' · süre okunuyor…';
-    const duration = await getVideoDuration(file);
-    videoDuration = duration;
+  for (const file of validFiles) {
+    const type = file.type.startsWith('video/') ? 'video' : 'image';
+    const previewUrl = URL.createObjectURL(file);
+    const entry = {
+      id: ++itemUid,
+      file,
+      type,
+      previewUrl,
+      duration: null,
+      needsTrim: false,
+    };
+    selectedItems.push(entry);
 
-    if (duration == null) {
-      filenameEl.textContent = `${file.name} (${formatMb(file.size)})`;
-      return;
+    if (type === 'video') {
+      await inspectVideoEntry(entry);
     }
+  }
+  renderQueue();
+}
 
-    filenameEl.textContent = `${file.name} (${formatMb(file.size)}, ${formatTime(duration)})`;
-
-    if (duration > limit + 0.5) {
+async function inspectVideoEntry(entry) {
+  const limit = myLimits ? myLimits.maxVideoDurationSec : 150;
+  try {
+    const duration = await getVideoDuration(entry.file);
+    entry.duration = duration;
+    videoDuration = duration;
+    if (duration != null && duration > limit + 0.5) {
+      entry.needsTrim = true;
       needsTrim = true;
       setupTrimUI(duration, limit);
       trimField.style.display = 'block';
@@ -153,10 +203,162 @@ async function handleFile(file) {
         `Bu video ${formatTime(duration)} uzunluğunda — en fazla ${formatTime(limit)} gönderebilirsin. Aşağıdan başlangıcı ve uzunluğu seçebilirsin.`,
         'info'
       );
+    } else {
+      entry.needsTrim = false;
+      needsTrim = false;
+      trimField.style.display = 'none';
     }
   } catch {
-    filenameEl.textContent = `${file.name} (${formatMb(file.size)})`;
+    entry.duration = null;
   }
+}
+
+function syncTrimVisibility() {
+  const vid = selectedItems.find((it) => it.type === 'video');
+  if (!vid || !vid.needsTrim) {
+    videoDuration = vid ? vid.duration : null;
+    needsTrim = false;
+    trimField.style.display = 'none';
+  }
+}
+
+function moveItem(from, to) {
+  if (to < 0 || to >= selectedItems.length || from === to) return;
+  const [moved] = selectedItems.splice(from, 1);
+  selectedItems.splice(to, 0, moved);
+  renderQueue();
+}
+
+function removeItem(idx) {
+  const [removed] = selectedItems.splice(idx, 1);
+  if (removed && removed.previewUrl) URL.revokeObjectURL(removed.previewUrl);
+  syncTrimVisibility();
+  renderQueue();
+}
+
+function clearSelectedItems() {
+  selectedItems.forEach((it) => it.previewUrl && URL.revokeObjectURL(it.previewUrl));
+  selectedItems = [];
+  videoDuration = null;
+  needsTrim = false;
+  trimField.style.display = 'none';
+  renderQueue();
+}
+
+function renderQueue() {
+  const count = selectedItems.length;
+  if (count === 0) {
+    filenameEl.textContent = '';
+    if (mediaQueueEl) {
+      mediaQueueEl.textContent = '';
+      mediaQueueEl.hidden = true;
+    }
+    return;
+  }
+  const vCount = selectedItems.filter((it) => it.type === 'video').length;
+  const iCount = count - vCount;
+  const parts = [];
+  if (iCount) parts.push(`${iCount} fotoğraf`);
+  if (vCount) parts.push(`${vCount} video`);
+  filenameEl.textContent = `${count}/${MAX_MEDIA_ITEMS} seçildi (${parts.join(' + ')})`;
+
+  if (!mediaQueueEl) return;
+  mediaQueueEl.hidden = false;
+  mediaQueueEl.textContent = '';
+
+  selectedItems.forEach((entry, idx) => {
+    const card = document.createElement('div');
+    card.className = 'media-q-item';
+    card.draggable = true;
+    card.dataset.idx = String(idx);
+
+    card.addEventListener('dragstart', () => {
+      dragIdx = idx;
+      card.classList.add('dragging');
+    });
+    card.addEventListener('dragend', () => {
+      dragIdx = -1;
+      card.classList.remove('dragging');
+    });
+    card.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      card.classList.add('drag-over');
+    });
+    card.addEventListener('dragleave', () => card.classList.remove('drag-over'));
+    card.addEventListener('drop', (e) => {
+      e.preventDefault();
+      card.classList.remove('drag-over');
+      if (dragIdx >= 0 && dragIdx !== idx) moveItem(dragIdx, idx);
+    });
+
+    const thumb = document.createElement('div');
+    thumb.className = 'media-q-thumb';
+    if (entry.type === 'video') {
+      const v = document.createElement('video');
+      v.src = entry.previewUrl;
+      v.muted = true;
+      v.playsInline = true;
+      v.preload = 'metadata';
+      thumb.appendChild(v);
+    } else {
+      const img = document.createElement('img');
+      img.src = entry.previewUrl;
+      img.alt = entry.file.name;
+      thumb.appendChild(img);
+    }
+
+    const order = document.createElement('span');
+    order.className = 'media-q-order';
+    order.textContent = `${idx + 1}/${count}`;
+    thumb.appendChild(order);
+
+    const kind = document.createElement('span');
+    kind.className = 'media-q-kind';
+    kind.textContent = entry.type === 'video' ? '🎬' : '📷';
+    thumb.appendChild(kind);
+
+    const info = document.createElement('div');
+    info.className = 'media-q-meta';
+    info.textContent =
+      entry.file.name.slice(0, 18) +
+      (entry.file.name.length > 18 ? '…' : '') +
+      ' · ' +
+      formatMb(entry.file.size) +
+      (entry.duration != null ? ' · ' + formatTime(entry.duration) : '');
+
+    const controls = document.createElement('div');
+    controls.className = 'media-q-actions';
+
+    const leftBtn = document.createElement('button');
+    leftBtn.type = 'button';
+    leftBtn.className = 'media-q-btn';
+    leftBtn.textContent = '←';
+    leftBtn.title = 'Öne taşı';
+    leftBtn.setAttribute('aria-label', 'Sırada öne taşı');
+    leftBtn.disabled = idx === 0;
+    leftBtn.addEventListener('click', () => moveItem(idx, idx - 1));
+
+    const rightBtn = document.createElement('button');
+    rightBtn.type = 'button';
+    rightBtn.className = 'media-q-btn';
+    rightBtn.textContent = '→';
+    rightBtn.title = 'Sona taşı';
+    rightBtn.setAttribute('aria-label', 'Sırada arkaya taşı');
+    rightBtn.disabled = idx === count - 1;
+    rightBtn.addEventListener('click', () => moveItem(idx, idx + 1));
+
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.className = 'media-q-btn danger';
+    delBtn.textContent = '✕';
+    delBtn.title = 'Kaldır';
+    delBtn.setAttribute('aria-label', 'Medyayı kaldır');
+    delBtn.addEventListener('click', () => removeItem(idx));
+
+    controls.append(leftBtn, rightBtn, delBtn);
+    card.append(thumb, info, controls);
+    mediaQueueEl.appendChild(card);
+  });
 }
 
 function setupTrimUI(duration, limit) {
@@ -176,7 +378,7 @@ function setupTrimUI(duration, limit) {
 function updateLengthSliderBounds() {
   const limit = myLimits ? myLimits.maxVideoDurationSec : 150;
   const start = Number(trimStartSlider.value);
-  const remaining = Math.max(1, Math.floor(videoDuration - start));
+  const remaining = Math.max(1, Math.floor((videoDuration || 1) - start));
   const maxLen = Math.max(1, Math.min(limit, remaining));
   trimLengthSlider.max = String(maxLen);
   if (Number(trimLengthSlider.value) > maxLen || !trimLengthSlider.value) {
@@ -210,8 +412,14 @@ async function handleSubmit(mode) {
     showStatus('Bugünkü gönderme hakkını kullandın. Hakkın gece yarısı (Türkiye saati) yenilenir.', 'err');
     return;
   }
-  if (!selectedFile) {
-    showStatus('Lütfen bir fotoğraf veya video seç.', 'err');
+  if (selectedItems.length === 0) {
+    showStatus('Lütfen en az 1 fotoğraf veya video seç.', 'err');
+    return;
+  }
+  const compErr = validateAddition([], selectedItems.map((x) => x.file));
+  if (compErr) {
+    showStatus(compErr, 'err');
+    toast(compErr, 'err');
     return;
   }
   const captionValue = document.getElementById('caption').value.trim();
@@ -230,99 +438,110 @@ async function handleSubmit(mode) {
     return;
   }
 
-  const isVideo = selectedFile.type.startsWith('video/');
-  const resourceType = isVideo ? 'video' : 'image';
-  const sizeLimit = myLimits ? (isVideo ? myLimits.maxVideoBytes : myLimits.maxImageBytes) : (isVideo ? config.maxVideoBytes : config.maxImageBytes);
   const unlimited = !!(myLimits && myLimits.unlimited);
+  const imgLimit = myLimits ? myLimits.maxImageBytes : config.maxImageBytes;
+  const vidLimit = myLimits ? myLimits.maxVideoBytes : config.maxVideoBytes;
 
-  let fileToUpload = selectedFile;
-
-  if (!isVideo) {
-    // Fotoğraf: eskisi gibi tarayıcıda güvenle sıkıştırabiliyoruz.
-    submitBtn.disabled = true;
-    try {
-      submitBtn.textContent = 'Fotoğraf sıkıştırılıyor…';
-      showStatus('Fotoğraf sıkıştırılıyor…', 'info');
-      fileToUpload = await compressImage(selectedFile, sizeLimit);
-    } catch {
-      fileToUpload = selectedFile;
-    }
-    if (!unlimited && fileToUpload.size > sizeLimit) {
-      submitBtn.disabled = false;
-      submitBtn.textContent = 'Onaya Gönder';
-      showStatus(
-        `Fotoğraf, sıkıştırma sonrasında bile ${formatMb(sizeLimit)} sınırını aşıyor (${formatMb(fileToUpload.size)}). Lütfen daha küçük bir dosya seç.`,
-        'err'
-      );
-      return;
-    }
-  } else {
-    // Video: artık tarayıcıda yeniden kodlama YAPMIYORUZ (önceki sürümde
-    // bazı videoların birkaç saniye sonra bozulmasına sebep oluyordu).
-    // Orijinal dosya olduğu gibi Cloudinary'e yüklenir; kırpma gerekiyorsa
-    // Cloudinary'nin kendi (güvenilir, sunucu taraflı) video işleme
-    // özelliğiyle yapılır.
-    if (!unlimited && selectedFile.size > ABSOLUTE_VIDEO_CEILING_BYTES) {
-      showStatus(
-        `Bu video çok büyük (${formatMb(selectedFile.size)}). Lütfen ${formatMb(ABSOLUTE_VIDEO_CEILING_BYTES)}'ı aşmayan bir video seç.`,
-        'err'
-      );
-      return;
-    }
-    if (!unlimited && !needsTrim && selectedFile.size > sizeLimit) {
-      showStatus(
-        `Video, ${formatMb(sizeLimit)} sınırını aşıyor (${formatMb(selectedFile.size)}). Lütfen daha küçük bir video seç ya da videoyu kısaltarak tekrar dene.`,
-        'err'
-      );
-      return;
-    }
-    submitBtn.disabled = true;
-  }
-
+  submitBtn.disabled = true;
   draftBtn.disabled = true;
-  submitBtn.textContent = 'Yükleniyor…';
-  progressBar.style.display = 'block';
-  showStatus('Medya yükleniyor, lütfen bekle…', 'info');
 
+  // 1. Adım: Görselleri sıkıştır, boyutları önceden doğrula
+  const prepared = [];
   try {
-    const target = await cloudUploadTarget('media', resourceType);
-    const cloudUrl = target.url;
-    const formData = new FormData();
-    formData.append('file', fileToUpload);
-    Object.entries(target.fields).forEach(([k, v]) => formData.append(k, v));
-
-    const cloudResult = await uploadWithProgress(cloudUrl, formData, (pct) => {
-      progressSpan.style.width = pct + '%';
-    });
-
-    if (!cloudResult.secure_url) {
-      throw new Error(cloudResult.error?.message || 'Yükleme başarısız oldu.');
+    for (let i = 0; i < selectedItems.length; i++) {
+      const entry = selectedItems[i];
+      const isVideo = entry.type === 'video';
+      if (!isVideo) {
+        submitBtn.textContent = selectedItems.length > 1 ? `Fotoğraf sıkıştırılıyor (${i + 1}/${selectedItems.length})…` : 'Fotoğraf sıkıştırılıyor…';
+        showStatus('Fotoğraflar hazırlanıyor…', 'info');
+        let fileToUpload = entry.file;
+        try {
+          fileToUpload = await compressImage(entry.file, imgLimit);
+        } catch {
+          fileToUpload = entry.file;
+        }
+        if (!unlimited && fileToUpload.size > imgLimit) {
+          throw new Error(
+            `${entry.file.name} sıkıştırma sonrasında bile ${formatMb(imgLimit)} sınırını aşıyor (${formatMb(fileToUpload.size)}). Lütfen daha küçük bir dosya seç.`
+          );
+        }
+        prepared.push({ entry, fileToUpload, resourceType: 'image' });
+      } else {
+        if (!unlimited && entry.file.size > ABSOLUTE_VIDEO_CEILING_BYTES) {
+          throw new Error(`Bu video çok büyük (${formatMb(entry.file.size)}). Lütfen ${formatMb(ABSOLUTE_VIDEO_CEILING_BYTES)}'ı aşmayan bir video seç.`);
+        }
+        if (!unlimited && !entry.needsTrim && entry.file.size > vidLimit) {
+          throw new Error(`Video, ${formatMb(vidLimit)} sınırını aşıyor (${formatMb(entry.file.size)}). Lütfen daha küçük bir video seç.`);
+        }
+        prepared.push({ entry, fileToUpload: entry.file, resourceType: 'video' });
+      }
     }
 
-    submitBtn.textContent = isDraft ? 'Taslak kaydediliyor…' : 'Onaya gönderiliyor…';
+    // 2. Adım: Dosyaları sırayla Cloudinary'e yükle
+    progressBar.style.display = 'block';
+    const mediaTypes = prepared.map((p) => p.resourceType);
+    const videoCount = mediaTypes.filter((t) => t === 'video').length;
+    const uploadedItems = [];
 
-    let finalUrl = cloudResult.secure_url;
-    let durationSec = cloudResult.duration || null;
-    let trimmed = false;
+    for (let i = 0; i < prepared.length; i++) {
+      const { entry, fileToUpload, resourceType } = prepared[i];
+      submitBtn.textContent = prepared.length > 1 ? `Yükleniyor (${i + 1}/${prepared.length})…` : 'Yükleniyor…';
+      showStatus(prepared.length > 1 ? `Medya yükleniyor (${i + 1}/${prepared.length}), lütfen bekle…` : 'Medya yükleniyor, lütfen bekle…', 'info');
 
-    if (isVideo && needsTrim) {
-      const start = Number(trimStartSlider.value);
-      const length = Number(trimLengthSlider.value);
-      finalUrl = buildTrimmedVideoUrl(cloudResult.secure_url, start, length);
-      durationSec = length;
-      trimmed = true;
-    }
+      const target = await cloudUploadTarget('media', resourceType, {
+        totalCount: prepared.length,
+        videoCount,
+        mediaTypes,
+      });
+      const formData = new FormData();
+      formData.append('file', fileToUpload);
+      Object.entries(target.fields).forEach(([k, v]) => formData.append(k, v));
 
-    const res = await fetch(isDraft ? '/api/drafts' : '/api/submit', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
+      const cloudResult = await uploadWithProgress(target.url, formData, (pct) => {
+        const overall = Math.round(((i + pct / 100) / prepared.length) * 100);
+        progressSpan.style.width = overall + '%';
+      });
+
+      if (!cloudResult.secure_url) {
+        throw new Error(cloudResult.error?.message || 'Yükleme başarısız oldu.');
+      }
+
+      let finalUrl = cloudResult.secure_url;
+      let durationSec = cloudResult.duration || null;
+      let trimmed = false;
+
+      if (resourceType === 'video' && entry.needsTrim) {
+        const start = Number(trimStartSlider.value);
+        const length = Number(trimLengthSlider.value);
+        finalUrl = buildTrimmedVideoUrl(cloudResult.secure_url, start, length);
+        durationSec = length;
+        trimmed = true;
+      }
+
+      uploadedItems.push({
         url: finalUrl,
         publicId: cloudResult.public_id,
         type: resourceType,
         bytes: cloudResult.bytes,
         durationSec,
         trimmed,
+      });
+    }
+
+    submitBtn.textContent = isDraft ? 'Taslak kaydediliyor…' : 'Onaya gönderiliyor…';
+    const first = uploadedItems[0];
+
+    const res = await fetch(isDraft ? '/api/drafts' : '/api/submit', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        url: first.url,
+        publicId: first.publicId,
+        type: first.type,
+        bytes: first.bytes,
+        durationSec: first.durationSec,
+        trimmed: first.trimmed,
+        mediaItems: uploadedItems,
         caption: captionValue,
         tags: tagList,
       }),
@@ -336,19 +555,14 @@ async function handleSubmit(mode) {
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Kayıt başarısız oldu.');
 
-    showStatus(
-      isDraft
-        ? 'Taslağın kaydedildi 📝 Profilim → Taslaklarım bölümünden istediğin zaman paylaşabilirsin.'
-        : 'Teşekkürler! Anın admin onayına gönderildi. Onaylandığında ana sayfada görünecek. 🎉',
-      'ok'
-    );
+    const okText = isDraft
+      ? 'Taslağın kaydedildi 📝 Profilim → Taslaklarım bölümünden istediğin zaman paylaşabilirsin.'
+      : 'Teşekkürler! Anın admin onayına gönderildi. Onaylandığında ana sayfada görünecek. 🎉';
+    showStatus(okText, 'ok');
+    toast(isDraft ? 'Taslak kaydedildi 📝' : 'Anın onaya gönderildi 🎉', 'ok');
     form.reset();
     if (window.uploadTags) window.uploadTags.setTags([]);
-    filenameEl.textContent = '';
-    selectedFile = null;
-    videoDuration = null;
-    needsTrim = false;
-    trimField.style.display = 'none';
+    clearSelectedItems();
     progressBar.style.display = 'none';
     progressSpan.style.width = '0%';
 
@@ -368,6 +582,7 @@ async function handleSubmit(mode) {
     draftBtn.disabled = false;
   } catch (err) {
     showStatus('Bir şeyler ters gitti: ' + err.message, 'err');
+    toast(err.message, 'err');
     progressBar.style.display = 'none';
     submitBtn.disabled = remainingToday !== null && remainingToday <= 0;
     submitBtn.textContent = submitBtn.disabled ? 'Bugünlük hakkın doldu' : 'Onaya Gönder';
@@ -399,7 +614,6 @@ function uploadWithProgress(url, formData, onProgress) {
     xhr.send(formData);
   });
 }
-
 
 // ÖZEL / Plus üyelere, oturum başına bir kere gösterilen kişiye özel karşılama.
 function showPremiumWelcome(me) {

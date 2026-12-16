@@ -122,7 +122,7 @@ window.getSessionStatus =
               body = { to: 'admin', totp: code };
               continue;
             }
-            alert(d.error || 'Geçiş yapılamadı.');
+            if (window.showToast) window.showToast(d.error || 'Geçiş yapılamadı.', 'err');
             break;
           }
         } catch {}
@@ -179,7 +179,7 @@ window.getSessionStatus =
         const res = await fetch('/api/identity/switch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ to: 'user' }) });
         const d = await res.json().catch(() => ({}));
         if (res.ok) return goTo(d.redirect || '/');
-        alert(d.error || 'Geçiş yapılamadı.');
+        if (window.showToast) window.showToast(d.error || 'Geçiş yapılamadı.', 'err');
       } catch {}
       b.disabled = false;
     });
@@ -200,8 +200,94 @@ window.getSessionStatus =
     return a;
   }
 
+  let bellCtl = null;
+  let mobileNotifBadge = null;
+  let currentSession = { loggedIn: false };
+
+  function syncAllBadges(n) {
+    const num = Number(n) || 0;
+    const label = num > 99 ? '99+' : String(num);
+    if (bellCtl && bellCtl.badge) {
+      bellCtl.badge.hidden = !num;
+      bellCtl.badge.textContent = label;
+    }
+    if (mobileNotifBadge) {
+      mobileNotifBadge.hidden = !num;
+      mobileNotifBadge.textContent = label;
+    }
+  }
+
+  function buildMobileBottomNav(s) {
+    const old = document.getElementById('mobileBottomNav');
+    if (old) old.remove();
+    // Admin sayfasında mobil alt bar gereksiz
+    if (location.pathname.startsWith('/admin')) return;
+
+    const bar = document.createElement('nav');
+    bar.id = 'mobileBottomNav';
+    bar.className = 'mobile-bottom-nav';
+    bar.setAttribute('aria-label', 'Mobil gezinme');
+
+    const p = location.pathname;
+    const mkLink = (href, icon, label, active) => {
+      const a = document.createElement('a');
+      a.href = href;
+      a.className = 'mbn-item' + (active ? ' active' : '');
+      if (active) a.setAttribute('aria-current', 'page');
+      const ic = document.createElement('span');
+      ic.className = 'mbn-icon';
+      ic.setAttribute('aria-hidden', 'true');
+      ic.textContent = icon;
+      const lb = document.createElement('span');
+      lb.className = 'mbn-label';
+      lb.textContent = label;
+      a.append(ic, lb);
+      return a;
+    };
+
+    const home = mkLink('/', '🏠', 'Ana Sayfa', p === '/');
+    const search = mkLink('/search', '🔍', 'Ara', p === '/search' || p === '/ara');
+    const upload = mkLink('/upload', '➕', 'Anı Ekle', p === '/upload');
+    upload.classList.add('mbn-add');
+
+    const notifBtn = document.createElement('button');
+    notifBtn.type = 'button';
+    notifBtn.className = 'mbn-item mbn-notif';
+    notifBtn.setAttribute('aria-label', 'Bildirimler');
+    notifBtn.setAttribute('aria-haspopup', 'dialog');
+    const nic = document.createElement('span');
+    nic.className = 'mbn-icon';
+    nic.setAttribute('aria-hidden', 'true');
+    nic.textContent = '🔔';
+    const nbadge = document.createElement('span');
+    nbadge.className = 'mbn-badge';
+    nbadge.hidden = true;
+    mobileNotifBadge = nbadge;
+    const nlb = document.createElement('span');
+    nlb.className = 'mbn-label';
+    nlb.textContent = 'Bildirimler';
+    notifBtn.append(nic, nbadge, nlb);
+    notifBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (!currentSession.loggedIn || currentSession.isAdmin) {
+        openAuthModal('login');
+        return;
+      }
+      if (bellCtl) bellCtl.toggle(notifBtn);
+    });
+
+    const profileHref = s && s.loggedIn && s.isAdmin ? '/admin' : '/profile';
+    const profile = mkLink(profileHref, '👤', 'Profil', p === '/profile' || p.startsWith('/u/'));
+
+    bar.append(home, search, upload, notifBtn, profile);
+    document.body.appendChild(bar);
+    if (bellCtl && bellCtl.unreadCount) syncAllBadges(bellCtl.unreadCount);
+  }
+
   function render(s) {
+    currentSession = s || { loggedIn: false };
     cluster.textContent = '';
+    bellCtl = null;
     if (s.loggedIn && s.isAdmin) {
       cluster.append(link('/admin', 'btn primary', '🛡️ Admin Paneli'), ...(s.canSwitch === 'user' ? [switchToUserButton()] : []), logoutForm('/admin/logout'));
     } else if (s.loggedIn) {
@@ -231,6 +317,7 @@ window.getSessionStatus =
       cluster.append(b, addButton());
       if (location.hash === '#giris') openAuthModal('login');
     }
+    buildMobileBottomNav(currentSession);
   }
 
   async function openAuthModal(tab) {
@@ -310,8 +397,8 @@ window.getSessionStatus =
     document.body.appendChild(panel);
 
     const setBadge = (n) => {
-      badge.hidden = !n;
-      badge.textContent = n > 99 ? '99+' : String(n);
+      if (bellCtl) bellCtl.unreadCount = Number(n) || 0;
+      syncAllBadges(n);
     };
     const refresh = () =>
       fetch('/api/notifications/count')
@@ -321,8 +408,15 @@ window.getSessionStatus =
     refresh();
     setInterval(() => document.visibilityState === 'visible' && refresh(), 60 * 1000);
 
-    function place() {
-      const r = btn.getBoundingClientRect();
+    function place(anchorBtn) {
+      if (window.innerWidth <= 768 && anchorBtn && anchorBtn.closest('.mobile-bottom-nav')) {
+        panel.style.top = 'auto';
+        panel.style.bottom = 'calc(76px + env(safe-area-inset-bottom, 0px))';
+        panel.style.right = '12px';
+        return;
+      }
+      panel.style.bottom = 'auto';
+      const r = (anchorBtn || btn).getBoundingClientRect();
       panel.style.top = r.bottom + 8 + 'px';
       panel.style.right = Math.max(12, window.innerWidth - r.right) + 'px';
     }
@@ -331,13 +425,15 @@ window.getSessionStatus =
       document.removeEventListener('click', onDoc, true);
     }
     function onDoc(e) {
-      if (!panel.contains(e.target) && !btn.contains(e.target)) close();
+      if (!panel.contains(e.target) && !btn.contains(e.target) && !e.target.closest('.mbn-notif')) close();
     }
 
-    async function open() {
-      place();
+    async function open(anchorBtn) {
+      place(anchorBtn);
       panel.hidden = false;
       document.addEventListener('click', onDoc, true);
+      // İyimser olarak okunmamış rozetini anında sıfırla
+      if (bellCtl && bellCtl.unreadCount > 0) setBadge(0);
       panel.textContent = '';
       const loadingEl = document.createElement('div');
       loadingEl.className = 'notif-empty';
@@ -378,7 +474,14 @@ window.getSessionStatus =
       }
     }
 
-    btn.addEventListener('click', () => (panel.hidden ? open() : close()));
+    bellCtl = {
+      badge,
+      unreadCount: 0,
+      toggle: (anchorBtn) => (panel.hidden ? open(anchorBtn) : close()),
+      close,
+    };
+
+    btn.addEventListener('click', () => (panel.hidden ? open(btn) : close()));
     document.addEventListener('keydown', (e) => e.key === 'Escape' && !panel.hidden && close());
     return btn;
   }

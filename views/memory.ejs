@@ -19,6 +19,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <script src="/js/cdn-fallback.js"></script>
 <script src="/js/pwa.js" defer></script>
+<script src="/js/toast.js"></script>
 <script src="/js/whats-new.js" defer></script>
 <script>(function(){var m=document.cookie.match(/(?:^|; )croshy_theme=([^;]+)/);if(m&&/^[a-z]+$/.test(m[1]))document.documentElement.classList.add('theme-'+m[1]);})();</script>
 <link rel="stylesheet" href="/css/style.css" />
@@ -80,10 +81,33 @@
     var commentTotal = locals.commentTotal != null ? locals.commentTotal : comments.length;
     var reactEntries = Object.entries(reactions.counts || {}).filter(function(e) { return e[1] > 0; }).sort(function(a, b) { return b[1] - a[1]; });
   %>
-  <main class="memory-page" id="icerik" data-id="<%= item.id %>" data-logged-in="<%= loggedIn ? '1' : '0' %>" data-can-interact="<%= canInteract ? '1' : '0' %>">
+  <main class="memory-page" id="icerik" data-id="<%= item.id %>" data-logged-in="<%= loggedIn ? '1' : '0' %>" data-can-interact="<%= canInteract ? '1' : '0' %>" data-is-owner="<%= isOwner ? '1' : '0' %>" data-viewer-name="<%= locals.viewerUser ? viewerUser.username : '' %>" data-viewer-avatar="<%= locals.viewerUser && viewerUser.avatarUrl ? viewerUser.avatarUrl : '' %>">
     <article class="memory-view">
+      <% var mediaList = Array.isArray(item.mediaItems) && item.mediaItems.length > 0 ? item.mediaItems : [{ url: item.url, type: item.type }]; %>
       <div class="memory-media">
-        <% if (item.type === 'video') { %>
+        <% if (mediaList.length > 1) { %>
+          <div class="carousel memory-carousel" data-count="<%= mediaList.length %>" data-current="0">
+            <div class="carousel-track">
+              <% mediaList.forEach(function(m, idx) { %>
+                <div class="carousel-slide" data-slide="<%= idx %>">
+                  <% if (m.type === 'video') { %>
+                    <video src="<%= m.url %>" controls playsinline preload="metadata" aria-label="<%= item.caption %>"></video>
+                  <% } else { %>
+                    <img src="<%= cloudImg(m.url, 1600) %>" alt="<%= item.caption || 'Paylaşılan anı' %>" />
+                  <% } %>
+                </div>
+              <% }) %>
+            </div>
+            <span class="carousel-counter" aria-live="polite">1/<%= mediaList.length %></span>
+            <button type="button" class="carousel-nav carousel-prev" aria-label="Önceki medya" hidden>‹</button>
+            <button type="button" class="carousel-nav carousel-next" aria-label="Sonraki medya">›</button>
+            <div class="carousel-dots">
+              <% mediaList.forEach(function(_, idx) { %>
+                <button type="button" class="carousel-dot<%= idx === 0 ? ' active' : '' %>" data-dot="<%= idx %>" aria-label="<%= idx + 1 %>. medya" aria-current="<%= idx === 0 ? 'true' : 'false' %>"></button>
+              <% }) %>
+            </div>
+          </div>
+        <% } else if (item.type === 'video') { %>
           <video src="<%= item.url %>" controls playsinline preload="metadata" aria-label="<%= item.caption %>"></video>
         <% } else { %>
           <img src="<%= cloudImg(item.url, 1600) %>" alt="<%= item.caption || 'Paylaşılan anı' %>" />
@@ -106,9 +130,12 @@
         <% } %>
 
         <div class="memory-actions">
-          <button type="button" class="like-btn memory-like <%= likedByMe ? 'liked' : '' %>" id="memoryLike" aria-pressed="<%= likedByMe ? 'true' : 'false' %>" aria-label="Beğen">
-            <span class="heart"><%= likedByMe ? '❤️' : '🤍' %></span><span class="like-count" id="likeCount"><%= likeTotal %></span>
-          </button>
+          <div class="memory-like-wrap">
+            <button type="button" class="like-btn memory-like <%= likedByMe ? 'liked' : '' %>" id="memoryLike" aria-pressed="<%= likedByMe ? 'true' : 'false' %>" aria-label="Beğen">
+              <span class="heart"><%= likedByMe ? '❤️' : '🤍' %></span>
+            </button>
+            <button type="button" class="likers-open" id="likeCount" aria-haspopup="dialog" aria-label="Beğenenleri göster" title="Beğenenleri gör"><%= likeTotal %></button>
+          </div>
           <div class="react-chips" id="reactChips" role="group" aria-label="Tepkiler">
             <% reactEntries.forEach(function(e) { %>
               <button type="button" class="react-chip <%= reactions.mine.includes(e[0]) ? 'active' : '' %>" data-emoji="<%= e[0] %>" aria-pressed="<%= reactions.mine.includes(e[0]) ? 'true' : 'false' %>">
@@ -152,6 +179,17 @@
     </section>
   </main>
 
+  <div class="likers-modal" id="likersModal" hidden role="dialog" aria-modal="true" aria-labelledby="likersTitle">
+    <div class="likers-card">
+      <div class="likers-head">
+        <h3 id="likersTitle">❤️ Beğenenler</h3>
+        <button type="button" class="likers-close" id="likersClose" aria-label="Kapat">✕</button>
+      </div>
+      <div class="likers-list" id="likersList"></div>
+      <p class="likers-more" id="likersMore" hidden></p>
+    </div>
+  </div>
+
   <div class="report-modal" id="reportModal" hidden role="dialog" aria-modal="true" aria-labelledby="reportTitle">
     <div class="report-card">
       <h3 id="reportTitle">🚩 Şikayet et</h3>
@@ -183,6 +221,7 @@
   <script src="/js/reaction-picker.js"></script>
   <script src="/js/save-menu.js"></script>
   <script src="/js/time-ago.js"></script>
+  <script src="/js/mention-autocomplete.js"></script>
   <script src="/js/memory-page.js"></script>
   <script src="/js/cookie-banner.js"></script>
 </body>

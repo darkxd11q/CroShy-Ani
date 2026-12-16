@@ -13,6 +13,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <script src="/js/cdn-fallback.js"></script>
 <script src="/js/pwa.js" defer></script>
+<script src="/js/toast.js"></script>
 <script src="/js/whats-new.js" defer></script>
 </head>
 <body>
@@ -91,14 +92,15 @@
         </div>
 
         <div class="field">
-          <label>Fotoğraf veya Video</label>
+          <label>Fotoğraf veya Video <small style="color:var(--text-dim); font-weight:400;">(en fazla 3 medya: 3 foto veya 1 video + 2 foto)</small></label>
           <div class="dropzone" id="dropzone">
-            <input type="file" id="fileInput" accept="image/*,video/*" />
+            <input type="file" id="fileInput" accept="image/*,video/*" multiple />
             <div class="icon">📤</div>
-            <div>Dosyayı sürükle bırak ya da tıkla</div>
+            <div>Dosyaları sürükle bırak ya da tıkla (en fazla 3 medya)</div>
             <div class="hint" id="fileHint">JPG, PNG, MP4, MOV…</div>
             <div class="filename" id="filename"></div>
           </div>
+          <div class="media-queue" id="mediaQueue" aria-live="polite" hidden></div>
           <div class="progress-bar" id="progressBar"><span></span></div>
         </div>
 
@@ -146,6 +148,7 @@
   <script src="/js/compress.js"></script>
   <script src="/js/cloud-upload.js"></script>
   <script src="/js/tag-input.js"></script>
+  <script src="/js/mention-autocomplete.js"></script>
   <script src="/js/upload.js"></script>
   <script src="/js/cookie-banner.js"></script>
 </body>

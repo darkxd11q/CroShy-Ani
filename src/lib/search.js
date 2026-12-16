@@ -1,6 +1,6 @@
 // Anı / kişi / etiket araması ve trend etiketler (bellekteki onaylı anı önbelleği üzerinde çalışır).
 const lc = (s) => String(s == null ? '' : s).toLocaleLowerCase('tr');
-const { isBannedTag } = require('./tags');
+const { isBannedTag, normalizeTag } = require('./tags');
 
 function tokensOf(q) {
   return lc(q).trim().replace(/\s+/g, ' ').slice(0, 60).split(' ').filter(Boolean).slice(0, 5);
@@ -113,4 +113,52 @@ function popularTags(items, limit = 12) {
     .slice(0, limit);
 }
 
-module.exports = { tokensOf, scoreItem, searchItems, searchUsers, searchTags, trendingTags, popularTags };
+// ---------- Otomatik tamamlama (@kullanıcı / #etiket): yazarken ÖNEKE göre, en fazla `limit` sonuç ----------
+// sıra: tam eşleşme -> önek eşleşmesi -> içinde geçenler; her grupta çok kullanılan önde. Boş sorgu: en aktif / en popüler.
+// Türkçe'de büyük "I" küçükte "ı" olur: "@ALI" yazan biri "ali"yi bulabilsin diye ı/i farkı yok sayılır
+const fold = (s) => lc(s).replace(/ı/g, 'i');
+const rankOf = (name, t) => {
+  if (!t) return 1;
+  if (name === t) return 0;
+  if (name.startsWith(t)) return 1;
+  return name.includes(t) ? 2 : -1;
+};
+
+// Yalnızca en az bir ONAYLI anısı olan kişiler önerilir (zaten herkese açık oldukları için)
+function suggestUsers(items, q, limit = 6) {
+  const t = fold(q).trim().replace(/^@+/, '').slice(0, 24);
+  const byUser = new Map();
+  for (const it of items) {
+    if (!it.uploaderName) continue;
+    const e = byUser.get(it.uploaderName) || { username: it.uploaderName, avatarUrl: null, count: 0 };
+    e.count += 1;
+    if (it.uploaderAvatar) e.avatarUrl = it.uploaderAvatar;
+    byUser.set(it.uploaderName, e);
+  }
+  return [...byUser.values()]
+    .map((u) => [rankOf(fold(u.username), t), u])
+    .filter(([r]) => r >= 0)
+    .sort((a, b) => a[0] - b[0] || b[1].count - a[1].count || a[1].username.localeCompare(b[1].username, 'tr'))
+    .slice(0, limit)
+    .map(([, u]) => u);
+}
+
+// "croshy" etiketi asla önerilmez
+function suggestTags(items, q, limit = 6) {
+  const t = fold(normalizeTag(q)).slice(0, 24);
+  const counts = new Map();
+  for (const it of items) {
+    for (const tag of it.tags || []) {
+      if (isBannedTag(tag)) continue;
+      counts.set(tag, (counts.get(tag) || 0) + 1);
+    }
+  }
+  return [...counts.entries()]
+    .map(([tag, count]) => [rankOf(fold(tag), t), { tag, count }])
+    .filter(([r]) => r >= 0)
+    .sort((a, b) => a[0] - b[0] || b[1].count - a[1].count || a[1].tag.localeCompare(b[1].tag, 'tr'))
+    .slice(0, limit)
+    .map(([, x]) => x);
+}
+
+module.exports = { tokensOf, scoreItem, searchItems, searchUsers, searchTags, trendingTags, popularTags, suggestUsers, suggestTags };
