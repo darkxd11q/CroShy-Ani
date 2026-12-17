@@ -1,8 +1,10 @@
 // İmzalı Cloudinary yüklemeleri: tarayıcı artık herkesin kullanabildiği "imzasız
 // preset" ile değil, sunucunun verdiği kısa ömürlü imzayla yükler. Böylece giriş
 // yapmamış / yasaklı / günlük hakkı dolmuş biri Cloudinary hesabına dosya yükleyemez.
-const { app, cloudinary, createRateLimiter, effectiveLimitsFor, getSettingsSafe, logs, requireUserApi, users, asyncRoute } = require('../core');
+const { app, cloudinary, createRateLimiter, db, effectiveLimitsFor, getSettingsSafe, logs, requireUserApi, users, asyncRoute } = require('../core');
 const { MAX_MEDIA_ITEMS, MAX_VIDEO_ITEMS, validateMediaComposition } = require('../lib/mediaChecks');
+
+const DRAFT_MAX = 10;
 
 const FORMATS = {
   image: 'jpg,jpeg,png,webp,gif,heic,heif,avif',
@@ -52,10 +54,17 @@ app.post(
     if (user.banned) return res.status(403).json({ error: 'Hesabının yükleme yetkisi kaldırılmış.' });
 
     if (kind === 'media') {
-      const [globalSettings, used] = await Promise.all([getSettingsSafe(), logs.countToday('u:' + user.id)]);
-      const limits = effectiveLimitsFor(user, globalSettings);
-      if (used >= limits.dailyLimit) {
-        return res.status(429).json({ error: `Bugünkü gönderme hakkını doldurdun (günde en fazla ${limits.dailyLimit} anı).` });
+      if (req.body.draft === true) {
+        // Taslaklar günlük gönderim hakkından düşmez; yalnızca en fazla 10 taslak sınırı kontrol edilir.
+        if ((await db.countDrafts(user.id)) >= DRAFT_MAX) {
+          return res.status(409).json({ error: `En fazla ${DRAFT_MAX} taslak saklayabilirsin. Önce birini paylaş ya da sil.` });
+        }
+      } else {
+        const [globalSettings, used] = await Promise.all([getSettingsSafe(), logs.countToday('u:' + user.id)]);
+        const limits = effectiveLimitsFor(user, globalSettings);
+        if (used >= limits.dailyLimit) {
+          return res.status(429).json({ error: `Bugünkü gönderme hakkını doldurdun (günde en fazla ${limits.dailyLimit} anı).` });
+        }
       }
     }
 

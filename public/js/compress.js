@@ -2,7 +2,9 @@
 // Kaliteyi kademeli düşürerek ve gerekirse çözünürlüğü küçülterek dosyayı
 // hedef boyutun altına indirmeye çalışır. Zaten yeterince küçükse dokunmaz.
 async function compressImage(file, maxBytes) {
-  if (file.size <= maxBytes * 0.7) return file;
+  // Hareketli GIF'lerin animasyonu bozulmasın diye yeniden çizilmez
+  if (file.type === 'image/gif') return file;
+  if (Number.isFinite(maxBytes) && file.size <= maxBytes * 0.7) return file;
 
   let bitmap;
   try {
@@ -17,16 +19,16 @@ async function compressImage(file, maxBytes) {
     scale = MAX_DIMENSION / Math.max(bitmap.width, bitmap.height);
   }
 
-  let quality = 0.85;
+  let quality = 0.88;
   let blob = await drawToBlob(bitmap, bitmap.width * scale, bitmap.height * scale, quality);
 
   let attempts = 0;
-  while (blob && blob.size > maxBytes && attempts < 7) {
+  while (blob && blob.size > maxBytes && attempts < 12) {
     attempts++;
     if (quality > 0.45) {
-      quality -= 0.1;
+      quality = Math.max(0.45, quality - 0.09);
     } else {
-      scale *= 0.82;
+      scale *= 0.8;
     }
     blob = await drawToBlob(bitmap, bitmap.width * scale, bitmap.height * scale, quality);
   }
@@ -34,8 +36,7 @@ async function compressImage(file, maxBytes) {
   bitmap.close?.();
 
   if (!blob) return file;
-  // Sıkıştırma işe yaramadıysa (çok nadir) orijinali gönder, sunucu zaten
-  // boyutu son kez kontrol edecek.
+  // Sıkıştırma işe yaramadıysa orijinali gönder
   if (blob.size >= file.size) return file;
 
   return new File([blob], renameToJpg(file.name), { type: 'image/jpeg' });

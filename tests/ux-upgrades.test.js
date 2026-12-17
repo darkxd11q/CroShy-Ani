@@ -225,6 +225,45 @@ test('yorum derin bağlantısı (#comment-:cid) ve vurgulama desteği mevcut', a
   assert.ok(html.includes('id="comment-42"'));
 });
 
+// ===================== 7. Cloudinary Türkçe Hata Çevirisi, Sınırsız Hesap Sıkıştırma & Bağlantılar Menüsü =====================
+const { translateUploadError } = require('../public/js/cloud-upload.js');
+
+test('translateUploadError Cloudinary ve ağ hatalarını düzgün Türkçeye çevirir', () => {
+  const big = translateUploadError('File size too large. Got 11114504. Maximum is 10485760.');
+  assert.ok(big.includes('10.6 MB') && big.includes('10.0 MB'), 'MB değerleri gösterilmeli: ' + big);
+  assert.ok(!/File size too large/i.test(big), 'İngilizce metin kalmamalı');
+
+  assert.match(translateUploadError('Invalid image file'), /desteklenmiyor|bozuk/i);
+  assert.match(translateUploadError('Invalid Signature'), /doğrulaması başarısız/i);
+  assert.match(translateUploadError('Failed to fetch'), /Bağlantı hatası/i);
+  assert.equal(translateUploadError('Açıklama yazman zorunlu.'), 'Açıklama yazman zorunlu.');
+});
+
+test('sınırsız hesapta büyük fotoğraflar Cloudinary 10 MB tavanına göre sıkıştırılır, büyük videolar parça parça gönderilir', () => {
+  const js = fs.readFileSync(path.join(root, 'public', 'js', 'upload.js'), 'utf8');
+  assert.ok(js.includes('CLOUDINARY_MAX_IMAGE_BYTES'), 'Cloudinary fotoğraf tavanı tanımlı olmalı');
+  assert.ok(js.includes('uploadChunkedWithProgress'), 'büyük videolar için parçalı yükleme olmalı');
+  assert.ok(js.includes('translateUploadError'), 'hata mesajları Türkçeye çevrilmeli');
+});
+
+test('bağlantılar menüsü hover köprüsü, fareyle açılma ve Instagram + Instagram 2 linkleri tüm sayfalarda mevcut', () => {
+  const css = fs.readFileSync(path.join(root, 'public', 'css', 'style.css'), 'utf8');
+  assert.ok(css.includes('.social-menu::before'), 'hover boşluk köprüsü olmalı');
+  const smJs = fs.readFileSync(path.join(root, 'public', 'js', 'social-menu.js'), 'utf8');
+  assert.ok(smJs.includes('pointerenter') && smJs.includes('pointerleave'), 'fare hover dinleyicileri olmalı');
+
+  const menuFiles = [
+    'public/index.html', 'protected/upload.html', 'views/admin.ejs', 'views/collection.ejs',
+    'views/collections.ejs', 'views/legal.ejs', 'views/memory.ejs', 'views/profile.ejs',
+    'views/public-profile.ejs', 'views/recovery-codes.ejs', 'views/redeem.ejs', 'views/search.ejs', 'views/wrapped.ejs',
+  ];
+  for (const f of menuFiles) {
+    const h = fs.readFileSync(path.join(root, f), 'utf8');
+    assert.ok(h.includes('https://www.instagram.com/croshymc/'), 'croshymc linki eksik: ' + f);
+    assert.ok(h.includes('https://www.instagram.com/crofasulye/'), 'crofasulye linki eksik: ' + f);
+  }
+});
+
 // ===================== 5. Kullanıcı Engelleme & Profil "Beğendiklerim" (HTTP Entegrasyon) =====================
 const core = require('../src/core');
 const admins = require('../admins');
@@ -378,4 +417,46 @@ test('engelleme akışı ve Beğendiklerim API\'si: engellenen kişinin anı ve 
   assert.equal(unblk.blocked, false);
   const feedAfter = await (await fetch(base + '/api/approved?sort=newest', { headers: { Cookie: ck } })).json();
   assert.equal(feedAfter.items.length, 2);
+
+  // Günlük hak doluyken normal yükleme imzası 429 döner, ama taslak (draft: true) imzası 200 döner; 10 taslak dolunca 409 döner
+  const prevCloud = [process.env.CLOUDINARY_CLOUD_NAME, process.env.CLOUDINARY_API_KEY, process.env.CLOUDINARY_API_SECRET, process.env.CLOUDINARY_SIGNED_UPLOADS];
+  process.env.CLOUDINARY_CLOUD_NAME = 'testcloud';
+  process.env.CLOUDINARY_API_KEY = 'testkey';
+  process.env.CLOUDINARY_API_SECRET = 'testsecret';
+  delete process.env.CLOUDINARY_SIGNED_UPLOADS;
+  const logsMod = require('../logs');
+  const origCountToday = logsMod.countToday;
+  const origCountDrafts = db.countDrafts;
+  try {
+    logsMod.countToday = async () => 99; // günlük hak dolu
+    db.countDrafts = async () => 2;
+    const normalSig = await fetch(base + '/api/upload-signature', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: ck },
+      body: JSON.stringify({ kind: 'media', resourceType: 'image' }),
+    });
+    assert.equal(normalSig.status, 429);
+
+    const draftSig = await fetch(base + '/api/upload-signature', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: ck },
+      body: JSON.stringify({ kind: 'media', resourceType: 'image', draft: true }),
+    });
+    assert.equal(draftSig.status, 200);
+    const sigJson = await draftSig.json();
+    assert.equal(sigJson.signed, true);
+    assert.ok(sigJson.signature);
+
+    db.countDrafts = async () => 10; // taslak limiti dolu
+    const fullDraftSig = await fetch(base + '/api/upload-signature', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: ck },
+      body: JSON.stringify({ kind: 'media', resourceType: 'image', draft: true }),
+    });
+    assert.equal(fullDraftSig.status, 409);
+  } finally {
+    logsMod.countToday = origCountToday;
+    db.countDrafts = origCountDrafts;
+    [process.env.CLOUDINARY_CLOUD_NAME, process.env.CLOUDINARY_API_KEY, process.env.CLOUDINARY_API_SECRET, process.env.CLOUDINARY_SIGNED_UPLOADS] = prevCloud;
+  }
 });

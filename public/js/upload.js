@@ -22,6 +22,13 @@ const draftBtn = document.getElementById('draftBtn');
 // Çok uzun videoları "kırpacağım" diyerek sınırsız depolamayı önlemek için
 // makul bir üst sınır — sadece muaf olmayan hesaplar için geçerli.
 const ABSOLUTE_VIDEO_CEILING_BYTES = 300 * 1024 * 1024; // 300 MB
+// Cloudinary tek fotoğraf yükleme tavanı 10 MB (10.485.760 bayt). Sınırsız hesaplar
+// dahil daha büyük fotoğraflar kalite korunarak otomatik 9.5 MB altına sıkıştırılır.
+const CLOUDINARY_MAX_IMAGE_BYTES = Math.floor(9.5 * 1024 * 1024);
+const CLOUDINARY_HARD_IMAGE_BYTES = 10 * 1024 * 1024;
+// 95 MB üzeri videolar parça parça (chunked) gönderilir (sınırsız hesaplar büyük video yükleyebilsin).
+const CLOUDINARY_CHUNK_THRESHOLD = 95 * 1024 * 1024;
+const CLOUDINARY_CHUNK_BYTES = 20 * 1024 * 1024;
 const MAX_MEDIA_ITEMS = 3;
 const MAX_VIDEO_ITEMS = 1;
 
@@ -452,17 +459,35 @@ async function handleSubmit(mode) {
       const entry = selectedItems[i];
       const isVideo = entry.type === 'video';
       if (!isVideo) {
-        submitBtn.textContent = selectedItems.length > 1 ? `Fotoğraf sıkıştırılıyor (${i + 1}/${selectedItems.length})…` : 'Fotoğraf sıkıştırılıyor…';
+        submitBtn.textContent = selectedItems.length > 1 ? `Fotoğraf hazırlanıyor (${i + 1}/${selectedItems.length})…` : 'Fotoğraf hazırlanıyor…';
         showStatus('Fotoğraflar hazırlanıyor…', 'info');
         let fileToUpload = entry.file;
-        try {
-          fileToUpload = await compressImage(entry.file, imgLimit);
-        } catch {
-          fileToUpload = entry.file;
+        const isGif = entry.file.type === 'image/gif';
+        const compressTarget = unlimited ? CLOUDINARY_MAX_IMAGE_BYTES : Math.min(imgLimit, CLOUDINARY_MAX_IMAGE_BYTES);
+        if (!isGif) {
+          try {
+            // Sınırsız hesapta yalnızca 9.5 MB üstündeki fotoğraflar sıkıştırılır;
+            // normal hesapta kendi limitine göre optimize edilir.
+            if (!unlimited || entry.file.size > CLOUDINARY_MAX_IMAGE_BYTES) {
+              fileToUpload = await compressImage(entry.file, compressTarget);
+            }
+          } catch {
+            fileToUpload = entry.file;
+          }
+        }
+        if (isGif && fileToUpload.size > CLOUDINARY_HARD_IMAGE_BYTES) {
+          throw new Error(
+            `${entry.file.name} çok büyük (${formatMb(fileToUpload.size)}). Depolama servisi en fazla 10.0 MB GIF kabul ediyor.`
+          );
         }
         if (!unlimited && fileToUpload.size > imgLimit) {
           throw new Error(
             `${entry.file.name} sıkıştırma sonrasında bile ${formatMb(imgLimit)} sınırını aşıyor (${formatMb(fileToUpload.size)}). Lütfen daha küçük bir dosya seç.`
+          );
+        }
+        if (fileToUpload.size > CLOUDINARY_HARD_IMAGE_BYTES) {
+          throw new Error(
+            `${entry.file.name} sıkıştırma sonrasında bile depolama servisinin 10.0 MB fotoğraf tavanını aşıyor (${formatMb(fileToUpload.size)}). Lütfen çözünürlüğü biraz düşürerek tekrar dene.`
           );
         }
         prepared.push({ entry, fileToUpload, resourceType: 'image' });
@@ -492,18 +517,26 @@ async function handleSubmit(mode) {
         totalCount: prepared.length,
         videoCount,
         mediaTypes,
+        draft: isDraft,
       });
-      const formData = new FormData();
-      formData.append('file', fileToUpload);
-      Object.entries(target.fields).forEach(([k, v]) => formData.append(k, v));
-
-      const cloudResult = await uploadWithProgress(target.url, formData, (pct) => {
+      let cloudResult;
+      const reportProgress = (pct) => {
         const overall = Math.round(((i + pct / 100) / prepared.length) * 100);
         progressSpan.style.width = overall + '%';
-      });
+      };
+
+      if (resourceType === 'video' && fileToUpload.size > CLOUDINARY_CHUNK_THRESHOLD) {
+        cloudResult = await uploadChunkedWithProgress(target.url, fileToUpload, target.fields, reportProgress);
+      } else {
+        const formData = new FormData();
+        formData.append('file', fileToUpload);
+        Object.entries(target.fields).forEach(([k, v]) => formData.append(k, v));
+        cloudResult = await uploadWithProgress(target.url, formData, reportProgress);
+      }
 
       if (!cloudResult.secure_url) {
-        throw new Error(cloudResult.error?.message || 'Yükleme başarısız oldu.');
+        const rawErr = cloudResult.error?.message || 'Yükleme başarısız oldu.';
+        throw new Error(window.translateUploadError ? window.translateUploadError(rawErr) : rawErr);
       }
 
       let finalUrl = cloudResult.secure_url;
@@ -581,8 +614,9 @@ async function handleSubmit(mode) {
     submitBtn.textContent = submitBtn.disabled ? 'Bugünlük hakkın doldu' : 'Onaya Gönder';
     draftBtn.disabled = false;
   } catch (err) {
-    showStatus('Bir şeyler ters gitti: ' + err.message, 'err');
-    toast(err.message, 'err');
+    const friendly = window.translateUploadError ? window.translateUploadError(err.message) : err.message;
+    showStatus(friendly, 'err');
+    toast(friendly, 'err');
     progressBar.style.display = 'none';
     submitBtn.disabled = remainingToday !== null && remainingToday <= 0;
     submitBtn.textContent = submitBtn.disabled ? 'Bugünlük hakkın doldu' : 'Onaya Gönder';
@@ -596,10 +630,13 @@ form.addEventListener('submit', (e) => {
 });
 draftBtn.addEventListener('click', () => handleSubmit('draft'));
 
-function uploadWithProgress(url, formData, onProgress) {
+function uploadWithProgress(url, formData, onProgress, headers) {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open('POST', url);
+    if (headers) {
+      Object.entries(headers).forEach(([k, v]) => xhr.setRequestHeader(k, v));
+    }
     xhr.upload.onprogress = (e) => {
       if (e.lengthComputable) onProgress(Math.round((e.loaded / e.total) * 100));
     };
@@ -610,9 +647,38 @@ function uploadWithProgress(url, formData, onProgress) {
         reject(new Error('Sunucu yanıtı okunamadı.'));
       }
     };
-    xhr.onerror = () => reject(new Error('Ağ hatası.'));
+    xhr.onerror = () => reject(new Error('Bağlantı hatası oluştu. İnternet bağlantını kontrol edip tekrar dene.'));
     xhr.send(formData);
   });
+}
+
+// Büyük videoları (95 MB+) Cloudinary'e 20 MB'lık parçalar halinde yükler
+async function uploadChunkedWithProgress(url, file, fields, onProgress) {
+  const total = file.size;
+  const uploadId = 'croshy-' + Date.now() + '-' + Math.random().toString(36).slice(2, 10);
+  let lastResult = null;
+  for (let start = 0; start < total; start += CLOUDINARY_CHUNK_BYTES) {
+    const end = Math.min(total, start + CLOUDINARY_CHUNK_BYTES);
+    const chunk = file.slice(start, end);
+    const fd = new FormData();
+    fd.append('file', chunk, file.name);
+    Object.entries(fields).forEach(([k, v]) => fd.append(k, v));
+    lastResult = await uploadWithProgress(
+      url,
+      fd,
+      (chunkPct) => {
+        const loaded = start + ((end - start) * chunkPct) / 100;
+        onProgress(Math.min(99, Math.round((loaded / total) * 100)));
+      },
+      {
+        'X-Unique-Upload-Id': uploadId,
+        'Content-Range': `bytes ${start}-${end - 1}/${total}`,
+      }
+    );
+    if (lastResult && lastResult.error) return lastResult;
+  }
+  onProgress(100);
+  return lastResult || {};
 }
 
 // ÖZEL / Plus üyelere, oturum başına bir kere gösterilen kişiye özel karşılama.

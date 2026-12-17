@@ -217,7 +217,8 @@
       });
       window.location.reload();
     } catch (err) {
-      setStatus(err.message, 'err');
+      const msg = window.translateUploadError ? window.translateUploadError(err.message) : err.message;
+      setStatus(msg, 'err');
       saveBtn.disabled = false;
     }
   });
