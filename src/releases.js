@@ -89,8 +89,8 @@ const RELEASES = [
   },
   {
     id: '2026-12-b',
-    title: 'LİDERLİK, HIZ & YÖNETİM GÜNCELLEMESİ! 🏆',
-    subtitle: 'Topluluk özellikleri, hikâye kartı, performans hızlandırmaları ve admin yenilikleri bir arada.',
+    title: 'LİDERLİK, KEŞİF & HIZ GÜNCELLEMESİ! 🏆',
+    subtitle: 'Topluluk özellikleri, hikâye kartı, akıllı filtreler ve performans hızlandırmaları bir arada.',
     slides: [
       {
         id: 'liderlik-seviye', short: 'Liderler', emoji: '🏆', aura: 'bookmark', particles: ['🏆', '⭐', '🔥', '👑'],
@@ -135,15 +135,6 @@ const RELEASES = [
         bullets: [
           '⚡ Sayfa geçişlerinde üst ilerleme çubuğu, akıllı ön yükleme (prefetch) ve anında açılan iskelet görünüm',
           '🚀 Paralel ve daraltılmış veritabanı sorguları + f_auto, q_auto / lazy görsel optimizasyonu',
-        ],
-      },
-      {
-        id: 'admin-canli', short: 'Admin', emoji: '👥', aura: 'bell', particles: ['👥', '🖼️', '🟢', '🛡️'],
-        title: 'ADMİN KARUSEL ONAYI & CANLI AKTİF KULLANICI TAKİBİ',
-        text: 'Admin panelinde onay bekleyen çoklu fotoğraflı (karusel) gönderilerin tüm fotoğrafları eksiksiz önizlenir ve büyütülür. Ayrıca sitedeki anlık aktif kullanıcı sayısı ve girişli üyeler canlı olarak izlenebilir.',
-        bullets: [
-          '🖼️ Admin Karusel Onay Düzeltmesi: Çoklu fotoğraflı gönderilerde yalnızca ilk fotoğraf değil, tüm medya öğeleri (1/3, 2/3, 3/3) görünür',
-          '👥 Admin Canlı Aktif Kullanıcı Takibi: Toplam aktif ziyaretçi, giriş yapmış üye / misafir ayrımı ve aktif üyelerin isimleri anlık gösterilir',
         ],
       },
     ],

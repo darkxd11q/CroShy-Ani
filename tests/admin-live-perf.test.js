@@ -191,7 +191,7 @@ test('admin paneli: onay bekleyen karusel gönderisinin TÜM fotoğrafları gör
   w.close();
 });
 
-test('Neler Yeni (src/releases.js): 9 maddenin tamamı yer alır ve tasarım/AI slop değişikliği kesinlikle yazılmaz', () => {
+test('Neler Yeni (src/releases.js): kullanıcıya yönelik yenilikler yer alır; admin ve tasarım/AI slop değişikliği yazılmaz', () => {
   const fullText = [
     LATEST.title,
     LATEST.subtitle,
@@ -213,17 +213,15 @@ test('Neler Yeni (src/releases.js): 9 maddenin tamamı yer alır ve tasarım/AI 
     'profil katkı seviyesi',
     'haftalık seri',
     'hız ve sayfa geçiş optimizasyonu',
-    'admin karusel onay düzeltmesi',
-    'admin canlı aktif kullanıcı takibi',
   ];
   for (const needle of required) {
     assert.ok(fullText.includes(needle), 'Neler Yeni eksik madde: ' + needle);
   }
 
-  // 2. maddedeki genel tasarım / oval buton / AI slop düzeltmesi kesinlikle yazılmamalı
-  const forbidden = ['ai slop', 'oval', 'elips', 'border-radius', 'hap şekl'];
+  // Tasarım / AI slop ve admin paneli güncellemeleri Neler Yeni'de yer almamalı
+  const forbidden = ['ai slop', 'oval', 'elips', 'border-radius', 'hap şekl', 'admin', 'yönetim'];
   for (const bad of forbidden) {
-    assert.ok(!fullText.includes(bad), 'Neler Yeni tasarım detayı içermemeli: ' + bad);
+    assert.ok(!fullText.includes(bad), 'Neler Yeni bu ifadeyi içermemeli: ' + bad);
   }
 });
 
