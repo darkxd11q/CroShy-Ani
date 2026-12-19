@@ -6,7 +6,7 @@
 <title>CroShy Anı — Paylaşılan Anılar</title>
 <link rel="icon" type="image/png" sizes="32x32" href="/img/logo-64.png" />
 <link rel="apple-touch-icon" href="/img/logo-192.png" />
-<script>(function(){var m=document.cookie.match(/(?:^|; )croshy_theme=([^;]+)/);if(m&&/^[a-z]+$/.test(m[1]))document.documentElement.classList.add('theme-'+m[1]);})();</script>
+<script>(function(){var m=document.cookie.match(/(?:^|; )croshy_theme=([^;]+)/);if(m&&/^[a-z]+$/.test(m[1]))document.documentElement.classList.add('theme-'+m[1]);try{if(sessionStorage.getItem('croshy_intro_seen')==='1')document.documentElement.classList.add('intro-skip');}catch(e){}})();</script>
 <link rel="stylesheet" href="/css/style.css" />
 <link rel="manifest" href="/manifest.webmanifest" />
 <meta name="theme-color" content="#0b0a14" />
@@ -135,7 +135,10 @@
       </div>
     </div>
     <div class="memory-timeline" id="memory-timeline">
-      <div class="empty-state">Anılar yükleniyor…</div>
+      <div class="memory-skeleton-grid" aria-busy="true" aria-label="Anılar yükleniyor…">
+        <div class="memory-skeleton-card"><div class="sk-media"></div><div class="sk-line sk-w60"></div><div class="sk-line sk-w40"></div></div>
+        <div class="memory-skeleton-card"><div class="sk-media"></div><div class="sk-line sk-w70"></div><div class="sk-line sk-w40"></div></div>
+      </div>
     </div>
     <div class="load-more">
       <button type="button" class="btn ghost" id="loadMoreBtn" hidden>Daha fazla göster</button>

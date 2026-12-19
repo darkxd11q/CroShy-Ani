@@ -12,8 +12,13 @@ function commentFromRow(r) {
   };
 }
 
+const COMMENT_COLS = 'id, item_id, user_id, body, created_at, parent_id, pinned_at, edited_at';
+
 async function listComments(itemId, limit = 300) {
-  const { data, error } = await supabase.from('comments').select('*').eq('item_id', itemId).order('created_at', { ascending: true }).limit(limit);
+  let { data, error } = await supabase.from('comments').select(COMMENT_COLS).eq('item_id', itemId).order('created_at', { ascending: true }).limit(limit);
+  if (error && (error.code === '42703' || error.code === 'PGRST204')) {
+    ({ data, error } = await supabase.from('comments').select('*').eq('item_id', itemId).order('created_at', { ascending: true }).limit(limit));
+  }
   if (error) throw error;
   return (data || []).map(commentFromRow);
 }
@@ -144,8 +149,10 @@ async function toggleReaction(itemId, userId, emoji) {
 }
 
 async function removeAllForItem(itemId) {
-  await supabase.from('comments').delete().eq('item_id', itemId);
-  await supabase.from('reactions').delete().eq('item_id', itemId);
+  await Promise.all([
+    supabase.from('comments').delete().eq('item_id', itemId),
+    supabase.from('reactions').delete().eq('item_id', itemId),
+  ]);
 }
 
 module.exports = { EMOJIS, listComments, addComment, getComment, editComment, commentLikes, toggleCommentLike, deleteComment, setPinned, commentCountsAll, reactionCountsAll, reactionSummary, toggleReaction, removeAllForItem };

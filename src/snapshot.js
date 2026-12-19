@@ -7,12 +7,12 @@ const users = require('../users');
 const social = require('../social');
 const { topReactions } = require('./lib/reactions');
 
-const TTL_MS = 10 * 1000;
+const FRESH_TTL_MS = 15 * 1000;
+const STALE_TTL_MS = 120 * 1000;
 let cache = null;
 let building = null;
 
-async function getSnapshot() {
-  if (cache && Date.now() - cache.at < TTL_MS) return cache;
+function refreshSnapshot() {
   if (building) return building;
   building = (async () => {
     const [items, likeCounts, avatarMap, commentCounts, reactionCounts] = await Promise.all([
@@ -36,6 +36,18 @@ async function getSnapshot() {
     building = null;
   });
   return building;
+}
+
+async function getSnapshot() {
+  if (cache) {
+    const age = Date.now() - cache.at;
+    if (age < FRESH_TTL_MS) return cache;
+    if (age < STALE_TTL_MS) {
+      refreshSnapshot().catch((e) => console.error('Snapshot arka plan yenileme hatası:', e.message));
+      return cache;
+    }
+  }
+  return refreshSnapshot();
 }
 
 function invalidateSnapshot() {

@@ -2,6 +2,7 @@
 const { BADGE_INFO, BADGE_ORDER, ROOT, app, asyncRoute, canStyleName, db, likes, path, redeemCodes, redeemGuard, requireUserPage, users } = require('../core');
 const blocks = require('../../blocks');
 const { computeProfileLevel } = require('../lib/communityStats');
+const { getSnapshot } = require('../snapshot');
 
 // ---------- Sayfalar ----------
 
@@ -23,14 +24,17 @@ app.get(
 
     const viewerId = req.session && req.session.userId;
     const isOwnProfile = !!(req.session && req.session.username === user.username);
-    const [myItems, likeCounts, isBlocked] = await Promise.all([
+    const [myItems, snap, isBlocked] = await Promise.all([
       db.getItemsByUserId(user.id),
-      likes.getAllCounts(),
+      getSnapshot().catch(() => ({ byId: new Map() })),
       viewerId && !isOwnProfile ? blocks.isBlocked(viewerId, user.id) : Promise.resolve(false),
     ]);
-    const approvedItems = myItems
-      .filter((i) => i.status === 'approved')
-      .map((i) => ({ ...i, likes: likeCounts[i.id] || 0, ip: undefined }))
+    const rawApproved = myItems.filter((i) => i.status === 'approved');
+    const byId = (snap && snap.byId) || new Map();
+    const missingIds = rawApproved.filter((i) => !byId.has(i.id)).map((i) => i.id);
+    const extraLikes = missingIds.length > 0 ? await likes.countsForItemIds(missingIds).catch(() => ({})) : {};
+    const approvedItems = rawApproved
+      .map((i) => ({ ...i, likes: byId.has(i.id) ? byId.get(i.id).likes || 0 : extraLikes[i.id] || 0, ip: undefined }))
       .sort((a, b) => b.createdAt - a.createdAt);
     const totalLikes = approvedItems.reduce((sum, i) => sum + i.likes, 0);
     const profileLevel = computeProfileLevel(approvedItems, totalLikes);

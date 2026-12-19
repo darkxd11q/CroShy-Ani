@@ -2,7 +2,7 @@
 const { AVATAR_GIF_MAX_BYTES, AVATAR_MAX_BYTES, REWARD_THEMES, SAFE_CLOUD_URL, allowedThemesFor, app, asyncRoute, avatarLimiter, awards, buildOwnProfileData, canStyleName, canUseGifAvatar, cloudinary, createRateLimiter, db, hashPassword, likes, renamedUsers, requireUserApi, requireUserPage, sanitizeNameStyle, setThemeCookie, users, validateNewUsername, verifyHashedPassword } = require('../core');
 const { runInBackground } = require('../notify');
 const blocks = require('../../blocks');
-const { getSnapshot } = require('../snapshot');
+const { getSnapshot, invalidateSnapshot } = require('../snapshot');
 
 const blockLimiter = createRateLimiter({ name: 'blockLimiter', windowMs: 10 * 60 * 1000, max: 120, message: 'Çok hızlı işlem yapıyorsun. Biraz bekle.' });
 
@@ -61,6 +61,7 @@ app.post(
     const item = await db.getItemById(req.params.id);
     if (item && item.userId === req.session.userId) {
       await db.softDeleteItem(item.id);
+      invalidateSnapshot();
     }
     // item bulunamadıysa ya da başkasına aitse sessizce yok say — kendi
     // anılarının kimliğini/id'sini bilmeyen biri başkasının anısını silemez.
@@ -142,6 +143,7 @@ app.post(
 
     const oldPublicId = user && user.avatarPublicId;
     await users.setAvatar(user.id, { url, publicId });
+    invalidateSnapshot();
     if (oldPublicId && oldPublicId !== publicId) {
       runInBackground('destroy-old-avatar', () => cloudinary.uploader.destroy(oldPublicId, { resource_type: 'image' }));
     }
@@ -155,6 +157,7 @@ app.post(
   asyncRoute(async (req, res) => {
     const user = await users.findUserById(req.session.userId);
     await users.clearAvatar(req.session.userId);
+    invalidateSnapshot();
     if (user && user.avatarPublicId) {
       runInBackground('destroy-avatar', () => cloudinary.uploader.destroy(user.avatarPublicId, { resource_type: 'image' }));
     }
@@ -188,6 +191,7 @@ app.post(
 
     req.session.username = r.username;
     renamedUsers.set(req.session.userId, r.username);
+    invalidateSnapshot();
     return renderWith({ success: 'Kullanıcı adın güncellendi.' });
   })
 );
@@ -205,6 +209,7 @@ app.post(
     const style = sanitizeNameStyle(req.body, user.username);
     if (style === undefined) return res.status(400).json({ error: 'Geçersiz renk seçimi.' });
     await users.setNameStyle(user.id, style);
+    invalidateSnapshot();
     res.json({ ok: true, style });
   })
 );

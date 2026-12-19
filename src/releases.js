@@ -87,6 +87,67 @@ const RELEASES = [
       },
     ],
   },
+  {
+    id: '2026-12-b',
+    title: 'LİDERLİK, HIZ & YÖNETİM GÜNCELLEMESİ! 🏆',
+    subtitle: 'Topluluk özellikleri, hikâye kartı, performans hızlandırmaları ve admin yenilikleri bir arada.',
+    slides: [
+      {
+        id: 'liderlik-seviye', short: 'Liderler', emoji: '🏆', aura: 'bookmark', particles: ['🏆', '⭐', '🔥', '👑'],
+        title: 'TOPLULUK LİDERLİK TABLOSU & PROFİL SEVİYESİ',
+        text: 'Yeni /liderler sayfasında Bu Hafta, Bu Ay ve Tüm Zamanlar filtreleriyle En Aktifler ve En Çok Beğenilenler listesini keşfet; profilinde katkı seviyeni (Yeni Kaşif → CroShy Ustası) ve haftalık paylaşım serini takip et!',
+        bullets: [
+          '🏆 Topluluk Liderlik Tablosu (/liderler): İlk 3 podyum kartları, girişli kullanıcılara özel "Senin Sıran" çubuğu ve engellenen kullanıcı filtresi',
+          '⭐ Profil Katkı Seviyesi & Haftalık Seri Rozeti: Onaylı anı ve beğenilere göre ilerleme çubuğu + TR saatine göre haftalık paylaşım serisi',
+        ],
+      },
+      {
+        id: 'gezinme-benzer', short: 'Gezinme', emoji: '⌨️', aura: 'search', particles: ['⌨️', '✨', '⬅️', '➡️'],
+        title: 'ANILAR ARASI HIZLI GEZİNME, KISAYOLLAR & BENZER ANILAR',
+        text: 'Anı sayfalarında (/m/:id) Önceki/Sonraki geçiş düğmeleri, klavye kısayolları ve tam ekran büyütme geldi. Alt bölümde ise ortak etiket, paylaşımcı ve etkileşim skoruna göre 6 ilgili anı önbellekten anında listelenir.',
+        bullets: [
+          '⌨️ Anılar Arası Hızlı Gezinme & Kısayollar (/m/:id): ←/→, L, C, /, ?, Esc kısayolları ve tam ekran büyütme önizlemesi',
+          '✨ Benzer Anılar Bölümü (/m/:id): Ortak etiket, aynı paylaşımcı ve etkileşim skoruna göre önbellekten hızlıca gösterilen 6 ilgili anı',
+        ],
+      },
+      {
+        id: 'hikaye-karti', short: 'Hikâye', emoji: '🎨', aura: 'draft', particles: ['🎨', '📲', '🖼️', '✨'],
+        title: 'PAYLAŞILABİLİR HİKÂYE KARTI İNDİRİCİ',
+        text: 'Beğendiğin veya paylaştığın anıları seçili tema renklerinle 1080×1920 (9:16) dikey PNG hikâye kartı olarak oluştur, önizle, tek tıkla indir ya da Web Share API ile doğrudan paylaş!',
+        bullets: [
+          '🎨 Seçili tema renklerine uyumlu 1080×1920 (9:16) PNG kart üretimi',
+          '📲 Anında önizleme, tek tıkla indirme ve Web Share API ile paylaşım',
+        ],
+      },
+      {
+        id: 'filtre-nabiz', short: 'Filtreler', emoji: '🎛️', aura: 'chat', particles: ['🎛️', '📷', '🎬', '🖼️'],
+        title: 'MEDYA TÜRÜ FİLTRESİ, CANLI İSTATİSTİK & YUKARI ÇIK',
+        text: 'Ana akışta Tümü, Fotoğraf, Video ve Karusel filtreleriyle istediğin içerik türüne anında odaklan. Canlı topluluk nabız şeridini takip et ve uzun gezintilerde tek dokunuşla başa dön.',
+        bullets: [
+          '🎛️ Medya Türü Filtresi: Tümü / Fotoğraf / Video / Karusel seçimi',
+          '📊 Canlı topluluk istatistik (nabız) şeridi + 500px kaydırma sonrası beliren Yukarı Çık düğmesi',
+        ],
+      },
+      {
+        id: 'performans-hiz', short: 'Hız', emoji: '⚡', aura: 'spark', particles: ['⚡', '🚀', '✨', '💨'],
+        title: 'HIZ VE SAYFA GEÇİŞ OPTİMİZASYONU',
+        text: 'Anılar sayfası açılışı ve sayfalar arası geçişlerdeki bekleme süreleri minimuma indirildi. Daha hafif veritabanı sorguları, arka planda yenilenen önbellek ve görsel/video optimizasyonuyla site artık çok daha akıcı.',
+        bullets: [
+          '⚡ Sayfa geçişlerinde üst ilerleme çubuğu, akıllı ön yükleme (prefetch) ve anında açılan iskelet görünüm',
+          '🚀 Paralel ve daraltılmış veritabanı sorguları + f_auto, q_auto / lazy görsel optimizasyonu',
+        ],
+      },
+      {
+        id: 'admin-canli', short: 'Admin', emoji: '👥', aura: 'bell', particles: ['👥', '🖼️', '🟢', '🛡️'],
+        title: 'ADMİN KARUSEL ONAYI & CANLI AKTİF KULLANICI TAKİBİ',
+        text: 'Admin panelinde onay bekleyen çoklu fotoğraflı (karusel) gönderilerin tüm fotoğrafları eksiksiz önizlenir ve büyütülür. Ayrıca sitedeki anlık aktif kullanıcı sayısı ve girişli üyeler canlı olarak izlenebilir.',
+        bullets: [
+          '🖼️ Admin Karusel Onay Düzeltmesi: Çoklu fotoğraflı gönderilerde yalnızca ilk fotoğraf değil, tüm medya öğeleri (1/3, 2/3, 3/3) görünür',
+          '👥 Admin Canlı Aktif Kullanıcı Takibi: Toplam aktif ziyaretçi, giriş yapmış üye / misafir ayrımı ve aktif üyelerin isimleri anlık gösterilir',
+        ],
+      },
+    ],
+  },
 ];
 
 const LATEST = RELEASES[RELEASES.length - 1];

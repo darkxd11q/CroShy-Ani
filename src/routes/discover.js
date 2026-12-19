@@ -159,7 +159,7 @@ app.get(
 // ---------- Yıl özeti (yalnızca kendi verin) ----------
 async function userAwards(uid) {
   try {
-    const { data, error } = await supabase.from('weekly_awards').select('*').eq('user_id', uid);
+    const { data, error } = await supabase.from('weekly_awards').select('badge, week_end, submissions, likes, awarded_at').eq('user_id', uid);
     if (error) throw error;
     return data || [];
   } catch {

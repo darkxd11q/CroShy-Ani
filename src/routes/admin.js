@@ -23,6 +23,19 @@ const reportsDb = require('../../reports');
 const adminsDb = require('../../admins');
 const auditDb = require('../audit');
 const { invalidateSnapshot } = require('../snapshot');
+const activeUsers = require('../activeUsers');
+
+// İstemci sekmesi açıkken gönderilen hafif kalp atışı (veritabanına dokunmaz)
+app.post('/api/ping', (req, res) => {
+  activeUsers.touchVisitor(req);
+  res.status(204).end();
+});
+
+// Admin paneli için anlık aktif ziyaretçi / girişli üye özeti
+app.get('/api/admin/active-users', requireAdminApi, (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json(activeUsers.getActiveSummary());
+});
 
 app.get(
   '/admin',
@@ -34,6 +47,7 @@ app.get(
     // rozetler/onaylı anılar/silinenler hiç çekilmiyor bile — hem gereksiz
     // Supabase isteği yapılmasın hem de bu veriler yanlışlıkla template'e
     // sızmasın diye.
+    const adminKey = require('../lib/identity').adminKeyOf(req.session);
     const [
       pending,
       approvedCount,
@@ -43,7 +57,6 @@ app.get(
       badgeUsers,
       weeklyLeaderboard,
       approvedRaw,
-      likeCounts,
       deletedItems,
       redeemCodeList,
       feedbackList,
@@ -52,6 +65,7 @@ app.get(
       adminList,
       auditList,
       myAdminRecord,
+      idLink,
     ] = await Promise.all([
       db.getPendingItems(),
       db.getApprovedCount(),
@@ -61,7 +75,6 @@ app.get(
       isSuperAdmin ? users.listUsersWithBadges() : Promise.resolve([]),
       isSuperAdmin ? users.getWeeklyLeaderboard(latestAwardTime(Date.now())) : Promise.resolve({ topSubmitters: [], topLiked: [] }),
       isSuperAdmin ? db.listApprovedPage({ offset: 0, limit: 40 }) : Promise.resolve({ items: [], total: 0 }),
-      Promise.resolve({}),
       isSuperAdmin ? db.getDeletedItems() : Promise.resolve([]),
       isSuperAdmin ? redeemCodes.listRecent(25) : Promise.resolve([]),
       isSuperAdmin ? feedback.listForAdmin(60).catch(() => []) : Promise.resolve([]),
@@ -70,18 +83,19 @@ app.get(
       isSuperAdmin ? adminsDb.list().catch(() => []) : Promise.resolve([]),
       isSuperAdmin ? auditDb.listRecent(150).catch(() => []) : Promise.resolve([]),
       req.session.adminId ? adminsDb.findById(req.session.adminId).catch(() => null) : Promise.resolve(null),
+      adminKey ? require('../../identityLinks').findByAdmin(adminKey).catch(() => null) : Promise.resolve(null),
     ]);
 
-    // Yalnızca son 40 onaylı anı çizilir (hepsi değil); gerisi arama / "daha fazla" ile gelir
-    const pageLikes = isSuperAdmin ? await likes.countsForItemIds(approvedRaw.items.map((i) => i.id)).catch(() => ({})) : {};
+    // Yalnızca son 40 onaylı anı çizilir (hepsi değil); beğeni sayıları ve bağlı hesap paralel çekilir
+    const [pageLikes, linkedUserRecord] = await Promise.all([
+      isSuperAdmin ? likes.countsForItemIds(approvedRaw.items.map((i) => i.id)).catch(() => ({})) : Promise.resolve({}),
+      idLink ? users.findUserById(idLink.userId).catch(() => null) : Promise.resolve(null),
+    ]);
     const approvedItems = approvedRaw.items.map((i) => ({ ...i, likes: pageLikes[i.id] || 0 }));
     const approvedTotal = approvedRaw.total;
-
-    // Normal hesap bağlantısı: kişisel yönetici hesabı VE .env'deki ana admin hesabı için
-    const adminKey = require('../lib/identity').adminKeyOf(req.session);
-    const idLink = adminKey ? await require('../../identityLinks').findByAdmin(adminKey).catch(() => null) : null;
-    const linkedUserName = idLink ? ((await users.findUserById(idLink.userId).catch(() => null)) || {}).username || null : null;
+    const linkedUserName = (linkedUserRecord && linkedUserRecord.username) || null;
     res.render('admin', {
+      activeUsers: activeUsers.getActiveSummary(),
       pending,
       approvedCount,
       approvedItems,
@@ -289,6 +303,7 @@ app.post(
     // altında geri alınabilir durumda bekler (bkz. purgeExpiredDeletions).
     const reason = String((req.body && req.body.reason) || '').trim().slice(0, 200);
     await db.softDeleteItem(item.id, reason);
+    invalidateSnapshot();
     if (item.userId) {
       notify(item.userId, { type: 'rejected', text: `Anın yayınlanmadı${reason ? ': ' + reason : '.'}`, link: '/profile' });
     }
@@ -308,6 +323,7 @@ app.post(
 
     const reason = String((req.body && req.body.reason) || '').trim().slice(0, 200);
     await db.softDeleteItem(item.id, reason);
+    invalidateSnapshot();
     if (item.userId) {
       notify(item.userId, { type: 'removed', text: `Anın yayından kaldırıldı${reason ? ': ' + reason : '.'}`, link: '/profile' });
     }
@@ -325,6 +341,7 @@ app.post(
     if (!item || !item.deletedAt) return res.status(404).json({ error: 'Bulunamadı ya da zaten silinmemiş.' });
 
     await db.restoreItem(item.id);
+    invalidateSnapshot();
     res.json({ ok: true });
   })
 );
@@ -346,6 +363,7 @@ app.post(
     await users.setBanned(user.id, true, `Reddedilen anı: ${target.id}`);
     const pending = (await db.getItemsByUserId(user.id)).filter((i) => i.status === 'pending');
     for (const it of pending) await db.softDeleteItem(it.id, 'Hesap yasaklandı');
+    invalidateSnapshot();
     notify(user.id, { type: 'system', text: 'Hesabının anı gönderme ve etkileşim yetkisi kaldırıldı.', link: '/profile' });
 
     res.json({ ok: true, removedCount: pending.length });
@@ -450,6 +468,7 @@ app.post(
     await supabase_cleanup(target.id);
     await users.deleteUser(target.id);
     deletedUserIds.add(target.id);
+    invalidateSnapshot();
 
     res.json({ ok: true, username: target.username, removedItems: items.length });
   })
@@ -500,7 +519,14 @@ app.get(
     const { items, total } = await db.listApprovedPage({ offset, limit, q: req.query.q });
     const counts = await likes.countsForItemIds(items.map((i) => i.id)).catch(() => ({}));
     res.json({
-      items: items.map((i) => ({ id: i.id, url: i.url, type: i.type, uploaderName: i.uploaderName, likes: counts[i.id] || 0 })),
+      items: items.map((i) => ({
+        id: i.id,
+        url: i.url,
+        type: i.type,
+        mediaCount: Array.isArray(i.mediaItems) ? i.mediaItems.length : 1,
+        uploaderName: i.uploaderName,
+        likes: counts[i.id] || 0,
+      })),
       total,
       nextOffset: offset + items.length,
       hasMore: offset + items.length < total,

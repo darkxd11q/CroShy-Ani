@@ -22,16 +22,37 @@ async function adminFetch(url, options) {
   return data;
 }
 
-// Küçük önizlemelere tıklanınca medyayı büyütüp sesli/kontrollü şekilde göster
-document.querySelectorAll('.thumb').forEach((thumb) => {
-  thumb.addEventListener('click', () => {
-    openLightbox({
+function adminCloudImg(url, width) {
+  const m = '/upload/';
+  const s = String(url || '');
+  const i = s.indexOf(m);
+  if (i < 0 || !/\/image\/upload\//.test(s) || /\.gif($|\?)/i.test(s)) return s;
+  return s.slice(0, i + m.length) + 'f_auto,q_auto,w_' + width + ',c_limit/' + s.slice(i + m.length);
+}
+
+// Küçük önizlemelere tıklanınca medyayı (karusel ise tüm slaytlarıyla) büyütüp göster
+document.addEventListener('click', (e) => {
+  const thumb = e.target && e.target.closest && e.target.closest('.thumb');
+  if (!thumb || !thumb.dataset.url) return;
+  const strip = thumb.closest('.pending-media-strip');
+  let slides = null;
+  let index = 0;
+  if (strip) {
+    const allThumbs = [...strip.querySelectorAll('.thumb[data-url]')];
+    slides = allThumbs.map((t) => ({ url: t.dataset.url, type: t.dataset.type || 'image' }));
+    index = Math.max(0, allThumbs.indexOf(thumb));
+  }
+  openLightbox(
+    {
       url: thumb.dataset.url,
       type: thumb.dataset.type,
       uploaderName: thumb.dataset.name,
       caption: thumb.dataset.caption,
-    });
-  });
+      slides,
+      index,
+    },
+    thumb
+  );
 });
 
 // Onayla / Reddet / IP Yasakla butonları
@@ -741,9 +762,17 @@ document.querySelectorAll('[data-report-action]').forEach((btn) => {
       media.playsInline = true;
     } else {
       media = document.createElement('img');
-      media.src = it.url;
+      media.src = adminCloudImg(it.url, 360);
       media.alt = '';
       media.loading = 'lazy';
+      media.decoding = 'async';
+    }
+    if (Number(it.mediaCount) > 1) {
+      const mb = document.createElement('span');
+      mb.className = 'pending-slide-badge';
+      mb.style.cssText = 'top:6px;left:6px;right:auto;bottom:auto;';
+      mb.textContent = '🖼️ ' + it.mediaCount;
+      c.appendChild(mb);
     }
     const who = document.createElement('span');
     who.className = 'profile-item-status is-approved';
@@ -914,4 +943,67 @@ document.querySelectorAll('[data-report-action]').forEach((btn) => {
       }
     });
   });
+})();
+
+// ---------- Canlı aktif kullanıcı takibi (15 sn otomatik yoklama + manuel yenileme) ----------
+(function () {
+  const card = document.getElementById('liveActiveCard');
+  if (!card) return;
+  const totalEl = document.getElementById('activeTotalCount');
+  const loggedEl = document.getElementById('activeLoggedCount');
+  const guestEl = document.getElementById('activeGuestCount');
+  const listEl = document.getElementById('activeUsersList');
+  const refreshBtn = document.getElementById('refreshActiveUsersBtn');
+  let busy = false;
+
+  function renderSummary(data) {
+    if (!data || typeof data.total !== 'number') return;
+    if (totalEl) totalEl.textContent = String(data.total);
+    if (loggedEl) loggedEl.textContent = String(data.loggedInCount || 0);
+    if (guestEl) guestEl.textContent = String(data.guestCount || 0);
+    if (!listEl) return;
+    listEl.textContent = '';
+    const users = Array.isArray(data.users) ? data.users : [];
+    if (users.length === 0) {
+      const empty = document.createElement('span');
+      empty.className = 'live-empty';
+      empty.textContent = 'Şu an giriş yapmış aktif kullanıcı yok.';
+      listEl.appendChild(empty);
+      return;
+    }
+    users.forEach((u) => {
+      if (!u || !u.username) return;
+      const a = document.createElement('a');
+      a.className = 'active-user-chip';
+      a.href = '/u/' + encodeURIComponent(u.username);
+      a.target = '_blank';
+      a.rel = 'noopener';
+      a.textContent = '@' + u.username;
+      listEl.appendChild(a);
+    });
+  }
+
+  async function pullActiveUsers() {
+    if (busy) return;
+    busy = true;
+    try {
+      const data = await adminFetch('/api/admin/active-users');
+      renderSummary(data);
+    } catch {
+      // geçici ağ hatasında sessiz kal; 401'i adminFetch zaten yönlendirir
+    } finally {
+      busy = false;
+    }
+  }
+
+  if (refreshBtn) {
+    refreshBtn.addEventListener('click', () => {
+      pullActiveUsers();
+    });
+  }
+
+  const poll = setInterval(() => {
+    if (document.visibilityState === 'visible') pullActiveUsers();
+  }, 15000);
+  if (poll && typeof poll.unref === 'function') poll.unref();
 })();

@@ -90,6 +90,72 @@
   </header>
 
   <div class="admin-wrap">
+    <%
+      var _cImg = typeof cloudImg === 'function' ? cloudImg : function(u, w) {
+        var m = '/upload/', s = String(u || ''), i = s.indexOf(m);
+        if (i < 0 || !/\/image\/upload\//.test(s) || /\.gif($|\?)/i.test(s)) return s;
+        return s.slice(0, i + m.length) + 'f_auto,q_auto,w_' + w + ',c_limit/' + s.slice(i + m.length);
+      };
+      var _vPoster = typeof videoPoster === 'function' ? videoPoster : function(u, w) {
+        var m = '/upload/', s = String(u || ''), i = s.indexOf(m);
+        if (i < 0 || !/\/video\/upload\//.test(s)) return '';
+        return s.slice(0, i + m.length) + 'so_0,f_auto,q_auto,w_' + w + ',c_limit/' + s.slice(i + m.length).replace(/\.[a-z0-9]+($|\?)/i, '.jpg$1');
+      };
+      var _mediaList = function(item) {
+        if (Array.isArray(item.mediaItems) && item.mediaItems.length > 0) return item.mediaItems;
+        return item && item.url ? [{ url: item.url, type: item.type || 'image' }] : [];
+      };
+      var _mediaLabel = function(list, fallbackType) {
+        if (!list || list.length <= 1) return (list && list[0] ? list[0].type : fallbackType) === 'video' ? 'video' : 'fotoğraf';
+        var vids = list.filter(function(m) { return m.type === 'video'; }).length;
+        var imgs = list.length - vids;
+        var parts = [];
+        if (vids > 0) parts.push(vids + ' video');
+        if (imgs > 0) parts.push(imgs + ' fotoğraf');
+        return 'karusel · ' + parts.join(' + ');
+      };
+      var liveActive = (typeof activeUsers !== 'undefined' && activeUsers) ? activeUsers : { total: 0, loggedInCount: 0, guestCount: 0, users: [] };
+    %>
+
+    <div class="live-active-card" id="liveActiveCard" aria-label="Canlı aktif kullanıcılar">
+      <div class="live-active-head">
+        <div class="live-active-title-wrap">
+          <span class="live-dot" aria-hidden="true"></span>
+          <div>
+            <strong class="live-active-title">Canlı Aktif Kullanıcılar</strong>
+            <span class="live-active-sub">Son 90 sn içindeki anlık site ziyaretçileri</span>
+          </div>
+        </div>
+        <button type="button" class="btn ghost small" id="refreshActiveUsersBtn" aria-label="Aktif kullanıcı listesini yenile">↻ Yenile</button>
+      </div>
+      <div class="live-kpi-grid">
+        <div class="live-kpi-box">
+          <span class="live-kpi-val" id="activeTotalCount"><%= liveActive.total %></span>
+          <span class="live-kpi-lbl">Toplam Aktif</span>
+        </div>
+        <div class="live-kpi-box">
+          <span class="live-kpi-val" id="activeLoggedCount"><%= liveActive.loggedInCount %></span>
+          <span class="live-kpi-lbl">Giriş Yapmış</span>
+        </div>
+        <div class="live-kpi-box">
+          <span class="live-kpi-val" id="activeGuestCount"><%= liveActive.guestCount %></span>
+          <span class="live-kpi-lbl">Misafir</span>
+        </div>
+      </div>
+      <div class="live-users-row">
+        <span class="live-users-label">Aktif Üyeler:</span>
+        <div class="live-users-chips" id="activeUsersList" aria-live="polite">
+          <% if (liveActive.users && liveActive.users.length > 0) { %>
+            <% liveActive.users.forEach(function(u) { %>
+              <a class="active-user-chip" href="/u/<%= encodeURIComponent(u.username) %>" target="_blank" rel="noopener">@<%= u.username %></a>
+            <% }) %>
+          <% } else { %>
+            <span class="live-empty">Şu an giriş yapmış aktif kullanıcı yok.</span>
+          <% } %>
+        </div>
+      </div>
+    </div>
+
     <div class="admin-topbar">
       <div>
         <h2 style="margin:0;">Onay Bekleyenler</h2>
@@ -106,22 +172,30 @@
         <div class="empty-state">Şu an onay bekleyen anı yok 🎉</div>
       <% } %>
 
-      <% pending.forEach(function(item) { %>
-        <div class="pending-item" data-id="<%= item.id %>">
-          <div class="thumb"
-               data-url="<%= item.url %>"
-               data-type="<%= item.type %>"
-               data-name="<%= item.uploaderName %>"
-               data-caption="<%= item.caption %>">
-            <% if (item.type === 'video') { %>
-              <video src="<%= item.url %>" muted loop autoplay playsinline></video>
-              <div class="play-icon" style="width:40px;height:40px;font-size:1rem;">▶</div>
-            <% } else { %>
-              <img src="<%= item.url %>" alt="" />
-            <% } %>
+      <% pending.forEach(function(item) { var mList = _mediaList(item); %>
+        <div class="pending-item" data-id="<%= item.id %>" data-media-count="<%= mList.length %>">
+          <div class="pending-media-strip <%= mList.length > 1 ? 'is-multi' : '' %>">
+            <% mList.forEach(function(m, idx) { %>
+              <div class="thumb"
+                   data-url="<%= m.url %>"
+                   data-type="<%= m.type %>"
+                   data-name="<%= item.uploaderName %>"
+                   data-caption="<%= item.caption %>"
+                   data-slide-idx="<%= idx %>">
+                <% if (m.type === 'video') { %>
+                  <video src="<%= m.url %>" poster="<%= _vPoster(m.url, 320) %>" muted loop playsinline preload="metadata"></video>
+                  <div class="play-icon" style="width:36px;height:36px;font-size:0.95rem;">▶</div>
+                <% } else { %>
+                  <img src="<%= _cImg(m.url, 320) %>" alt="<%= item.uploaderName %> medya <%= idx + 1 %>" loading="lazy" decoding="async" />
+                <% } %>
+                <% if (mList.length > 1) { %>
+                  <span class="pending-slide-badge"><%= idx + 1 %>/<%= mList.length %></span>
+                <% } %>
+              </div>
+            <% }) %>
           </div>
           <div class="info">
-            <div class="name"><%= item.uploaderName %> <span style="color:var(--text-dim); font-weight:400;">— <%= item.type === 'video' ? 'video' : 'fotoğraf' %></span></div>
+            <div class="name"><%= item.uploaderName %> <span style="color:var(--text-dim); font-weight:400;">— <%= _mediaLabel(mList, item.type) %></span></div>
             <% if (item.caption) { %><div class="caption"><%= item.caption %></div><% } %>
             <div class="date">
               <%= new Date(item.createdAt).toLocaleString('tr-TR') %>
@@ -205,13 +279,14 @@
       <% if (approvedItems.length === 0) { %>
         <div class="empty-state">Henüz onaylı bir anı yok</div>
       <% } %>
-      <% approvedItems.forEach(function(item) { %>
+      <% approvedItems.forEach(function(item) { var aList = _mediaList(item); %>
         <div class="profile-item-card" data-id-row="<%= item.id %>">
           <% if (item.type === 'video') { %>
-            <video src="<%= item.url %>" muted loop autoplay playsinline></video>
+            <video src="<%= item.url %>" poster="<%= _vPoster(item.url, 360) %>" muted loop playsinline preload="metadata"></video>
           <% } else { %>
-            <img src="<%= item.url %>" alt="" />
+            <img src="<%= _cImg(item.url, 360) %>" alt="" loading="lazy" decoding="async" />
           <% } %>
+          <% if (aList.length > 1) { %><span class="pending-slide-badge" style="top:6px; left:6px; right:auto; bottom:auto;">🖼️ <%= aList.length %></span><% } %>
           <span class="profile-item-status is-approved"><%= item.uploaderName %></span>
           <span class="profile-item-likes">❤️ <%= item.likes %></span>
           <button type="button" class="profile-item-delete" data-action="delete-approved" data-id="<%= item.id %>" aria-label="Sil" title="Bu anıyı kaldır">✕</button>
@@ -234,20 +309,29 @@
       <% deletedItems.forEach(function(item) { %>
         <% var msLeft = (item.deletedAt + deleteRetentionMs) - Date.now(); %>
         <% var hoursLeft = Math.max(0, Math.ceil(msLeft / (60*60*1000))); %>
+        <% var dList = _mediaList(item); %>
         <div class="pending-item" data-id-row="<%= item.id %>" style="align-items:center;">
-          <div class="thumb"
-               data-url="<%= item.url %>"
-               data-type="<%= item.type %>"
-               data-name="<%= item.uploaderName %>"
-               data-caption="<%= item.caption %>">
-            <% if (item.type === 'video') { %>
-              <video src="<%= item.url %>" muted loop autoplay playsinline></video>
-            <% } else { %>
-              <img src="<%= item.url %>" alt="" />
-            <% } %>
+          <div class="pending-media-strip <%= dList.length > 1 ? 'is-multi' : '' %>">
+            <% dList.forEach(function(m, idx) { %>
+              <div class="thumb"
+                   data-url="<%= m.url %>"
+                   data-type="<%= m.type %>"
+                   data-name="<%= item.uploaderName %>"
+                   data-caption="<%= item.caption %>"
+                   data-slide-idx="<%= idx %>">
+                <% if (m.type === 'video') { %>
+                  <video src="<%= m.url %>" poster="<%= _vPoster(m.url, 320) %>" muted loop playsinline preload="metadata"></video>
+                <% } else { %>
+                  <img src="<%= _cImg(m.url, 320) %>" alt="" loading="lazy" decoding="async" />
+                <% } %>
+                <% if (dList.length > 1) { %>
+                  <span class="pending-slide-badge"><%= idx + 1 %>/<%= dList.length %></span>
+                <% } %>
+              </div>
+            <% }) %>
           </div>
           <div class="info">
-            <div class="name"><%= item.uploaderName %> <span style="color:var(--text-dim); font-weight:400;">— <%= item.type === 'video' ? 'video' : 'fotoğraf' %></span></div>
+            <div class="name"><%= item.uploaderName %> <span style="color:var(--text-dim); font-weight:400;">— <%= _mediaLabel(dList, item.type) %></span></div>
             <% if (item.caption) { %><div class="caption"><%= item.caption %></div><% } %>
             <div class="date">
               Silindi: <%= new Date(item.deletedAt).toLocaleString('tr-TR') %>
@@ -388,7 +472,7 @@
       <% if (reportGroups.length === 0) { %><div class="empty-state">Açık şikayet yok 🎉</div><% } %>
       <% reportGroups.forEach(function(g) { %>
         <div class="pending-item" style="align-items:flex-start;">
-          <% if (g.item && g.item.type !== 'video') { %><div class="thumb"><img src="<%= g.item.url %>" alt="" /></div><% } %>
+          <% if (g.item && g.item.type !== 'video') { %><div class="thumb" data-url="<%= g.item.url %>" data-type="image" data-name="<%= g.item.uploaderName %>" data-caption="<%= g.item.caption %>"><img src="<%= _cImg(g.item.url, 240) %>" alt="" loading="lazy" decoding="async" /></div><% } %>
           <div class="info">
             <div class="name">
               <% if (g.commentId) { %>💬 Yorum — <%= g.comment ? g.comment.username : 'silinmiş' %><% } else { %><%= g.item ? g.item.uploaderName : 'silinmiş anı' %> — anı<% } %>

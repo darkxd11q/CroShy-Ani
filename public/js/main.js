@@ -40,12 +40,21 @@ if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').m
 }
 
 (function startIntro() {
+  let seenBefore = false;
+  try {
+    seenBefore = sessionStorage.getItem('croshy_intro_seen') === '1';
+    sessionStorage.setItem('croshy_intro_seen', '1');
+  } catch {}
+  if (seenBefore) {
+    hideIntro();
+    return;
+  }
   const fontsReady = document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve();
-  Promise.race([fontsReady, new Promise((r) => setTimeout(r, 450))]).then(() => {
+  Promise.race([fontsReady, new Promise((r) => setTimeout(r, 250))]).then(() => {
     splitIntroLetters();
-    setTimeout(hideIntro, 1400);
+    setTimeout(hideIntro, 650);
   });
-  setTimeout(hideIntro, 3500); // ne olursa olsun takılı kalmasın
+  setTimeout(hideIntro, 1400); // ne olursa olsun takılı kalmasın
 })();
 
 // ---------- Çapraz kaydırmalı anı zaman çizgisi (sayfalı / sonsuz kaydırma) ----------
@@ -680,13 +689,24 @@ function appendItems(newItems) {
   scheduleMedia();
 }
 
+function skeletonTimelineHtml() {
+  return (
+    '<div class="memory-skeleton-grid" aria-busy="true" aria-label="Anılar yükleniyor…">' +
+    '<div class="memory-skeleton-card"><div class="sk-media"></div><div class="sk-line sk-w60"></div><div class="sk-line sk-w40"></div></div>' +
+    '<div class="memory-skeleton-card"><div class="sk-media"></div><div class="sk-line sk-w70"></div><div class="sk-line sk-w40"></div></div>' +
+    '<div class="memory-skeleton-card"><div class="sk-media"></div><div class="sk-line sk-w60"></div><div class="sk-line sk-w40"></div></div>' +
+    '<div class="memory-skeleton-card"><div class="sk-media"></div><div class="sk-line sk-w70"></div><div class="sk-line sk-w40"></div></div>' +
+    '</div>'
+  );
+}
+
 async function loadGallery() {
   const myLoad = ++loadId;
   items = [];
   token = null;
   total = 0;
   hasMore = false;
-  TIMELINE.innerHTML = '<div class="empty-state">Anılar yükleniyor…</div>';
+  TIMELINE.innerHTML = skeletonTimelineHtml();
   LOAD_BTN.hidden = true;
   loading = true;
   try {

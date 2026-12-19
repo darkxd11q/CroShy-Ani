@@ -9,6 +9,7 @@ const REMEMBER_GRACE_MS = 2 * 60 * 1000;
 const rotations = new Map();
 setInterval(() => pruneRotations(rotations, Date.now()), 60 * 1000).unref();
 const admins = require('../admins');
+const activeUsers = require('./activeUsers');
 
 // "trust proxy" SADECE üretimde (Render'ın tek katmanlı ters proxy'si arkasında)
 // açık olmalı. Yerelde (npm start ile doğrudan çalıştırırken) bunu açık
@@ -157,5 +158,13 @@ app.use(async (req, res, next) => {
   } catch (e) {
     // tema yüzünden sayfa asla bozulmasın
   }
+  next();
+});
+
+// Canlı aktif ziyaretçi takibi (oturum ve otomatik giriş çözüldükten hemen sonra, 0 ms bellek içi)
+app.use((req, res, next) => {
+  try {
+    activeUsers.touchVisitor(req);
+  } catch (e) {}
   next();
 });

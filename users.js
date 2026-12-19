@@ -148,7 +148,10 @@ async function getUsersByIds(ids) {
 async function findUsersByUsernames(names) {
   const lower = [...new Set((names || []).map((n) => String(n).toLowerCase()))];
   if (lower.length === 0) return [];
-  const { data, error } = await supabase.from('app_users').select('*').in('username_lower', lower);
+  const { data, error } = await supabase
+    .from('app_users')
+    .select('id, username, avatar_url, name_style, badges, badge_expiry')
+    .in('username_lower', lower);
   if (error) throw error;
   return (data || []).map(fromRow);
 }
@@ -276,8 +279,11 @@ async function clearCustomLimits(username) {
 }
 
 async function listUsersWithCustomLimits() {
-  const rows = await fetchAll(supabase, 'app_users', '*', (q) =>
-    q.or('custom_image_bytes.not.is.null,custom_video_bytes.not.is.null,custom_video_duration_sec.not.is.null').order('id')
+  const rows = await fetchAll(
+    supabase,
+    'app_users',
+    'id, username, custom_image_bytes, custom_video_bytes, custom_video_duration_sec',
+    (q) => q.or('custom_image_bytes.not.is.null,custom_video_bytes.not.is.null,custom_video_duration_sec.not.is.null').order('id')
   );
   return rows.map(fromRow);
 }
@@ -355,7 +361,7 @@ async function setBanned(userId, banned, reason) {
 }
 
 async function listBanned() {
-  const { data, error } = await supabase.from('app_users').select('*').eq('banned', true);
+  const { data, error } = await supabase.from('app_users').select('id, username, banned, banned_reason').eq('banned', true);
   if (error) throw error;
   return (data || []).map(fromRow);
 }
@@ -381,8 +387,8 @@ async function purgeExpiredBadges() {
 }
 
 async function listUsersWithBadges() {
-  // Tüm kullanıcılar sayfa sayfa çekilir; rozet filtresi JS tarafında (jsonb filtresi kırılgan olurdu)
-  const rows = await fetchAll(supabase, 'app_users', '*', (q) => q.order('id'));
+  // Tüm kullanıcılar sayfa sayfa çekilir; parola özeti gibi ağır alanlar hariç tutulur
+  const rows = await fetchAll(supabase, 'app_users', 'id, username, badges, badge_expiry', (q) => q.order('id'));
   return rows.map(fromRow).filter((u) => u.badges.length > 0);
 }
 
@@ -392,11 +398,11 @@ async function listUsersWithBadges() {
 async function getWeeklyLeaderboard(since) {
   const cutoff = since || Date.now() - 7 * 24 * 60 * 60 * 1000;
 
-  // Yalnızca ONAYLI (ve silinmemiş) anılar sayılır; beğeni sayıları özet görünümden gelir
-  const [items, likeMap] = await Promise.all([
-    fetchAll(supabase, 'items', 'id, uploader_name', (q) => q.eq('status', 'approved').is('deleted_at', null).gt('created_at', cutoff).order('id')),
-    require('./likes').getAllCounts(),
-  ]);
+  // Yalnızca bu haftaki ONAYLI anıların kimlikleri ve onların beğeni sayıları çekilir
+  const items = await fetchAll(supabase, 'items', 'id, uploader_name', (q) =>
+    q.eq('status', 'approved').is('deleted_at', null).gt('created_at', cutoff).order('id')
+  );
+  const likeMap = items.length > 0 ? await require('./likes').countsForItemIds(items.map((i) => i.id)) : {};
 
   const submissionCounts = {};
   const likeCounts = {};

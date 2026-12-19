@@ -59,4 +59,108 @@
   }
 
   window.CroshyPush = { supported, available, getState, enable, disable, urlBase64ToUint8Array };
+
+  // ---------- Hızlı sayfa geçişi: üst ilerleme çubuğu + akıllı ön yükleme (prefetch) ----------
+  const saveData = !!(navigator.connection && navigator.connection.saveData);
+  const prefetched = new Set();
+  const PREFETCH_ALLOW = /^\/($|ara($|\?)|search($|\?)|liderler($|\?)|profile($|\?)|koleksiyonlar(\/|$|\?)|yilim($|\?)|upload($|\?)|m\/[^/?#]+|u\/[^/?#]+)/;
+
+  function prefetchHref(rawHref) {
+    if (saveData || prefetched.size >= 24 || !rawHref) return;
+    let u;
+    try {
+      u = new URL(rawHref, location.origin);
+    } catch {
+      return;
+    }
+    if (u.origin !== location.origin) return;
+    const key = u.pathname + u.search;
+    if (key === location.pathname + location.search || prefetched.has(key)) return;
+    if (!PREFETCH_ALLOW.test(u.pathname)) return;
+    prefetched.add(key);
+    const link = document.createElement('link');
+    link.rel = 'prefetch';
+    link.as = 'document';
+    link.href = key;
+    if (document.head) document.head.appendChild(link);
+  }
+
+  let navBar = null;
+  let navHideTimer = null;
+  function startNavProgress() {
+    if (!document.body) return;
+    if (!navBar) {
+      navBar = document.createElement('div');
+      navBar.className = 'nav-progress';
+      navBar.setAttribute('aria-hidden', 'true');
+      document.body.appendChild(navBar);
+    }
+    clearTimeout(navHideTimer);
+    navBar.classList.remove('is-done');
+    navBar.classList.add('is-active');
+    navHideTimer = setTimeout(() => {
+      if (navBar) navBar.classList.remove('is-active');
+    }, 8000);
+  }
+
+  function stopNavProgress() {
+    clearTimeout(navHideTimer);
+    if (!navBar) return;
+    navBar.classList.remove('is-active');
+    navBar.classList.add('is-done');
+  }
+
+  if (!window.CROSHY_NAVIGATE) {
+    window.CROSHY_NAVIGATE = function (url) {
+      startNavProgress();
+      location.assign(url);
+    };
+  }
+
+  window.addEventListener('pageshow', stopNavProgress);
+
+  document.addEventListener(
+    'mouseenter',
+    (e) => {
+      const a = e.target && e.target.closest && e.target.closest('a[href]');
+      if (a && !a.target && !a.hasAttribute('download')) prefetchHref(a.getAttribute('href'));
+    },
+    true
+  );
+  document.addEventListener(
+    'touchstart',
+    (e) => {
+      const a = e.target && e.target.closest && e.target.closest('a[href]');
+      if (a && !a.target && !a.hasAttribute('download')) prefetchHref(a.getAttribute('href'));
+    },
+    { passive: true }
+  );
+
+  document.addEventListener('click', (e) => {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    const a = e.target && e.target.closest && e.target.closest('a[href]');
+    if (!a || a.target || a.hasAttribute('download')) return;
+    const raw = a.getAttribute('href') || '';
+    if (!raw || raw.startsWith('#') || raw.startsWith('javascript:') || raw.startsWith('mailto:')) return;
+    let u;
+    try {
+      u = new URL(raw, location.origin);
+    } catch {
+      return;
+    }
+    if (u.origin !== location.origin) return;
+    if (u.pathname === location.pathname && u.search === location.search && u.hash) return;
+    if (/^\/profile\/export/.test(u.pathname)) return;
+    startNavProgress();
+  });
+
+  // ---------- Canlı aktif ziyaretçi kalp atışı (yalnızca sekme görünürken, arka planda yormadan) ----------
+  if (!location.pathname.startsWith('/admin')) {
+    const hb = setInterval(() => {
+      if (document.visibilityState === 'visible' && typeof fetch === 'function') {
+        fetch('/api/ping', { method: 'POST', keepalive: true }).catch(() => {});
+      }
+    }, 35000);
+    if (hb && typeof hb.unref === 'function') hb.unref();
+  }
 })();

@@ -143,6 +143,18 @@
       🚫 Bu kullanıcıyı engelledin. Anıları ve yorumları sana gösterilmiyor.
     </div>
 
+    <%
+      var _cImg = typeof cloudImg === 'function' ? cloudImg : function(u, w) {
+        var m = '/upload/', s = String(u || ''), i = s.indexOf(m);
+        if (i < 0 || !/\/image\/upload\//.test(s) || /\.gif($|\?)/i.test(s)) return s;
+        return s.slice(0, i + m.length) + 'f_auto,q_auto,w_' + w + ',c_limit/' + s.slice(i + m.length);
+      };
+      var _vPoster = typeof videoPoster === 'function' ? videoPoster : function(u, w) {
+        var m = '/upload/', s = String(u || ''), i = s.indexOf(m);
+        if (i < 0 || !/\/video\/upload\//.test(s)) return '';
+        return s.slice(0, i + m.length) + 'so_0,f_auto,q_auto,w_' + w + ',c_limit/' + s.slice(i + m.length).replace(/\.[a-z0-9]+($|\?)/i, '.jpg$1');
+      };
+    %>
     <div id="publicProfileContent" <%= locals.isBlocked ? 'hidden' : '' %>>
     <% if (locals.pinned) { %>
       <section class="pinned-memory" aria-label="Vitrin anısı">
@@ -167,10 +179,10 @@
         <% items.forEach(function(item, idx) { %>
           <div class="public-item-card" data-index="<%= idx %>">
             <% if (item.type === 'video') { %>
-              <video src="<%= item.url %>" muted loop autoplay playsinline></video>
+              <video src="<%= item.url %>" poster="<%= _vPoster(item.url, 480) %>" muted loop playsinline preload="metadata"></video>
               <div class="play-icon" style="width:42px; height:42px; font-size:1rem;">▶</div>
             <% } else { %>
-              <img src="<%= item.url %>" alt="" loading="lazy" />
+              <img src="<%= _cImg(item.url, 480) %>" alt="" loading="lazy" decoding="async" />
             <% } %>
             <span class="public-item-likes">❤️ <%= item.likes %></span>
             <% if (item.caption) { %><div class="public-item-caption"><%= item.caption %></div><% } %>

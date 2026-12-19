@@ -563,11 +563,10 @@ async function buildOwnProfileData(userId, username) {
   const blocks = require('../blocks');
   const { getSnapshot } = require('./snapshot');
   const { computeProfileLevel } = require('./lib/communityStats');
-  const [user, myItems, globalSettings, likeCounts, rewardExpiry, nameChange, recoveryUnused, likedRows, snap, blockedIds] = await Promise.all([
+  const [user, myItems, globalSettings, rewardExpiry, nameChange, recoveryUnused, likedRows, snap, blockedIds] = await Promise.all([
     users.findUserById(userId),
     db.getItemsByUserId(userId),
     getSettingsSafe(),
-    likes.getAllCounts(),
     awards.getRewardExpiry(userId),
     users.getNameChangeInfo(userId),
     require('../recovery').countUnused(userId).catch(() => null),
@@ -577,16 +576,21 @@ async function buildOwnProfileData(userId, username) {
   ]);
 
   const approvedItems = myItems.filter((i) => i.status === 'approved');
+  const byId = (snap && snap.byId) || new Map();
+  const missingLikeIds = approvedItems.filter((i) => !byId.has(i.id)).map((i) => i.id);
+  const extraLikes = missingLikeIds.length > 0 ? await likes.countsForItemIds(missingLikeIds).catch(() => ({})) : {};
+  const likeFor = (id) => (byId.has(id) ? byId.get(id).likes || 0 : extraLikes[id] || 0);
+
   const pendingCount = myItems.filter((i) => i.status === 'pending').length;
-  const totalLikes = approvedItems.reduce((sum, i) => sum + (likeCounts[i.id] || 0), 0);
+  const totalLikes = approvedItems.reduce((sum, i) => sum + likeFor(i.id), 0);
   const profileLevel = computeProfileLevel(approvedItems, totalLikes);
   const limits = effectiveLimitsFor(user, globalSettings);
   const allowedThemes = allowedThemesFor(user, rewardExpiry);
   const likedItems = (likedRows || [])
-    .map((r) => snap.byId && snap.byId.get(r.itemId))
+    .map((r) => byId.get(r.itemId))
     .filter((it) => it && !blockedIds.has(it.userId));
 
-  const items = myItems.map((i) => ({ ...i, likes: likeCounts[i.id] || 0 }));
+  const items = myItems.map((i) => ({ ...i, likes: i.status === 'approved' ? likeFor(i.id) : 0 }));
 
   return {
     username,

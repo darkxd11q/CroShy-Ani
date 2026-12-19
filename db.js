@@ -63,22 +63,42 @@ function toRow(item) {
 // bir şey, kalıcı temizlik süresi dolana kadar hiçbir listede görünmez,
 // sadece admin'in "Son Silinenler" ekranında geri alınabilir durumda kalır.
 
+const PUBLIC_ITEM_COLS = 'id, url, public_id, type, media_items, uploader_name, user_id, caption, status, created_at, tags';
+const ADMIN_ITEM_COLS = 'id, url, public_id, type, media_items, uploader_name, user_id, ip, caption, status, created_at, deleted_at, reject_reason, tags';
+
+function isMissingColErr(err) {
+  return !!(err && (err.code === '42703' || err.code === 'PGRST204'));
+}
+
+async function fetchItemsCols(cols, apply) {
+  try {
+    return await fetchAll(supabase, 'items', cols, apply);
+  } catch (e) {
+    if (isMissingColErr(e)) return fetchAll(supabase, 'items', '*', apply);
+    throw e;
+  }
+}
+
 async function getPendingItems() {
-  const rows = await fetchAll(supabase, 'items', '*', (q) => q.eq('status', 'pending').is('deleted_at', null).order('created_at', { ascending: true }).order('id'));
+  const rows = await fetchItemsCols(ADMIN_ITEM_COLS, (q) => q.eq('status', 'pending').is('deleted_at', null).order('created_at', { ascending: true }).order('id'));
   return rows.map(fromRow);
 }
 
 async function getApprovedItems() {
-  const rows = await fetchAll(supabase, 'items', '*', (q) => q.eq('status', 'approved').is('deleted_at', null).order('created_at', { ascending: true }).order('id'));
+  const rows = await fetchItemsCols(PUBLIC_ITEM_COLS, (q) => q.eq('status', 'approved').is('deleted_at', null).order('created_at', { ascending: true }).order('id'));
   return rows.map(fromRow);
 }
 
 // Admin paneli için sayfalı + aranabilir onaylı anı listesi (hepsini çekmez)
 async function listApprovedPage({ offset = 0, limit = 40, q = '' } = {}) {
-  let query = supabase.from('items').select('*', { count: 'exact' }).eq('status', 'approved').is('deleted_at', null);
-  const term = String(q || '').trim().replace(/[%,()*\\]/g, '').slice(0, 40);
-  if (term) query = query.or(`uploader_name.ilike.%${term}%,caption.ilike.%${term}%`);
-  const { data, error, count } = await query.order('created_at', { ascending: false }).order('id').range(offset, offset + limit - 1);
+  const run = async (cols) => {
+    let query = supabase.from('items').select(cols, { count: 'exact' }).eq('status', 'approved').is('deleted_at', null);
+    const term = String(q || '').trim().replace(/[%,()*\\]/g, '').slice(0, 40);
+    if (term) query = query.or(`uploader_name.ilike.%${term}%,caption.ilike.%${term}%`);
+    return query.order('created_at', { ascending: false }).order('id').range(offset, offset + limit - 1);
+  };
+  let { data, error, count } = await run(PUBLIC_ITEM_COLS);
+  if (error && isMissingColErr(error)) ({ data, error, count } = await run('*'));
   if (error) throw error;
   return { items: (data || []).map(fromRow), total: count || 0 };
 }
@@ -86,7 +106,7 @@ async function listApprovedPage({ offset = 0, limit = 40, q = '' } = {}) {
 async function getApprovedCount() {
   const { count, error } = await supabase
     .from('items')
-    .select('*', { count: 'exact', head: true })
+    .select('id', { count: 'exact', head: true })
     .eq('status', 'approved')
     .is('deleted_at', null);
   if (error) throw error;
@@ -94,7 +114,8 @@ async function getApprovedCount() {
 }
 
 async function getItemById(id) {
-  const { data, error } = await supabase.from('items').select('*').eq('id', id).is('deleted_at', null).maybeSingle();
+  let { data, error } = await supabase.from('items').select(ADMIN_ITEM_COLS).eq('id', id).is('deleted_at', null).maybeSingle();
+  if (error && isMissingColErr(error)) ({ data, error } = await supabase.from('items').select('*').eq('id', id).is('deleted_at', null).maybeSingle());
   if (error) throw error;
   return data ? fromRow(data) : null;
 }
@@ -115,7 +136,7 @@ async function approveItem(id) {
 }
 
 async function getItemsByUserId(userId) {
-  const rows = await fetchAll(supabase, 'items', '*', (q) => q.eq('user_id', userId).is('deleted_at', null).neq('status', 'draft').order('created_at', { ascending: false }).order('id'));
+  const rows = await fetchItemsCols(PUBLIC_ITEM_COLS, (q) => q.eq('user_id', userId).is('deleted_at', null).neq('status', 'draft').order('created_at', { ascending: false }).order('id'));
   return rows.map(fromRow);
 }
 
@@ -131,7 +152,7 @@ async function getAnyItemById(id) {
 async function getRandomApprovedId() {
   const { count, error } = await supabase
     .from('items')
-    .select('*', { count: 'exact', head: true })
+    .select('id', { count: 'exact', head: true })
     .eq('status', 'approved')
     .is('deleted_at', null);
   if (error) throw error;
@@ -189,7 +210,7 @@ async function getDraftsByUserId(userId) {
   return (data || []).map(fromRow);
 }
 async function countDrafts(userId) {
-  const { count, error } = await supabase.from('items').select('*', { count: 'exact', head: true }).eq('user_id', userId).eq('status', 'draft');
+  const { count, error } = await supabase.from('items').select('id', { count: 'exact', head: true }).eq('user_id', userId).eq('status', 'draft');
   if (error) throw error;
   return count || 0;
 }

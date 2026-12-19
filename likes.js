@@ -4,7 +4,7 @@ const { fetchAll } = require('./pager');
 async function countLikes(itemId) {
   const { count, error } = await supabase
     .from('likes')
-    .select('*', { count: 'exact', head: true })
+    .select('item_id', { count: 'exact', head: true })
     .eq('item_id', itemId);
   if (error) throw error;
   return count || 0;
@@ -14,7 +14,7 @@ async function countLikes(itemId) {
 async function toggleLike(itemId, ip) {
   const { data: existing, error: selErr } = await supabase
     .from('likes')
-    .select('*')
+    .select('item_id')
     .eq('item_id', itemId)
     .eq('ip', ip)
     .maybeSingle();
@@ -79,7 +79,7 @@ async function countLikesForItemIds(itemIds) {
   if (!itemIds || itemIds.length === 0) return 0;
   const { count, error } = await supabase
     .from('likes')
-    .select('*', { count: 'exact', head: true })
+    .select('item_id', { count: 'exact', head: true })
     .in('item_id', itemIds);
   if (error) throw error;
   return count || 0;
