@@ -104,8 +104,10 @@
       <a href="/upload" class="btn primary">Bir Anı Paylaş</a>
       <a href="#galeri" class="btn ghost">Anıları Gör ↓</a>
       <a href="/random" class="btn ghost">🎲 Rastgele Anı</a>
+      <a href="/liderler" class="btn ghost">🏆 Liderler</a>
       <a href="/ara" class="btn ghost">🔍 Ara</a>
     </div>
+    <div class="community-pulse" id="communityPulse" hidden aria-live="polite"></div>
   </section>
 
   <section class="otd" id="onThisDay" hidden aria-label="Geçen yıl bugün"></section>
@@ -117,11 +119,19 @@
         <p id="gallery-count" aria-live="polite">Yükleniyor…</p>
         <div class="tag-filter" id="tagFilter" hidden></div>
       </div>
-      <div class="sort-controls" id="sortControls">
-        <button type="button" class="sort-btn active" data-sort="algorithm">Önerilen</button>
-        <button type="button" class="sort-btn" data-sort="newest">En Yeni</button>
-        <button type="button" class="sort-btn" data-sort="oldest">En Eski</button>
-        <button type="button" class="sort-btn" data-sort="likes">En Çok Beğenilen</button>
+      <div class="gallery-controls-wrap">
+        <div class="sort-controls" id="sortControls">
+          <button type="button" class="sort-btn active" data-sort="algorithm">Önerilen</button>
+          <button type="button" class="sort-btn" data-sort="newest">En Yeni</button>
+          <button type="button" class="sort-btn" data-sort="oldest">En Eski</button>
+          <button type="button" class="sort-btn" data-sort="likes">En Çok Beğenilen</button>
+        </div>
+        <div class="media-filter" id="mediaFilter" role="group" aria-label="Medya türü filtresi">
+          <button type="button" class="media-pill active" data-media="all" aria-pressed="true">Tümü</button>
+          <button type="button" class="media-pill" data-media="image" aria-pressed="false">📷 Fotoğraf</button>
+          <button type="button" class="media-pill" data-media="video" aria-pressed="false">🎬 Video</button>
+          <button type="button" class="media-pill" data-media="carousel" aria-pressed="false">🖼️ Karusel</button>
+        </div>
       </div>
     </div>
     <div class="memory-timeline" id="memory-timeline">
@@ -132,6 +142,8 @@
       <div class="load-sentinel" id="loadSentinel" aria-hidden="true"></div>
     </div>
   </section>
+
+  <button type="button" class="scroll-top-btn" id="scrollTopBtn" aria-label="Yukarı çık" title="Yukarı çık" hidden>↑</button>
 
   <footer class="site">CroShy Anı · Sevgiyle biriktirildi<span class="footer-links"> · <a href="/gizlilik">Gizlilik</a> · <a href="/kosullar">Şartlar</a> · <a href="/cerezler">Çerezler</a></span></footer>
 

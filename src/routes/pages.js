@@ -1,6 +1,7 @@
 // Sayfalar: ana sayfa, yükleme, herkese açık profil, kod kullanma.
 const { BADGE_INFO, BADGE_ORDER, ROOT, app, asyncRoute, canStyleName, db, likes, path, redeemCodes, redeemGuard, requireUserPage, users } = require('../core');
 const blocks = require('../../blocks');
+const { computeProfileLevel } = require('../lib/communityStats');
 
 // ---------- Sayfalar ----------
 
@@ -32,6 +33,7 @@ app.get(
       .map((i) => ({ ...i, likes: likeCounts[i.id] || 0, ip: undefined }))
       .sort((a, b) => b.createdAt - a.createdAt);
     const totalLikes = approvedItems.reduce((sum, i) => sum + i.likes, 0);
+    const profileLevel = computeProfileLevel(approvedItems, totalLikes);
     // Vitrin anısı: hâlâ onaylı ve yayındaysa profilin en üstünde gösterilir (engelliyse gizlenir)
     const pinned = !isBlocked && user.pinnedItemId ? approvedItems.find((i) => i.id === user.pinnedItemId) || null : null;
 
@@ -46,6 +48,7 @@ app.get(
       createdAt: user.createdAt,
       approvedCount: approvedItems.length,
       totalLikes,
+      profileLevel,
       items: isBlocked ? [] : approvedItems,
       pinned,
       isOwnProfile,

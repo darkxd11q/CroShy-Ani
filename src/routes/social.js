@@ -6,8 +6,9 @@ const social = require('../../social');
 const { notifyAsync, runInBackground } = require('../notify');
 const { renderRich, extractMentions } = require('../lib/richtext');
 const { cloudImg, videoPoster } = require('../lib/cloud');
-const { invalidateSnapshot } = require('../snapshot');
+const { getSnapshot, invalidateSnapshot } = require('../snapshot');
 const { buildThread, countThread } = require('../lib/threads');
+const { findRelatedMemories, findNeighborMemories } = require('../lib/related');
 const blocks = require('../../blocks');
 
 app.locals.renderRich = renderRich;
@@ -75,14 +76,18 @@ app.get(
     const allowed = item && !isOwnerBlocked && item.status !== 'draft' && (item.status === 'approved' || v.isSuper || (v.id && v.id === item.userId));
     if (!allowed) return res.status(404).sendFile(path.join(ROOT, 'public', '404.html'));
 
-    const [owner, likeTotal, likedSet, reactions, commentRows, me] = await Promise.all([
+    const [owner, likeTotal, likedSet, reactions, commentRows, me, snap] = await Promise.all([
       item.userId ? users.getUsersByIds([item.userId]) : Promise.resolve({}),
       likes.countLikesForItemIds([item.id]),
       v.id ? likes.getLikedSetForIp('u:' + v.id) : Promise.resolve(new Set()),
       social.reactionSummary(item.id, v.id).catch(() => ({ counts: {}, mine: [] })),
       social.listComments(item.id).catch(() => []),
       v.id ? users.findUserById(v.id) : Promise.resolve(null),
+      getSnapshot().catch(() => ({ items: [] })),
     ]);
+    const visibleSnap = blockedIds.size > 0 ? (snap.items || []).filter((i) => !blockedIds.has(i.userId)) : (snap.items || []);
+    const relatedMemories = item.status === 'approved' ? findRelatedMemories(visibleSnap, item, 6) : [];
+    const neighbors = item.status === 'approved' ? findNeighborMemories(visibleSnap, item.id) : { prev: null, next: null };
     const visibleComments = blockedIds.size > 0 ? commentRows.filter((c) => !blockedIds.has(c.userId)) : commentRows;
     const ownerInfo = owner[item.userId] || { username: item.uploaderName, avatarUrl: null, nameStyle: null };
     const thread = buildThread(await serializeComments(visibleComments, v, item.userId));
@@ -100,6 +105,8 @@ app.get(
       EMOJIS: social.EMOJIS,
       comments: thread,
       commentTotal: countThread(thread),
+      relatedMemories,
+      neighbors,
       loggedIn: !!v.id,
       isOwner: !!v.id && v.id === item.userId,
       viewerUser: me ? { username: me.username, avatarUrl: me.avatarUrl || null, nameHtml: renderNameHtml(me.username, me.nameStyle) } : null,
@@ -110,6 +117,22 @@ app.get(
       ogTitle: `${ownerInfo.username} bir anı paylaştı — CroShy Anı`,
       ogDescription: String(item.caption || 'CroShy Anı\'nda paylaşılan bir anı').slice(0, 160),
     });
+  })
+);
+
+// ---------- Önceki / Sonraki anı komşuları ----------
+app.get(
+  '/api/memory/:id/neighbors',
+  asyncRoute(async (req, res) => {
+    const v = viewer(req);
+    const [snap, blockedIds] = await Promise.all([
+      getSnapshot(),
+      v.id ? blocks.getBlockedIds(v.id) : Promise.resolve(new Set()),
+    ]);
+    const target = snap.byId && snap.byId.get(req.params.id);
+    if (!target || (target.userId && blockedIds.has(target.userId))) return res.status(404).json({ error: 'Bulunamadı.' });
+    const visible = blockedIds.size > 0 ? snap.items.filter((i) => !blockedIds.has(i.userId)) : snap.items;
+    res.json(findNeighborMemories(visible, target.id));
   })
 );
 

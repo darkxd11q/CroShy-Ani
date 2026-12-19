@@ -562,6 +562,7 @@ function requireUserApi(req, res, next) {
 async function buildOwnProfileData(userId, username) {
   const blocks = require('../blocks');
   const { getSnapshot } = require('./snapshot');
+  const { computeProfileLevel } = require('./lib/communityStats');
   const [user, myItems, globalSettings, likeCounts, rewardExpiry, nameChange, recoveryUnused, likedRows, snap, blockedIds] = await Promise.all([
     users.findUserById(userId),
     db.getItemsByUserId(userId),
@@ -578,6 +579,7 @@ async function buildOwnProfileData(userId, username) {
   const approvedItems = myItems.filter((i) => i.status === 'approved');
   const pendingCount = myItems.filter((i) => i.status === 'pending').length;
   const totalLikes = approvedItems.reduce((sum, i) => sum + (likeCounts[i.id] || 0), 0);
+  const profileLevel = computeProfileLevel(approvedItems, totalLikes);
   const limits = effectiveLimitsFor(user, globalSettings);
   const allowedThemes = allowedThemesFor(user, rewardExpiry);
   const likedItems = (likedRows || [])
@@ -597,6 +599,7 @@ async function buildOwnProfileData(userId, username) {
     approvedCount: approvedItems.length,
     pendingCount,
     totalLikes,
+    profileLevel,
     items,
     likedItems,
     limits,

@@ -100,8 +100,22 @@
     var isOwner = !!locals.isOwner;
     var commentTotal = locals.commentTotal != null ? locals.commentTotal : comments.length;
     var reactEntries = Object.entries(reactions.counts || {}).filter(function(e) { return e[1] > 0; }).sort(function(a, b) { return b[1] - a[1]; });
+    var neighbors = locals.neighbors || { prev: null, next: null };
+    var relatedMemories = locals.relatedMemories || [];
+    var _poster = locals.videoPoster || function (u) { return u; };
   %>
-  <main class="memory-page" id="icerik" data-id="<%= item.id %>" data-logged-in="<%= loggedIn ? '1' : '0' %>" data-can-interact="<%= canInteract ? '1' : '0' %>" data-is-owner="<%= isOwner ? '1' : '0' %>" data-viewer-name="<%= locals.viewerUser ? viewerUser.username : '' %>" data-viewer-avatar="<%= locals.viewerUser && viewerUser.avatarUrl ? viewerUser.avatarUrl : '' %>">
+  <main class="memory-page" id="icerik" data-id="<%= item.id %>" data-logged-in="<%= loggedIn ? '1' : '0' %>" data-can-interact="<%= canInteract ? '1' : '0' %>" data-is-owner="<%= isOwner ? '1' : '0' %>" data-viewer-name="<%= locals.viewerUser ? viewerUser.username : '' %>" data-viewer-avatar="<%= locals.viewerUser && viewerUser.avatarUrl ? viewerUser.avatarUrl : '' %>" data-owner-name="<%= owner.username %>" data-caption="<%= item.caption || '' %>" data-tags="<%= JSON.stringify(tags) %>">
+    <% if (neighbors.prev || neighbors.next) { %>
+      <nav class="memory-neighbors" aria-label="Anılar arası gezinme">
+        <% if (neighbors.prev) { %>
+          <a href="/m/<%= encodeURIComponent(neighbors.prev.id) %>" id="navPrevMemory" class="btn small ghost" title="Önceki anı (← tuşu)">← Önceki anı</a>
+        <% } else { %><span></span><% } %>
+        <button type="button" class="btn small ghost kbd-help-btn" id="kbdHelpBtn" title="Klavye kısayolları (? tuşu)" aria-label="Klavye kısayolları">⌨️ Kısayollar</button>
+        <% if (neighbors.next) { %>
+          <a href="/m/<%= encodeURIComponent(neighbors.next.id) %>" id="navNextMemory" class="btn small ghost" title="Sonraki anı (→ tuşu)">Sonraki anı →</a>
+        <% } else { %><span></span><% } %>
+      </nav>
+    <% } %>
     <article class="memory-view">
       <% var mediaList = Array.isArray(item.mediaItems) && item.mediaItems.length > 0 ? item.mediaItems : [{ url: item.url, type: item.type }]; %>
       <div class="memory-media">
@@ -168,6 +182,8 @@
 
         <div class="memory-tools">
           <button type="button" class="btn small" id="shareBtn" data-url="<%= pageUrl %>">🔗 Paylaş</button>
+          <button type="button" class="btn small" id="storyCardBtn" data-poster="<%= item.type === 'video' ? _poster(item.url, 1080) : cloudImg(item.url, 1080) %>">🎨 Kart İndir</button>
+          <button type="button" class="btn small" id="zoomMediaBtn">🔍 Büyüt</button>
           <button type="button" class="btn small" id="saveBtn" aria-haspopup="true">🔖 Kaydet</button>
           <a href="/random" class="btn small">🎲 Rastgele Anı</a>
           <% if (isOwner && item.status === 'approved') { %><button type="button" class="btn small" id="pinProfileBtn" data-id="<%= item.id %>" data-pinned="<%= locals.isPinnedOnProfile ? '1' : '0' %>"><%= locals.isPinnedOnProfile ? '📌 Vitrinden kaldır' : '📌 Profilimde sabitle' %></button><% } %>
@@ -197,6 +213,34 @@
       </ul>
       <% if (comments.length === 0) { %><p class="comment-note" id="noComments">Henüz yorum yok. İlk yorumu sen yaz! ✨</p><% } %>
     </section>
+
+    <% if (relatedMemories.length > 0) { %>
+      <section class="related-memories" id="relatedMemories" aria-labelledby="relatedTitle">
+        <h2 id="relatedTitle" class="related-title">✨ Benzer Anılar</h2>
+        <div class="related-grid">
+          <% relatedMemories.forEach(function(rm) { %>
+            <a class="related-card" href="/m/<%= encodeURIComponent(rm.id) %>">
+              <div class="related-thumb">
+                <% if (rm.type === 'video') { %>
+                  <img src="<%= _poster(rm.url, 480) %>" alt="<%= rm.caption || 'Benzer anı' %>" loading="lazy" />
+                  <span class="related-badge">▶</span>
+                <% } else { %>
+                  <img src="<%= cloudImg(rm.url, 480) %>" alt="<%= rm.caption || 'Benzer anı' %>" loading="lazy" />
+                <% } %>
+                <% if (Array.isArray(rm.mediaItems) && rm.mediaItems.length > 1) { %>
+                  <span class="related-multi">🖼️ <%= rm.mediaItems.length %></span>
+                <% } %>
+              </div>
+              <div class="related-meta">
+                <strong>@<%= rm.uploaderName %></strong>
+                <% if (rm.caption) { %><span><%= rm.caption.length > 52 ? rm.caption.slice(0, 52) + '…' : rm.caption %></span><% } %>
+                <small>❤️ <%= rm.likes || 0 %><% if (rm.commentCount) { %> · 💬 <%= rm.commentCount %><% } %></small>
+              </div>
+            </a>
+          <% }) %>
+        </div>
+      </section>
+    <% } %>
   </main>
 
   <div class="likers-modal" id="likersModal" hidden role="dialog" aria-modal="true" aria-labelledby="likersTitle">
@@ -241,6 +285,8 @@
   <script src="/js/reaction-picker.js"></script>
   <script src="/js/save-menu.js"></script>
   <script src="/js/time-ago.js"></script>
+  <script src="/js/lightbox.js"></script>
+  <script src="/js/story-card.js"></script>
   <script src="/js/mention-autocomplete.js"></script>
   <script src="/js/memory-page.js"></script>
   <script src="/js/cookie-banner.js"></script>

@@ -8,6 +8,7 @@ const snapshotMod = require('../snapshot');
 const { onThisDay } = require('../lib/onthisday');
 const { searchItems, searchUsers, searchTags, trendingTags, popularTags, suggestUsers, suggestTags } = require('../lib/search');
 const { buildWrapped, trYear } = require('../lib/wrapped');
+const { computeCommunityStats, computeLeaderboard } = require('../lib/communityStats');
 const { cloudImg, videoPoster } = require('../lib/cloud');
 const blocks = require('../../blocks');
 
@@ -65,6 +66,48 @@ app.get(
 const renderSearch = (req, res) => res.render('search', { q: String(req.query.q || '').slice(0, 60) });
 app.get('/ara', renderSearch);
 app.get('/search', renderSearch);
+app.get('/liderler', (req, res) => res.render('leaderboard'));
+
+app.get(
+  '/api/community/stats',
+  asyncRoute(async (req, res) => {
+    const snap = await getSnapshot();
+    res.set('Cache-Control', 'public, max-age=60');
+    res.json(computeCommunityStats(snap.items));
+  })
+);
+
+app.get(
+  '/api/leaderboard',
+  asyncRoute(async (req, res) => {
+    const uid = req.session && req.session.userId;
+    const period = ['week', 'month', 'all'].includes(req.query.period) ? req.query.period : 'week';
+    const limit = Math.min(30, Math.max(3, Number(req.query.limit) || 20));
+    const [snap, blockedIds] = await Promise.all([
+      getSnapshot(),
+      uid ? blocks.getBlockedIds(uid) : Promise.resolve(new Set()),
+    ]);
+    const visible = blockedIds.size > 0 ? snap.items.filter((i) => !blockedIds.has(i.userId)) : snap.items;
+    const board = computeLeaderboard(visible, { period, limit, viewerId: uid || null });
+    const withHtml = (arr) =>
+      arr.map((u) => ({
+        rank: u.rank,
+        username: u.username,
+        avatarUrl: u.avatarUrl,
+        nameHtml: core.renderNameHtml(u.username, u.nameStyle),
+        count: u.count,
+        likes: u.likes,
+      }));
+    res.set('Cache-Control', uid ? 'private, max-age=30' : 'public, max-age=60');
+    res.json({
+      period: board.period,
+      totalRanked: board.totalRanked,
+      topActive: withHtml(board.topActive),
+      topLiked: withHtml(board.topLiked),
+      myRank: board.myRank,
+    });
+  })
+);
 
 app.get(
   '/api/search',

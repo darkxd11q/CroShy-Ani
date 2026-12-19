@@ -52,6 +52,7 @@ if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').m
 const TIMELINE = document.getElementById('memory-timeline');
 const COUNT_EL = document.getElementById('gallery-count');
 const SORT_CONTROLS = document.getElementById('sortControls');
+const MEDIA_FILTER = document.getElementById('mediaFilter');
 const TAG_FILTER = document.getElementById('tagFilter');
 const LOAD_BTN = document.getElementById('loadMoreBtn');
 const SENTINEL = document.getElementById('loadSentinel');
@@ -59,6 +60,7 @@ const SENTINEL = document.getElementById('loadSentinel');
 const PAGE_SIZE = 12;
 let items = []; // ekrandaki tüm anılar (sıralı)
 let currentSort = 'algorithm';
+let currentMedia = 'all';
 let currentTag = normalizeTag(new URLSearchParams(location.search).get('tag'));
 let token = null; // sunucunun verdiği gezinme belirteci (sıralama sayfalar arasında kaymasın)
 let total = 0;
@@ -494,6 +496,8 @@ async function handleLike(btn) {
         item.likes = prevCount;
       }
       paintLikeBtn(btn, prevLiked, prevCount);
+      const card = btn.closest('.memory-card');
+      if (card) card.querySelectorAll('.dt-heart').forEach((h) => h.remove());
       if (window.openAuthModal) window.openAuthModal('login');
       else location.href = '/login?next=/';
       return;
@@ -593,6 +597,7 @@ function updateHeader() {
 
 async function fetchPage(offset) {
   const params = new URLSearchParams({ sort: currentSort, limit: PAGE_SIZE, offset });
+  if (currentMedia && currentMedia !== 'all') params.set('media', currentMedia);
   if (currentTag) params.set('tag', currentTag);
   if (token) params.set('token', token);
   const res = await fetch('/api/approved?' + params.toString());
@@ -761,4 +766,58 @@ if (SORT_CONTROLS) {
   });
 }
 
-loadGallery();
+if (MEDIA_FILTER) {
+  MEDIA_FILTER.querySelectorAll('.media-pill').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (btn.dataset.media === currentMedia) return;
+      currentMedia = btn.dataset.media || 'all';
+      MEDIA_FILTER.querySelectorAll('.media-pill').forEach((b) => {
+        const on = b === btn;
+        b.classList.toggle('active', on);
+        b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+      loadGallery();
+    });
+  });
+}
+
+// ---- Topluluk canlı istatistik şeridi (ana akıştan sonra yüklenir: LCP önceliği) ----
+function loadCommunityPulse() {
+  const box = document.getElementById('communityPulse');
+  if (!box) return;
+  fetch('/api/community/stats')
+    .then((r) => (r.ok ? r.json() : null))
+    .then((s) => {
+      if (!s || !s.totalMemories) return;
+      const fmt = (n) => Number(n || 0).toLocaleString('tr-TR');
+      box.textContent = '';
+      const chips = [
+        `📸 ${fmt(s.totalMemories)} anı`,
+        `👥 ${fmt(s.totalContributors)} paylaşımcı`,
+        `❤️ ${fmt(s.totalLikes)} beğeni`,
+      ];
+      if (s.thisWeekMemories > 0) chips.push(`🔥 ${fmt(s.thisWeekMemories)} bu hafta`);
+      chips.forEach((txt) => {
+        const span = document.createElement('span');
+        span.className = 'pulse-chip';
+        span.textContent = txt;
+        box.appendChild(span);
+      });
+      box.hidden = false;
+    })
+    .catch(() => {});
+}
+
+// ---- Yukarı çık (Back-to-Top) düğmesi ----
+(function initScrollTop() {
+  const btn = document.getElementById('scrollTopBtn');
+  if (!btn) return;
+  const sync = () => {
+    btn.hidden = (window.scrollY || document.documentElement.scrollTop || 0) < 500;
+  };
+  window.addEventListener('scroll', sync, { passive: true });
+  btn.addEventListener('click', () => window.scrollTo({ top: 0, behavior: REDUCED_MOTION ? 'auto' : 'smooth' }));
+  sync();
+})();
+
+loadGallery().finally(loadCommunityPulse);

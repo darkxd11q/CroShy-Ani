@@ -41,6 +41,8 @@ app.get(
   asyncRoute(async (req, res) => {
     const validSorts = ['oldest', 'likes', 'newest', 'algorithm'];
     const sort = validSorts.includes(req.query.sort) ? req.query.sort : 'algorithm';
+    const validMedia = ['all', 'image', 'video', 'carousel'];
+    const media = validMedia.includes(req.query.media) ? req.query.media : 'all';
     const tag = normalizeTag(req.query.tag);
     const limit = Math.min(30, Math.max(1, Number(req.query.limit) || 12));
     const offset = Math.max(0, Number(req.query.offset) || 0);
@@ -54,10 +56,13 @@ app.get(
     let browse = getBrowse(req.query.token);
     let token = req.query.token;
 
-    if (!browse || browse.sort !== sort || browse.tag !== tag || (uid && browse.uid !== uid)) {
+    if (!browse || browse.sort !== sort || browse.tag !== tag || (browse.media || 'all') !== media || (uid && browse.uid !== uid)) {
       let list = snap.items;
       if (blockedIds.size > 0) list = list.filter((i) => !blockedIds.has(i.userId));
       if (tag) list = list.filter((i) => (i.tags || []).includes(tag));
+      if (media === 'image') list = list.filter((i) => i.type === 'image');
+      else if (media === 'video') list = list.filter((i) => i.type === 'video' || (Array.isArray(i.mediaItems) && i.mediaItems.some((m) => m.type === 'video')));
+      else if (media === 'carousel') list = list.filter((i) => Array.isArray(i.mediaItems) && i.mediaItems.length > 1);
 
       let ordered;
       if (sort === 'oldest') ordered = [...list].sort((a, b) => a.createdAt - b.createdAt);
@@ -70,7 +75,7 @@ app.get(
         const old = list.filter((i) => seen.has(i.id)).sort((a, b) => b.createdAt - a.createdAt);
         ordered = [...unseen, ...old];
       }
-      token = createBrowse(ordered.map((i) => i.id), { sort, tag, uid: uid || null });
+      token = createBrowse(ordered.map((i) => i.id), { sort, tag, media, uid: uid || null });
       browse = getBrowse(token);
     }
 

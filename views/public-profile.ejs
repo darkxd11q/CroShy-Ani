@@ -125,6 +125,18 @@
           <div class="profile-stat-label">Toplam Beğeni</div>
         </div>
       </div>
+
+      <% if (locals.profileLevel) { %>
+        <div class="level-card level-compact">
+          <div class="level-head">
+            <span class="level-badge"><%= profileLevel.icon %> Sv. <%= profileLevel.level %> · <%= profileLevel.title %></span>
+            <% if (profileLevel.streakWeeks > 0) { %>
+              <span class="streak-pill" title="Ardışık aktif paylaşım haftaları">🔥 <%= profileLevel.streakWeeks %> hafta seri</span>
+            <% } %>
+          </div>
+          <div class="level-bar"><span style="width:<%= profileLevel.progressPct %>%"></span></div>
+        </div>
+      <% } %>
     </div>
 
     <div id="blockedProfileNotice" class="empty-state" <%= locals.isBlocked ? '' : 'hidden' %> style="margin-bottom: 32px;">

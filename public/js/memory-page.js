@@ -371,6 +371,8 @@
         if (navigator.share) await navigator.share({ title: document.title, url });
         else {
           await navigator.clipboard.writeText(url);
+          shareBtn.textContent = '✅ Bağlantı kopyalandı';
+          setTimeout(() => (shareBtn.textContent = '🔗 Paylaş'), 2000);
           toast('Bağlantı panoya kopyalandı 🔗', 'ok');
         }
       } catch {}
@@ -600,17 +602,18 @@
       }
       const prevHtml = bodyEl.innerHTML;
       const prevRaw = btn.dataset.body || '';
-      bodyEl.innerHTML = clientRich(body);
-      btn.dataset.body = body;
-      close();
+      msg.textContent = '';
       try {
         const d = await api('/api/comments/' + btn.dataset.editComment + '/edit', { body });
         bodyEl.innerHTML = d.comment.bodyHtml;
         btn.dataset.body = d.comment.body;
         markEdited(li, d.comment.editedAt);
+        close();
       } catch (err) {
         bodyEl.innerHTML = prevHtml;
         btn.dataset.body = prevRaw;
+        msg.textContent = err.message;
+        msg.className = 'fb-status err';
         if (!err.auth) toast(err.message || 'Yorum düzenlenemedi.', 'err');
       }
     });
@@ -861,4 +864,135 @@
       send.disabled = false;
     });
   }
+
+  // ---- Tam ekran büyütme (aktif slayt veya tek medya) ----
+  const zoomBtn = document.getElementById('zoomMediaBtn');
+  if (zoomBtn && typeof window.openLightbox === 'function') {
+    zoomBtn.addEventListener('click', () => {
+      const car = document.querySelector('.memory-media .carousel');
+      let mediaEl = null;
+      if (car) {
+        const cur = Number(car.dataset.current) || 0;
+        const slide = car.querySelector(`.carousel-slide[data-slide="${cur}"]`);
+        mediaEl = slide && slide.querySelector('img, video');
+      } else {
+        mediaEl = document.querySelector('.memory-media img, .memory-media video');
+      }
+      if (!mediaEl) return;
+      const isVid = mediaEl.tagName === 'VIDEO';
+      window.openLightbox(
+        {
+          id: null,
+          url: mediaEl.currentSrc || mediaEl.src,
+          type: isVid ? 'video' : 'image',
+          uploaderName: page.dataset.ownerName || '',
+          caption: page.dataset.caption || '',
+        },
+        zoomBtn
+      );
+    });
+  }
+
+  // ---- Paylaşılabilir Hikâye Kartı (PNG İndir) ----
+  const storyBtn = document.getElementById('storyCardBtn');
+  if (storyBtn && window.CroshyStoryCard) {
+    storyBtn.addEventListener('click', () => {
+      let tagsArr = [];
+      try { tagsArr = JSON.parse(page.dataset.tags || '[]'); } catch {}
+      // Karuselde aktif slayt görseli varsa onu al; videoysa sunucunun ürettiği posteri kullan
+      let imgUrl = storyBtn.dataset.poster || '';
+      const car = document.querySelector('.memory-media .carousel');
+      if (car) {
+        const cur = Number(car.dataset.current) || 0;
+        const slideImg = car.querySelector(`.carousel-slide[data-slide="${cur}"] img`);
+        if (slideImg && slideImg.src) imgUrl = slideImg.src;
+      }
+      window.CroshyStoryCard.open({
+        id,
+        imageUrl: imgUrl,
+        username: page.dataset.ownerName || 'CroShy',
+        caption: page.dataset.caption || '',
+        tags: tagsArr,
+        likes: Number(likeCountEl ? likeCountEl.textContent : 0) || 0,
+      });
+    });
+  }
+
+  // ---- Klavye kısayolları (←/→ komşu anılar, L beğen, C yorum, / ara, ? yardım) ----
+  let kbdModal = null;
+  function toggleKbdHelp() {
+    if (kbdModal) {
+      kbdModal.remove();
+      kbdModal = null;
+      return;
+    }
+    kbdModal = el('div', 'kbd-modal');
+    kbdModal.setAttribute('role', 'dialog');
+    kbdModal.setAttribute('aria-modal', 'true');
+    kbdModal.setAttribute('aria-label', 'Klavye kısayolları');
+    const card = el('div', 'kbd-card');
+    const head = el('div', 'kbd-head');
+    head.appendChild(el('h3', null, '⌨️ Klavye Kısayolları'));
+    const close = el('button', 'likers-close', '✕');
+    close.type = 'button';
+    close.setAttribute('aria-label', 'Kapat');
+    close.addEventListener('click', toggleKbdHelp);
+    head.appendChild(close);
+    const rows = el('div', 'kbd-rows');
+    [
+      ['← / →', 'Önceki / sonraki anıya geç'],
+      ['L', 'Anıyı beğen / beğeniyi kaldır'],
+      ['C', 'Yorum kutusuna odaklan'],
+      ['/', 'Arama sayfasına git'],
+      ['?', 'Bu kısayol penceresini aç/kapat'],
+      ['Esc', 'Açık pencereleri kapat'],
+    ].forEach(([key, desc]) => {
+      const r = el('div', 'kbd-row');
+      r.append(el('kbd', null, key), el('span', null, desc));
+      rows.appendChild(r);
+    });
+    card.append(head, rows);
+    kbdModal.appendChild(card);
+    kbdModal.addEventListener('click', (e) => e.target === kbdModal && toggleKbdHelp());
+    document.body.appendChild(kbdModal);
+    close.focus();
+  }
+  const kbdBtn = document.getElementById('kbdHelpBtn');
+  if (kbdBtn) kbdBtn.addEventListener('click', toggleKbdHelp);
+
+  document.addEventListener('keydown', (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const tag = (document.activeElement && document.activeElement.tagName) || '';
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (document.activeElement && document.activeElement.isContentEditable)) return;
+    if (e.key === 'Escape' && kbdModal) {
+      toggleKbdHelp();
+      return;
+    }
+    if (document.querySelector('#authModal, .wn-overlay, .story-modal, .lightbox-overlay.open')) return;
+    if (e.key === '?') {
+      e.preventDefault();
+      toggleKbdHelp();
+    } else if (e.key === 'ArrowLeft') {
+      const prev = document.getElementById('navPrevMemory');
+      if (prev) location.assign(prev.href);
+    } else if (e.key === 'ArrowRight') {
+      const next = document.getElementById('navNextMemory');
+      if (next) location.assign(next.href);
+    } else if (e.key === 'l' || e.key === 'L') {
+      if (likeBtn) {
+        if (!likeBtn.classList.contains('liked') && photoBox) showHeart(photoBox);
+        toggleLike();
+      }
+    } else if (e.key === 'c' || e.key === 'C') {
+      const ta = document.getElementById('commentBody');
+      if (ta) {
+        e.preventDefault();
+        ta.scrollIntoView({ behavior: REDUCED_MOTION ? 'auto' : 'smooth', block: 'center' });
+        ta.focus();
+      }
+    } else if (e.key === '/') {
+      e.preventDefault();
+      location.assign('/search');
+    }
+  });
 })();
