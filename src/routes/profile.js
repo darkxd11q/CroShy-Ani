@@ -440,7 +440,7 @@ app.get(
     ]);
     const list = [
       ...activeSessions.map((s) => ({
-        id: s.sid.slice(0, 12),
+        id: s.id || ('s-' + sha256(s.sid).slice(0, 16)),
         device: s.device,
         lastActiveAt: s.lastActiveAt,
         isCurrent: s.isCurrent,
@@ -458,6 +458,37 @@ app.get(
     ];
     res.set('Cache-Control', 'no-store');
     res.json({ sessions: list });
+  })
+);
+
+app.post(
+  '/api/profile/sessions/:id/revoke',
+  requireUserApi,
+  asyncRoute(async (req, res) => {
+    const uid = req.session.userId;
+    const targetId = String(req.params.id || '').trim();
+    if (!targetId || targetId.length > 80 || !/^[a-zA-Z0-9_-]+$/.test(targetId)) {
+      return res.status(400).json({ error: 'Geçersiz oturum kimliği.' });
+    }
+    const rawRem = getCookie(req, REMEMBER_COOKIE);
+    const currentHash = rawRem ? sha256(rawRem) : null;
+
+    const sRes = await sessionStore.destroyOneForUser(uid, targetId, req.sessionID);
+    if (sRes.isCurrent) {
+      return res.status(400).json({ error: 'Bu cihaz şu an aktif; kapatmak için Çıkış Yap butonunu kullan.' });
+    }
+    if (sRes.removed) {
+      return res.json({ ok: true, id: targetId });
+    }
+
+    const rRes = await rememberTokens.removeOneForSubject('user', uid, targetId, currentHash);
+    if (rRes.isCurrent) {
+      return res.status(400).json({ error: 'Bu cihaz şu an aktif; kapatmak için Çıkış Yap butonunu kullan.' });
+    }
+    if (rRes.removed) {
+      return res.json({ ok: true, id: targetId });
+    }
+    return res.status(404).json({ error: 'Oturum bulunamadı.' });
   })
 );
 

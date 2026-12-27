@@ -315,34 +315,49 @@ nav.site-nav { display: flex; gap: 8px; align-items: center; }
   font-family: var(--font-body);
   font-weight: 600;
   font-size: 0.88rem;
-  padding: 9px 16px;
-  border-radius: 7px;
+  min-height: 36px;
+  padding: 8px 15px;
+  border-radius: var(--radius);
   border: 1px solid var(--card-border);
   background: var(--card);
   color: var(--text);
   cursor: pointer;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
-  line-height: 1.25;
-  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+  line-height: 1;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: transform 0.16s cubic-bezier(.22, 1, .36, 1), background 0.16s ease, border-color 0.16s ease, color 0.16s ease, box-shadow 0.18s ease, filter 0.16s ease;
 }
-.btn:hover { background: rgba(255,255,255,0.08); border-color: rgba(255,255,255,0.2); }
+.btn:hover:not(:disabled) {
+  background: rgba(255,255,255,0.09);
+  border-color: rgba(255,255,255,0.22);
+  transform: translateY(-1px);
+  box-shadow: 0 6px 18px -10px rgba(0, 0, 0, 0.65);
+}
+.btn:active:not(:disabled) { transform: scale(0.97); }
 .btn.primary {
-  background: var(--accent-1);
-  border: 1px solid rgba(255,255,255,0.14);
+  background: linear-gradient(135deg, var(--accent-1), var(--accent-2));
+  border: 1px solid rgba(255,255,255,0.16);
   color: #fff;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 4px 16px -6px rgba(var(--p2-rgb, 139, 92, 246), 0.55);
 }
-.btn.primary:hover { filter: brightness(1.08); }
+.btn.primary:hover:not(:disabled) {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+  box-shadow: 0 10px 26px -8px rgba(var(--p2-rgb, 139, 92, 246), 0.72);
+}
+.btn.primary:active:not(:disabled) { transform: scale(0.97); }
 .btn.ghost { background: transparent; border-color: var(--card-border); }
-.btn.ghost:hover { background: rgba(255,255,255,0.06); }
-.btn.small { padding: 7px 12px; font-size: 0.8rem; border-radius: 6px; }
+.btn.ghost:hover:not(:disabled) { background: rgba(255,255,255,0.07); }
+.btn.small { min-height: 31px; padding: 6px 12px; font-size: 0.8rem; border-radius: 7px; }
 .btn.danger { border-color: rgba(244,63,94,0.38); color: #fda4af; }
-.btn.danger:hover { background: rgba(244,63,94,0.14); border-color: rgba(244,63,94,0.55); }
+.btn.danger:hover:not(:disabled) { background: rgba(244,63,94,0.15); border-color: rgba(244,63,94,0.58); box-shadow: 0 6px 18px -10px rgba(244, 63, 94, 0.55); }
 .btn.approve { border-color: rgba(52,211,153,0.38); color: #6ee7b7; }
-.btn.approve:hover { background: rgba(52,211,153,0.14); border-color: rgba(52,211,153,0.55); }
-.btn[disabled] { opacity: 0.5; cursor: default; filter: none; }
+.btn.approve:hover:not(:disabled) { background: rgba(52,211,153,0.15); border-color: rgba(52,211,153,0.58); box-shadow: 0 6px 18px -10px rgba(52, 211, 153, 0.5); }
+.btn[disabled] { opacity: 0.5; cursor: default; filter: none; transform: none; box-shadow: none; }
 
 /* ---------- Hero ---------- */
 .hero {
@@ -1824,7 +1839,7 @@ a.notif-item:hover { background: rgba(255,255,255,.05); }
 }
 
 /* ==================== Profil: kategori akordeonu ==================== */
-.acc { border: 1px solid var(--card-border); border-radius: 8px; background: var(--card); margin-bottom: 12px; overflow: hidden; }
+.acc { border: 1px solid var(--card-border); border-radius: 8px; background: var(--card); margin-bottom: 12px; overflow: clip; }
 .acc-summary {
   list-style: none; cursor: pointer; display: flex; align-items: center; gap: 12px; padding: 16px 20px;
   font-family: var(--font-head); font-weight: 700; font-size: 1.02rem; user-select: none;
@@ -5655,4 +5670,378 @@ html.intro-skip body.no-scroll { overflow: auto; height: auto; }
   color: var(--text-dim);
   font-variant-numeric: tabular-nums;
   flex-shrink: 0;
+}
+
+/* ==================== v2.2: Sabit Profil Stüdyosu, Geniş Profil, Arama Hizalama, Canlı Animasyonlar & Sosyal Alt Menüler ==================== */
+
+/* 1. Profil Stüdyosu Üstte Sabit Önizleme & Hızlı Atlama Çipleri */
+#acc-gorunum { overflow: clip; }
+.studio-sticky-preview {
+  position: sticky;
+  top: 76px;
+  z-index: 5;
+  background: color-mix(in srgb, var(--bg-soft) 94%, transparent);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  padding: 10px 0 12px;
+  margin: 0 -4px 12px;
+  padding-left: 4px;
+  padding-right: 4px;
+  border-bottom: 1px solid var(--card-border);
+  border-radius: 0 0 8px 8px;
+}
+.studio-sticky-preview .studio-preview-shell {
+  margin: 0 0 10px;
+}
+.studio-sticky-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.studio-jump-chips {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.studio-jump-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 27px;
+  padding: 0 10px;
+  border-radius: 6px;
+  border: 1px solid var(--card-border);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-dim);
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform 0.14s ease, background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+.studio-jump-chip:hover {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.2);
+  transform: translateY(-1px);
+}
+.studio-jump-chip.active {
+  color: #fff;
+  border-color: var(--accent-1);
+  background: rgba(var(--p2-rgb, 139, 92, 246), 0.22);
+}
+.studio-sticky-actions {
+  margin-top: 0;
+  flex-shrink: 0;
+}
+@media (max-width: 768px) {
+  .studio-sticky-preview {
+    top: 62px;
+    padding: 6px 2px 8px;
+  }
+  .studio-preview-card .profile-banner { height: 64px; }
+  .studio-preview-card .profile-custom-body { padding: 10px 12px 12px; }
+  .studio-prev-hero { margin-top: -26px; gap: 10px; }
+  .studio-prev-avatar { width: 48px; height: 48px; min-width: 48px; font-size: 1.2rem; }
+  .studio-prev-id { padding-top: 16px; }
+  .studio-jump-chips {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding-bottom: 2px;
+  }
+  .studio-jump-chips::-webkit-scrollbar { display: none; }
+}
+
+/* 2. Geniş & Dengeli Profil Düzenleme Alanı */
+.upload-wrap.profile-page-wrap {
+  max-width: 920px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 20px 24px 72px;
+}
+.profile-page-wrap .upload-card {
+  padding: 26px 28px;
+}
+.profile-page-wrap .acc-body {
+  padding: 10px 24px 22px;
+}
+.profile-page-wrap .profile-limits-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.profile-page-wrap .theme-grid {
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 12px;
+}
+.profile-page-wrap .socials-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.profile-page-wrap .profile-stats-grid {
+  gap: 14px;
+}
+.profile-page-wrap .profile-grid {
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 14px;
+}
+@media (max-width: 768px) {
+  .upload-wrap.profile-page-wrap {
+    max-width: 100%;
+    padding: 12px 12px 76px;
+  }
+  .profile-page-wrap .upload-card { padding: 18px 16px; }
+  .profile-page-wrap .acc-body { padding: 8px 14px 16px; }
+  .profile-page-wrap .socials-form-grid,
+  .profile-page-wrap .profile-limits-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* 3. Tekil Oturum Kapatma Satırı */
+.session-revoke-btn {
+  flex-shrink: 0;
+}
+
+/* 4. Arama Kutusu & Ctrl K Rozeti Kusursuz Hizalama (Taşma Kesin Engellendi) */
+.instant-search-form,
+.header-brand-search .instant-search-form {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 36px;
+  padding: 0 8px 0 12px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.055);
+  border: 1px solid var(--card-border);
+  overflow: hidden;
+  box-sizing: border-box;
+  transition: border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
+}
+.instant-search-form:focus-within,
+.header-brand-search .instant-search-form:focus-within {
+  border-color: var(--accent-1);
+  background: rgba(255, 255, 255, 0.085);
+  box-shadow: 0 0 0 2px rgba(var(--p2-rgb, 139, 92, 246), 0.22);
+}
+.instant-search-ico {
+  position: static;
+  left: auto;
+  flex-shrink: 0;
+  width: 15px;
+  height: 15px;
+  color: var(--text-dim);
+  pointer-events: none;
+  display: block;
+}
+.instant-search-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  margin: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.84rem;
+  line-height: 1;
+  box-sizing: border-box;
+}
+.instant-search-input:focus {
+  outline: none;
+  border: none;
+  background: transparent;
+}
+.is-kbd-hint {
+  position: static;
+  right: auto;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 5px;
+  border: 1px solid var(--card-border);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-dim);
+  font: inherit;
+  font-size: 0.67rem;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.14s ease, border-color 0.14s ease, background 0.14s ease;
+}
+.is-kbd-hint kbd {
+  font: inherit;
+  line-height: 1;
+  display: block;
+}
+.is-kbd-hint:hover {
+  color: var(--text);
+  border-color: rgba(255, 255, 255, 0.24);
+  background: rgba(255, 255, 255, 0.11);
+}
+@media (max-width: 900px) {
+  .is-kbd-hint { display: none; }
+  .instant-search-input { padding-right: 0; }
+}
+
+/* 5. Buton Hizalama, Tutarlı İkon Merkezleme & Canlı Animasyonlar */
+.sort-btn,
+.media-pill,
+.view-btn,
+.profile-tab,
+.icon-action-btn,
+.csort-btn,
+.studio-opt,
+.studio-preset-chip,
+.like-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  line-height: 1;
+  transition: transform 0.16s cubic-bezier(.22, 1, .36, 1), background 0.16s ease, border-color 0.16s ease, color 0.16s ease, box-shadow 0.18s ease;
+}
+.sort-btn:hover:not(:disabled),
+.media-pill:hover:not(:disabled),
+.view-btn:hover:not(:disabled),
+.profile-tab:hover:not(:disabled),
+.icon-action-btn:hover:not(:disabled),
+.studio-opt:hover:not(:disabled),
+.studio-preset-chip:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+.sort-btn:active:not(:disabled),
+.media-pill:active:not(:disabled),
+.view-btn:active:not(:disabled),
+.profile-tab:active:not(:disabled),
+.icon-action-btn:active:not(:disabled),
+.studio-opt:active:not(:disabled),
+.studio-preset-chip:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.btn .ui-ico,
+.media-pill .ui-ico,
+.view-btn .ui-ico,
+.profile-tab .ui-ico,
+.sort-btn .ui-ico,
+.icon-action-btn .ui-ico {
+  margin-right: 0;
+  vertical-align: 0;
+}
+@keyframes menuPopIn {
+  from { opacity: 0; transform: translateY(-5px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.nav-menu:not([hidden]),
+.memory-more-menu:not([hidden]),
+.instant-search-pop:not([hidden]),
+.notif-panel:not([hidden]),
+.hover-card:not([hidden]) {
+  animation: menuPopIn 0.17s cubic-bezier(.22, 1, .36, 1) both;
+}
+.card {
+  transition: transform 0.22s cubic-bezier(.22, 1, .36, 1), border-color 0.2s ease, box-shadow 0.22s ease;
+}
+.card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(var(--p2-rgb, 139, 92, 246), 0.36);
+  box-shadow: 0 14px 34px -16px rgba(var(--p2-rgb, 139, 92, 246), 0.35), 0 8px 20px -12px rgba(0, 0, 0, 0.55);
+}
+
+/* 6. Bağlantılar Menüsü Açılır Alt Gruplar (YouTube & Instagram) */
+.social-group {
+  display: flex;
+  flex-direction: column;
+}
+.social-group-toggle {
+  width: 100%;
+  border: none;
+  background: transparent;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+.social-group-label {
+  flex: 1 1 auto;
+}
+.social-chevron {
+  color: var(--text-dim);
+  flex-shrink: 0;
+  transition: transform 0.18s cubic-bezier(.22, 1, .36, 1), color 0.15s ease;
+}
+.social-group.is-open .social-chevron {
+  transform: rotate(180deg);
+  color: var(--text);
+}
+.social-submenu {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 2px 0 4px 14px;
+  margin-left: 12px;
+  border-left: 1px solid var(--card-border);
+  animation: menuPopIn 0.16s cubic-bezier(.22, 1, .36, 1) both;
+}
+.social-sub-item {
+  font-size: 0.81rem;
+  padding: 6px 9px;
+  color: var(--text-dim);
+}
+.social-sub-item:hover {
+  color: var(--text);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn,
+  .sort-btn,
+  .media-pill,
+  .view-btn,
+  .profile-tab,
+  .icon-action-btn,
+  .csort-btn,
+  .studio-opt,
+  .studio-preset-chip,
+  .studio-jump-chip,
+  .card,
+  .social-chevron {
+    transition: none;
+  }
+  .btn:hover:not(:disabled),
+  .btn:active:not(:disabled),
+  .sort-btn:hover:not(:disabled),
+  .media-pill:hover:not(:disabled),
+  .view-btn:hover:not(:disabled),
+  .profile-tab:hover:not(:disabled),
+  .icon-action-btn:hover:not(:disabled),
+  .studio-opt:hover:not(:disabled),
+  .studio-preset-chip:hover:not(:disabled),
+  .studio-jump-chip:hover,
+  .card:hover {
+    transform: none;
+  }
+  .nav-menu:not([hidden]),
+  .memory-more-menu:not([hidden]),
+  .instant-search-pop:not([hidden]),
+  .notif-panel:not([hidden]),
+  .hover-card:not([hidden]),
+  .social-submenu {
+    animation: none;
+  }
 }

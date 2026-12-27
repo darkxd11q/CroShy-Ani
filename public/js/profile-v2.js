@@ -54,6 +54,34 @@
           b.className = 'session-current-badge';
           b.textContent = 'Bu cihaz';
           row.appendChild(b);
+        } else if (s.id) {
+          const closeBtn = document.createElement('button');
+          closeBtn.type = 'button';
+          closeBtn.className = 'btn danger small session-revoke-btn';
+          closeBtn.dataset.revokeSession = s.id;
+          closeBtn.textContent = 'Kapat';
+          closeBtn.addEventListener('click', async () => {
+            const parent = row.parentNode;
+            const nextSibling = row.nextSibling;
+            row.remove();
+            if (sessList.children.length === 0) {
+              sessList.innerHTML = '<p class="profile-section-sub">Aktif oturum bulunamadı.</p>';
+            }
+            try {
+              const r = await fetch('/api/profile/sessions/' + encodeURIComponent(s.id) + '/revoke', {
+                method: 'POST',
+                credentials: 'same-origin',
+              });
+              const rd = await r.json().catch(() => ({}));
+              if (!r.ok) throw new Error(rd.error || 'Oturum kapatılamadı.');
+              toast('Cihaz oturumu kapatıldı.', 'ok');
+            } catch (err) {
+              if (sessList.querySelector('.profile-section-sub')) sessList.textContent = '';
+              if (parent) parent.insertBefore(row, nextSibling);
+              toast(err.message || 'Oturum kapatılamadı.', 'err');
+            }
+          });
+          row.appendChild(closeBtn);
         }
         sessList.appendChild(row);
       });

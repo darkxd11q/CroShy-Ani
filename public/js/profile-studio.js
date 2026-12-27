@@ -126,6 +126,19 @@
   }
 
   root.addEventListener('click', (e) => {
+    const jump = e.target.closest('[data-studio-jump]');
+    if (jump) {
+      const targetId = jump.dataset.studioJump;
+      const sec = targetId && document.getElementById(targetId);
+      root.querySelectorAll('.studio-jump-chip').forEach((c) => c.classList.toggle('active', c === jump));
+      if (sec) {
+        const sticky = document.getElementById('studioStickyPreview');
+        const offset = (sticky ? sticky.offsetHeight : 0) + 92;
+        const top = sec.getBoundingClientRect().top + window.scrollY - offset;
+        window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+      }
+      return;
+    }
     const opt = e.target.closest('[data-studio-field]');
     if (opt) {
       state[opt.dataset.studioField] = opt.dataset.studioVal;

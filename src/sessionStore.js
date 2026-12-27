@@ -1,10 +1,15 @@
 // Oturumları Supabase'de saklar: Render uyuyup uyansa ya da yeniden başlasa
 // kimse çıkış yapmış olmaz. Hız için bellekte kısa süreli önbellek tutar
 // (her istekte veritabanına gitmez); yazmalar arka planda yapılır.
+const crypto = require('crypto');
 const session = require('express-session');
 const supabase = require('../supabaseClient');
 
 const DAY = 24 * 60 * 60 * 1000;
+
+function opaqueSessionId(sid) {
+  return 's-' + crypto.createHash('sha256').update(String(sid || '')).digest('hex').slice(0, 16);
+}
 
 class SupabaseSessionStore extends session.Store {
   constructor({ cacheMs = 60 * 1000, defaultTtlMs = 8 * 60 * 60 * 1000 } = {}) {
@@ -107,6 +112,7 @@ class SupabaseSessionStore extends session.Store {
     for (const [sid, v] of this.cache) {
       if (v && v.sess && v.sess.userId === userId && this.expireOf(v.sess) > now) {
         map.set(sid, {
+          id: opaqueSessionId(sid),
           sid,
           device: v.sess.device || 'Bilinmeyen Cihaz',
           lastActiveAt: Number(v.sess.lastActiveAt || v.at || now),
@@ -126,6 +132,7 @@ class SupabaseSessionStore extends session.Store {
           if (r && r.sess && r.sess.userId === userId) {
             if (!map.has(r.sid) || r.sid === currentSid) {
               map.set(r.sid, {
+                id: opaqueSessionId(r.sid),
                 sid: r.sid,
                 device: r.sess.device || 'Bilinmeyen Cihaz',
                 lastActiveAt: Number(r.sess.lastActiveAt || now),
@@ -140,6 +147,45 @@ class SupabaseSessionStore extends session.Store {
       this.logErr('listForUser', e);
     }
     return [...map.values()].sort((a, b) => (b.isCurrent ? 1 : 0) - (a.isCurrent ? 1 : 0) || b.lastActiveAt - a.lastActiveAt);
+  }
+
+  async destroyOneForUser(userId, targetId, currentSid) {
+    if (!userId || !targetId) return { removed: false, isCurrent: false };
+    const needle = String(targetId).trim();
+    const matches = (sid) => sid === needle || opaqueSessionId(sid) === needle || sid.slice(0, 12) === needle;
+
+    let matchedSid = null;
+    for (const [sid, v] of this.cache) {
+      if (v && v.sess && v.sess.userId === userId && matches(sid)) {
+        matchedSid = sid;
+        break;
+      }
+    }
+    if (!matchedSid) {
+      try {
+        const { data, error } = await supabase
+          .from('sessions')
+          .select('sid, sess')
+          .gt('expire', Date.now())
+          .limit(200);
+        if (!error && Array.isArray(data)) {
+          const hit = data.find((r) => r && r.sess && r.sess.userId === userId && matches(r.sid));
+          if (hit) matchedSid = hit.sid;
+        }
+      } catch (e) {
+        this.logErr('destroyOneForUser', e);
+      }
+    }
+    if (!matchedSid) return { removed: false, isCurrent: false };
+    if (matchedSid === currentSid) return { removed: false, isCurrent: true };
+
+    this.cache.delete(matchedSid);
+    try {
+      await supabase.from('sessions').delete().eq('sid', matchedSid);
+    } catch (e) {
+      this.logErr('destroyOneForUser', e);
+    }
+    return { removed: true, isCurrent: false };
   }
 
   async destroyOthersForUser(userId, currentSid) {
@@ -185,4 +231,4 @@ class SupabaseSessionStore extends session.Store {
   }
 }
 
-module.exports = { SupabaseSessionStore, sessionStore: new SupabaseSessionStore() };
+module.exports = { SupabaseSessionStore, sessionStore: new SupabaseSessionStore(), opaqueSessionId };
