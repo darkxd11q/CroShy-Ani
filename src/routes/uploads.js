@@ -10,6 +10,7 @@ const FORMATS = {
   image: 'jpg,jpeg,png,webp,gif,heic,heif,avif',
   video: 'mp4,mov,webm,m4v,avi,mkv,3gp,mpeg,mpg,wmv,flv',
   avatar: 'jpg,jpeg,png,webp,gif',
+  voice: 'webm,ogg,mp4,m4a,mp3,wav',
 };
 
 const signLimiter = createRateLimiter({
@@ -23,9 +24,20 @@ app.post(
   requireUserApi,
   signLimiter,
   asyncRoute(async (req, res) => {
-    const kind = req.body.kind === 'avatar' ? 'avatar' : 'media';
-    const resourceType = req.body.resourceType === 'video' ? 'video' : 'image';
-    if (kind === 'avatar' && resourceType !== 'image') return res.status(400).json({ error: 'Geçersiz tür.' });
+    const kind =
+      req.body.kind === 'avatar'
+        ? 'avatar'
+        : req.body.kind === 'banner'
+          ? 'banner'
+          : req.body.kind === 'story'
+            ? 'story'
+            : req.body.kind === 'voice'
+              ? 'voice'
+              : 'media';
+    const resourceType = kind === 'voice' ? 'video' : (req.body.resourceType === 'video' ? 'video' : 'image');
+    if ((kind === 'avatar' || kind === 'banner') && resourceType !== 'image') {
+      return res.status(400).json({ error: 'Geçersiz tür.' });
+    }
     if (kind === 'media' && Array.isArray(req.body.mediaTypes)) {
       const compErr = validateMediaComposition(req.body.mediaTypes.map((type) => ({ type })));
       if (compErr) return res.status(compErr.status).json({ error: compErr.error });
@@ -70,8 +82,17 @@ app.post(
 
     const timestamp = Math.round(Date.now() / 1000);
     const params = {
-      folder: kind === 'avatar' ? 'croshy/avatars' : 'croshy/media',
-      allowed_formats: kind === 'avatar' ? FORMATS.avatar : FORMATS[resourceType],
+      folder:
+        kind === 'avatar'
+          ? 'croshy/avatars'
+          : kind === 'banner'
+            ? 'croshy/banners'
+            : kind === 'story'
+              ? 'croshy/stories'
+              : kind === 'voice'
+                ? 'croshy/voice'
+                : 'croshy/media',
+      allowed_formats: kind === 'avatar' || kind === 'banner' ? FORMATS.avatar : kind === 'voice' ? FORMATS.voice : FORMATS[resourceType],
     };
     const signature = cloudinary.utils.api_sign_request({ timestamp, ...params }, secret);
     res.json({ signed: true, cloudName, apiKey, timestamp, signature, params });

@@ -3,6 +3,21 @@ const { AVATAR_GIF_MAX_BYTES, AVATAR_MAX_BYTES, REWARD_THEMES, SAFE_CLOUD_URL, a
 const { runInBackground } = require('../notify');
 const blocks = require('../../blocks');
 const { getSnapshot, invalidateSnapshot } = require('../snapshot');
+const { sanitizeSocialLinks, sanitizeFavoriteSong } = require('../lib/profileExtras');
+const { sanitizeProfileCustomization, normalizeCustomization, statusLabelFor } = require('../lib/profileCustomization');
+const follows = require('../../follows');
+const { sessionStore } = require('../sessionStore');
+const { REMEMBER_COOKIE, getCookie, rememberTokens, sha256 } = require('../core');
+const { notifyAsync } = require('../notify');
+const archiver = require('archiver');
+const { Readable } = require('stream');
+const social = require('../../social');
+
+const exportZipLimiter = createRateLimiter({ name: 'exportZipLimiter', windowMs: 60 * 60 * 1000, max: 4, message: 'Saatlik anı yedekleme hakkını doldurdun. Biraz sonra tekrar dene.' });
+
+const followLimiter = createRateLimiter({ name: 'followLimiter', windowMs: 10 * 60 * 1000, max: 120, message: 'Çok hızlı takip işlemi yapıyorsun. Biraz bekle.' });
+
+const customLimiter = createRateLimiter({ name: 'customLimiter', windowMs: 10 * 60 * 1000, max: 60, message: 'Çok hızlı profil güncellemesi yapıyorsun. Biraz bekle.' });
 
 const blockLimiter = createRateLimiter({ name: 'blockLimiter', windowMs: 10 * 60 * 1000, max: 120, message: 'Çok hızlı işlem yapıyorsun. Biraz bekle.' });
 
@@ -11,7 +26,13 @@ app.get(
   requireUserPage,
   asyncRoute(async (req, res) => {
     const data = await buildOwnProfileData(req.session.userId, req.session.username);
-    res.render('profile', data);
+    let success = null;
+    let error = null;
+    if (req.query.theme_ok === '1') success = 'Tema uygulandı.';
+    else if (req.query.theme_ok === 'default') success = 'Varsayılan temaya dönüldü.';
+    if (req.query.theme_err === 'reward') error = 'Bu tema sadece haftalık rozet kazananlara özel (kazandıktan sonra 15 gün).';
+    else if (req.query.theme_err === 'premium') error = 'Tema seçimi sadece ÖZEL ve Plus üyelere açık.';
+    res.render('profile', { ...data, ...(success ? { success } : {}), ...(error ? { error } : {}) });
   })
 );
 
@@ -52,6 +73,41 @@ app.post(
   })
 );
 
+app.post(
+  '/profile/update-socials',
+  requireUserPage,
+  asyncRoute(async (req, res) => {
+    const renderWith = async (extra) => {
+      const data = await buildOwnProfileData(req.session.userId, req.session.username);
+      return res.render('profile', { ...data, ...extra });
+    };
+    const socRes = sanitizeSocialLinks({
+      discord: req.body.discord,
+      twitch: req.body.twitch,
+      kick: req.body.kick,
+      instagram: req.body.instagram,
+    });
+    if (!socRes.ok) return renderWith({ error: socRes.error });
+
+    const songRes = sanitizeFavoriteSong({
+      url: req.body.favoriteSongUrl,
+      title: req.body.favoriteSongTitle,
+    });
+    if (!songRes.ok) return renderWith({ error: songRes.error });
+
+    try {
+      await users.updateProfileExtras(req.session.userId, {
+        socialLinks: socRes.socialLinks,
+        favoriteSong: songRes.favoriteSong,
+      });
+    } catch (e) {
+      console.error('Profil sosyal/şarkı kayıt hatası:', e && e.message);
+      return renderWith({ error: 'Sosyal bağlantılar kaydedilemedi. Veritabanı güncellemesi gerekebilir.' });
+    }
+    return renderWith({ success: 'Sosyal bağlantılar ve favori şarkın güncellendi.' });
+  })
+);
+
 // Kendi gönderdiğin bir anıyı (bekleyen ya da onaylı) sil (24 saat içinde
 // admin tarafından geri alınabilir durumda kalır).
 app.post(
@@ -81,18 +137,10 @@ app.post(
       awards.getRewardExpiry(req.session.userId),
     ]);
     const theme = (req.body.theme || '').toString().trim();
-    const renderWith = async (extra) => {
-      const data = await buildOwnProfileData(req.session.userId, req.session.username);
-      return res.render('profile', { ...data, ...extra });
-    };
 
     const allowed = allowedThemesFor(user, rewardExpiry);
     if (theme && !allowed.includes(theme)) {
-      return renderWith({
-        error: REWARD_THEMES.includes(theme)
-          ? 'Bu tema sadece haftalık rozet kazananlara özel (kazandıktan sonra 15 gün).'
-          : 'Tema seçimi sadece ÖZEL ve Plus üyelere açık.',
-      });
+      return res.redirect('/profile?theme_err=' + (REWARD_THEMES.includes(theme) ? 'reward' : 'premium'));
     }
 
     await users.updateTheme(user.id, theme || null);
@@ -100,7 +148,7 @@ app.post(
     req.session.theme = theme || null;
     req.session.themeRewardExpiry = rewardExpiry;
     req.session.themeCheckedAt = Date.now();
-    return renderWith({ success: theme ? 'Tema uygulandı.' : 'Varsayılan temaya dönüldü.' });
+    return res.redirect('/profile?theme_ok=' + (theme ? '1' : 'default'));
   })
 );
 
@@ -143,6 +191,7 @@ app.post(
 
     const oldPublicId = user && user.avatarPublicId;
     await users.setAvatar(user.id, { url, publicId });
+    if (req.session) req.session._avatarCache = { at: Date.now(), url };
     invalidateSnapshot();
     if (oldPublicId && oldPublicId !== publicId) {
       runInBackground('destroy-old-avatar', () => cloudinary.uploader.destroy(oldPublicId, { resource_type: 'image' }));
@@ -157,6 +206,7 @@ app.post(
   asyncRoute(async (req, res) => {
     const user = await users.findUserById(req.session.userId);
     await users.clearAvatar(req.session.userId);
+    if (req.session) req.session._avatarCache = { at: Date.now(), url: null };
     invalidateSnapshot();
     if (user && user.avatarPublicId) {
       runInBackground('destroy-avatar', () => cloudinary.uploader.destroy(user.avatarPublicId, { resource_type: 'image' }));
@@ -211,6 +261,39 @@ app.post(
     await users.setNameStyle(user.id, style);
     invalidateSnapshot();
     res.json({ ok: true, style });
+  })
+);
+
+// ---------- Discord Nitro Tarzı Profil Özelleştirme (tüm girişli üyelere açık) ----------
+app.post(
+  '/api/profile/customization',
+  requireUserApi,
+  customLimiter,
+  asyncRoute(async (req, res) => {
+    const user = await users.findUserById(req.session.userId);
+    if (!user) return res.status(401).json({ error: 'Hesap bulunamadı.', loginRequired: true });
+    if (user.banned) return res.status(403).json({ error: 'Hesabının işlem yetkisi kaldırılmış.' });
+
+    const check = sanitizeProfileCustomization(req.body, { cloudName: process.env.CLOUDINARY_CLOUD_NAME || '' });
+    if (!check.ok) return res.status(400).json({ error: check.error });
+
+    const prevBannerId = user.profileCustomization && user.profileCustomization.bannerPublicId;
+    const nextBannerId = check.customization.bannerPublicId;
+
+    try {
+      await users.updateProfileCustomization(user.id, check.customization);
+    } catch (e) {
+      console.error('Profil özelleştirme kayıt hatası:', e && e.message);
+      return res.status(503).json({ error: 'Profil özelleştirme kaydedilemedi. Veritabanı güncellemesi (017) gerekebilir.' });
+    }
+
+    if (prevBannerId && prevBannerId !== nextBannerId) {
+      runInBackground('destroy-old-banner', () =>
+        cloudinary.uploader.destroy(prevBannerId, { resource_type: 'image' })
+      );
+    }
+    invalidateSnapshot();
+    res.json({ ok: true, customization: check.customization });
   })
 );
 
@@ -272,5 +355,214 @@ app.get(
         createdAt: it.createdAt,
       }));
     res.json({ items: list });
+  })
+);
+
+// ---------- Hover Mini Profil Kartı & Takip ----------
+app.get(
+  '/api/users/:username/card',
+  asyncRoute(async (req, res) => {
+    const user = await users.findUserByUsername(req.params.username);
+    if (!user) return res.status(404).json({ error: 'Kullanıcı bulunamadı.' });
+    const viewerId = req.session && req.session.userId;
+    const isOwn = !!viewerId && viewerId === user.id;
+
+    const [snap, followersCount, following, isBlocked] = await Promise.all([
+      getSnapshot().catch(() => ({ items: [] })),
+      follows.countFollowers(user.id),
+      viewerId && !isOwn ? follows.isFollowing(viewerId, user.id) : Promise.resolve(false),
+      viewerId && !isOwn ? blocks.isBlocked(viewerId, user.id) : Promise.resolve(false),
+    ]);
+    const memoryCount = (snap.items || []).filter(
+      (i) => i.userId === user.id || (i.collaborator && i.collaborator.id === user.id)
+    ).length;
+    const pc = normalizeCustomization(user.profileCustomization);
+    res.set('Cache-Control', 'private, max-age=15');
+    res.json({
+      username: user.username,
+      displayName: pc.displayName || user.username,
+      avatarUrl: user.avatarUrl || null,
+      nameStyle: canStyleName(user) ? user.nameStyle : null,
+      bio: String(user.bio || '').slice(0, 140),
+      profileCustomization: pc,
+      statusLabel: statusLabelFor(pc.statusState),
+      memoryCount,
+      followersCount,
+      following,
+      isOwn,
+      isBlocked,
+    });
+  })
+);
+
+app.post(
+  '/api/users/:username/follow',
+  requireUserApi,
+  followLimiter,
+  asyncRoute(async (req, res) => {
+    const meId = req.session.userId;
+    const target = await users.findUserByUsername(req.params.username);
+    if (!target) return res.status(404).json({ error: 'Kullanıcı bulunamadı.' });
+    if (target.id === meId) return res.status(400).json({ error: 'Kendini takip edemezsin.' });
+
+    const [iBlocked, theyBlocked] = await Promise.all([
+      blocks.isBlocked(meId, target.id).catch(() => false),
+      blocks.isBlocked(target.id, meId).catch(() => false),
+    ]);
+    if (iBlocked || theyBlocked) {
+      return res.status(403).json({ error: 'Bu kullanıcı takip edilemez.' });
+    }
+
+    const r = await follows.toggle(meId, target.id);
+    if (r.following) {
+      notifyAsync(target.id, {
+        type: 'follow',
+        text: `${req.session.username} seni takip etmeye başladı`,
+        link: `/u/${encodeURIComponent(req.session.username)}`,
+        dedupeKey: `follow:${meId}:${target.id}`,
+      });
+    }
+    res.json({ ok: true, following: r.following, followersCount: r.followersCount, username: target.username });
+  })
+);
+
+// ---------- Aktif Oturumlar & Cihaz Yönetimi ----------
+app.get(
+  '/api/profile/sessions',
+  requireUserApi,
+  asyncRoute(async (req, res) => {
+    const uid = req.session.userId;
+    const rawRem = getCookie(req, REMEMBER_COOKIE);
+    const currentHash = rawRem ? sha256(rawRem) : null;
+    const [activeSessions, remembered] = await Promise.all([
+      sessionStore.listForUser(uid, req.sessionID),
+      rememberTokens.listForSubject('user', uid, currentHash),
+    ]);
+    const list = [
+      ...activeSessions.map((s) => ({
+        id: s.sid.slice(0, 12),
+        device: s.device,
+        lastActiveAt: s.lastActiveAt,
+        isCurrent: s.isCurrent,
+        kind: 'session',
+      })),
+      ...remembered
+        .filter((r) => !r.isCurrent)
+        .map((r) => ({
+          id: r.id,
+          device: r.device,
+          lastActiveAt: r.lastActiveAt,
+          isCurrent: false,
+          kind: 'remember',
+        })),
+    ];
+    res.set('Cache-Control', 'no-store');
+    res.json({ sessions: list });
+  })
+);
+
+app.post(
+  '/api/profile/sessions/revoke-others',
+  requireUserApi,
+  asyncRoute(async (req, res) => {
+    const uid = req.session.userId;
+    const rawRem = getCookie(req, REMEMBER_COOKIE);
+    const currentHash = rawRem ? sha256(rawRem) : null;
+    const [revSessions, revTokens] = await Promise.all([
+      sessionStore.destroyOthersForUser(uid, req.sessionID),
+      rememberTokens.removeOthersForSubject('user', uid, currentHash),
+    ]);
+    res.json({ ok: true, revoked: revSessions + revTokens });
+  })
+);
+
+// ---------- Tek Tıkla Anı Yedeği (.zip) ----------
+function guessExtFromUrl(url, type) {
+  try {
+    const p = new URL(url).pathname;
+    const m = p.match(/\.([a-zA-Z0-9]{2,5})$/);
+    if (m) return m[1].toLowerCase();
+  } catch {}
+  return type === 'video' ? 'mp4' : 'jpg';
+}
+
+app.get(
+  '/api/profile/export-memories',
+  requireUserApi,
+  exportZipLimiter,
+  asyncRoute(async (req, res) => {
+    const uid = req.session.userId;
+    const username = req.session.username || 'kullanici';
+    const myItems = await db.getItemsByUserId(uid);
+    const safeUser = username.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 24) || 'croshy';
+    const dateStamp = new Date().toISOString().slice(0, 10);
+
+    res.setHeader('Content-Type', 'application/zip');
+    res.setHeader('Content-Disposition', `attachment; filename="croshy-anilarim-${safeUser}-${dateStamp}.zip"`);
+    res.setHeader('Cache-Control', 'no-store');
+
+    const archive = archiver('zip', { zlib: { level: 5 } });
+    archive.on('error', (err) => {
+      console.error('ZIP yedek hatası:', err.message);
+      if (!res.headersSent) res.status(500).json({ error: 'Yedek oluşturulamadı.' });
+      else res.end();
+    });
+    archive.pipe(res);
+
+    const manifest = [];
+    const summaryLines = [
+      `CroShy Anı Yedeği — @${username}`,
+      `Oluşturulma: ${new Date().toISOString()}`,
+      `Toplam Anı: ${myItems.length}`,
+      '',
+    ];
+
+    for (const item of myItems) {
+      const d = new Date(item.createdAt || Date.now()).toISOString().slice(0, 10);
+      const shortId = String(item.id || '').slice(0, 8);
+      const media = Array.isArray(item.mediaItems) && item.mediaItems.length > 0
+        ? item.mediaItems
+        : [{ url: item.url, type: item.type }];
+      const comments = await social.listComments(item.id, 100).catch(() => []);
+      const files = [];
+
+      for (let idx = 0; idx < media.length; idx++) {
+        const m = media[idx];
+        if (!m || !m.url) continue;
+        const ext = guessExtFromUrl(m.url, m.type);
+        const fname = `medya/${d}_${shortId}_${idx + 1}.${ext}`;
+        try {
+          const resp = await fetch(m.url, { signal: AbortSignal.timeout(15000) });
+          if (resp.ok && resp.body) {
+            const nodeStream = typeof Readable.fromWeb === 'function' ? Readable.fromWeb(resp.body) : Readable.from(Buffer.from(await resp.arrayBuffer()));
+            archive.append(nodeStream, { name: fname });
+            files.push(fname);
+          }
+        } catch (e) {
+          console.error('ZIP medya indirme atlandı:', m.url, e.message);
+        }
+      }
+
+      manifest.push({
+        id: item.id,
+        date: d,
+        status: item.status,
+        archived: !!item.archivedAt,
+        caption: item.caption || '',
+        tags: item.tags || [],
+        files,
+        commentsCount: comments.length,
+        comments: comments.map((c) => ({ body: c.body, audioUrl: c.audioUrl || null, createdAt: c.createdAt })),
+      });
+
+      summaryLines.push(`[${d}] (${item.status}${item.archivedAt ? ', arşivli' : ''}) ${item.caption || '(açıklamasız)'}`);
+      if (item.tags && item.tags.length) summaryLines.push(`  Etiketler: ${item.tags.map((t) => '#' + t).join(' ')}`);
+      if (files.length) summaryLines.push(`  Dosyalar: ${files.join(', ')}`);
+      summaryLines.push('');
+    }
+
+    archive.append(JSON.stringify({ username, exportedAt: new Date().toISOString(), count: manifest.length, memories: manifest }, null, 2), { name: 'anilarim.json' });
+    archive.append(summaryLines.join('\n'), { name: 'ozet.txt' });
+    await archive.finalize();
   })
 );

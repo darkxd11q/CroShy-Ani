@@ -22,14 +22,24 @@ function refreshSnapshot() {
       social.commentCountsAll().catch(() => ({})),
       social.reactionCountsAll().catch(() => ({})),
     ]);
-    const list = items.map(({ ip: _ip, ...rest }) => ({
-      ...rest,
-      likes: likeCounts[rest.id] || 0,
-      commentCount: commentCounts[rest.id] || 0,
-      topReactions: topReactions(reactionCounts[rest.id], 2, social.EMOJIS),
-      uploaderAvatar: (avatarMap[rest.uploaderName] || {}).avatarUrl || null,
-      uploaderStyle: (avatarMap[rest.uploaderName] || {}).nameStyle || null,
-    }));
+    const now = Date.now();
+    const visibleItems = items.filter((i) => db.isPublishedNow(i, now) && !db.isArchived(i));
+    const collabIds = [...new Set(visibleItems.filter((i) => i.collaboratorId && i.collabStatus === 'accepted').map((i) => i.collaboratorId))];
+    const collabUsers = collabIds.length > 0 ? await users.getUsersByIds(collabIds).catch(() => ({})) : {};
+    const list = visibleItems.map(({ ip: _ip, ...rest }) => {
+      const cu = rest.collaboratorId && rest.collabStatus === 'accepted' ? collabUsers[rest.collaboratorId] : null;
+      return {
+        ...rest,
+        likes: likeCounts[rest.id] || 0,
+        commentCount: commentCounts[rest.id] || 0,
+        topReactions: topReactions(reactionCounts[rest.id], 2, social.EMOJIS),
+        uploaderAvatar: (avatarMap[rest.uploaderName] || {}).avatarUrl || null,
+        uploaderStyle: (avatarMap[rest.uploaderName] || {}).nameStyle || null,
+        collaborator: cu
+          ? { id: cu.id, username: cu.username, avatarUrl: cu.avatarUrl || null, nameStyle: cu.nameStyle || null }
+          : null,
+      };
+    });
     cache = { at: Date.now(), items: list, byId: new Map(list.map((i) => [i.id, i])) };
     return cache;
   })().finally(() => {

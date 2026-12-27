@@ -7,7 +7,7 @@ const ejs = require('ejs');
 const { JSDOM } = require('jsdom');
 const app = require('../src/app');
 const activeUsers = require('../src/activeUsers');
-const { LATEST } = require('../src/releases');
+const { RELEASES, LATEST } = require('../src/releases');
 
 const ROOT = path.join(__dirname, '..');
 
@@ -192,15 +192,14 @@ test('admin paneli: onay bekleyen karusel gönderisinin TÜM fotoğrafları gör
 });
 
 test('Neler Yeni (src/releases.js): kullanıcıya yönelik yenilikler yer alır; admin ve tasarım/AI slop değişikliği yazılmaz', () => {
-  const fullText = [
-    LATEST.title,
-    LATEST.subtitle,
-    ...LATEST.slides.flatMap((s) => [s.title, s.text, ...(s.bullets || [])]),
-  ]
-    .join(' ')
-    .toLocaleLowerCase('tr');
+  const relB = RELEASES.find((r) => r.id === '2026-12-b');
+  assert.ok(relB, '2026-12-b sürüm notu korunmalı');
+  const fullTextOf = (rel) =>
+    [rel.title, rel.subtitle, ...rel.slides.flatMap((s) => [s.title, s.text, ...(s.bullets || [])])]
+      .join(' ')
+      .toLocaleLowerCase('tr');
 
-  assert.equal(LATEST.id, '2026-12-b');
+  const fullText = fullTextOf(relB);
   const required = [
     'liderlik tablosu',
     '/liderler',
@@ -218,10 +217,12 @@ test('Neler Yeni (src/releases.js): kullanıcıya yönelik yenilikler yer alır;
     assert.ok(fullText.includes(needle), 'Neler Yeni eksik madde: ' + needle);
   }
 
-  // Tasarım / AI slop ve admin paneli güncellemeleri Neler Yeni'de yer almamalı
+  // Tasarım / AI slop ve admin paneli güncellemeleri Neler Yeni'de yer almamalı (eski ve güncel sürümde)
   const forbidden = ['ai slop', 'oval', 'elips', 'border-radius', 'hap şekl', 'admin', 'yönetim'];
-  for (const bad of forbidden) {
-    assert.ok(!fullText.includes(bad), 'Neler Yeni bu ifadeyi içermemeli: ' + bad);
+  for (const target of [fullText, fullTextOf(LATEST)]) {
+    for (const bad of forbidden) {
+      assert.ok(!target.includes(bad), 'Neler Yeni bu ifadeyi içermemeli: ' + bad);
+    }
   }
 });
 

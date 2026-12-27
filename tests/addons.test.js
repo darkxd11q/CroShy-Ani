@@ -125,7 +125,7 @@ test('memory.ejs komşular, benzer anılar, hikâye kartı ve büyütme düğmel
     relatedMemories: [{ id: 'm9', url: 'https://res.cloudinary.com/c/image/upload/9.jpg', type: 'image', uploaderName: 'ayse', caption: 'benzer', likes: 3 }],
   });
   assert.ok(html.includes('id="navPrevMemory"') && html.includes('id="navNextMemory"'));
-  assert.ok(html.includes('id="storyCardBtn"') && html.includes('id="zoomMediaBtn"'));
+  assert.ok(html.includes('id="storyCardBtn"') && html.includes('id="memoryMoreBtn"') && !html.includes('id="zoomMediaBtn"'));
   assert.ok(html.includes('id="relatedMemories"') && html.includes('Benzer Anılar'));
   assert.ok(html.includes('/js/story-card.js'));
 });
@@ -134,7 +134,7 @@ test('leaderboard.ejs, story-card.js, medya filtresi ve yukarı çık düğmesi 
   const lb = fs.readFileSync(path.join(root, 'views', 'leaderboard.ejs'), 'utf8');
   assert.ok(lb.includes('id="lbPodium"') && lb.includes('/js/leaderboard.js') && lb.includes('croshymc') && lb.includes('crofasulye'));
   const idx = fs.readFileSync(path.join(root, 'public', 'index.html'), 'utf8');
-  assert.ok(idx.includes('id="mediaFilter"') && idx.includes('id="communityPulse"') && idx.includes('id="scrollTopBtn"') && idx.includes('/liderler'));
+  assert.ok(idx.includes('id="mediaFilter"') && idx.includes('id="communityPulse"') && idx.includes('id="scrollTopBtn"') && idx.includes('/leaderboard'));
   const sc = fs.readFileSync(path.join(root, 'public', 'js', 'story-card.js'), 'utf8');
   assert.ok(sc.includes('CroshyStoryCard') && sc.includes('/cdn/'));
 });

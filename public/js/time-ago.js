@@ -1,5 +1,5 @@
 // Instagram tarzı göreceli zaman. TEK kaynak: tarayıcıda window.CroshyTime, Node'da src/lib/time.js üzerinden kullanılır.
-//   < 60 sn -> "az önce" · < 60 dk -> "5d" · < 24 sa -> "3s" · < 7 gün -> "2g" · < 4 hafta -> "3h"
+//   < 60 sn -> "az önce" · < 60 dk -> "5d" · < 24 sa -> "3s" · < 7 gün -> "2g" · < 4 hafta -> "3 hf"
 //   daha eskisi -> "12 Kas" (farklı yıldaysa "12 Kas 2025"). Gün/ay/yıl Türkiye saatine göredir (sunucu ve tarayıcı aynı sonucu verir).
 (function (root) {
   const TR_OFFSET = 3 * 60 * 60 * 1000;
@@ -19,7 +19,7 @@
     const day = Math.floor(hr / 24);
     if (day < 7) return day + 'g';
     const wk = Math.floor(day / 7);
-    if (wk < 4) return wk + 'h';
+    if (wk < 4) return wk + ' hf';
     const d = new Date(t + TR_OFFSET);
     const n = new Date(now + TR_OFFSET);
     const base = d.getUTCDate() + ' ' + MONTHS[d.getUTCMonth()];

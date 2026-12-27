@@ -30,12 +30,12 @@ test('göreceli zaman: "az önce" / dakika "d" / saat "s" sınırları', () => {
   assert.equal(rel(ago(23 * HOUR + 59 * MIN), NOW), '23s');
 });
 
-test('göreceli zaman: gün "g" (<7) ve hafta "h" (<4 hafta) sınırları', () => {
+test('göreceli zaman: gün "g" (<7) ve hafta "hf" (<4 hafta) sınırları', () => {
   assert.equal(rel(ago(24 * HOUR), NOW), '1g');
   assert.equal(rel(ago(6 * DAYMS + 23 * HOUR), NOW), '6g');
-  assert.equal(rel(ago(7 * DAYMS), NOW), '1h');
-  assert.equal(rel(ago(14 * DAYMS), NOW), '2h');
-  assert.equal(rel(ago(27 * DAYMS + 23 * HOUR), NOW), '3h');
+  assert.equal(rel(ago(7 * DAYMS), NOW), '1 hf');
+  assert.equal(rel(ago(14 * DAYMS), NOW), '2 hf');
+  assert.equal(rel(ago(27 * DAYMS + 23 * HOUR), NOW), '3 hf');
 });
 
 test('göreceli zaman: 4 haftadan eskisi "12 Kas" (aynı yıl) ya da "12 Kas 2025" (farklı yıl)', () => {

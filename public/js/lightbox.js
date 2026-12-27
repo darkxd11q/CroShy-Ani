@@ -1,14 +1,19 @@
-// Anıyı büyütür. Erişilebilir: odak yönetimi, Esc ile kapanma, Tab tuzağı, ARIA.
+// Anıyı büyütür. Erişilebilir: odak yönetimi, Esc ile kapanma, Tab tuzağı, ARIA, swipe, 2x yakınlaştırma.
 let lastFocus = null;
 let lbSlides = [];
 let lbIndex = 0;
 let lbCaption = '';
+let lbClearTimer = null;
 
 function lbCloudImg(url, width) {
+  const s = String(url || '');
+  if (!s || s.startsWith('/cdn/')) return s;
   const m = '/upload/';
-  const i = String(url).indexOf(m);
-  if (i < 0 || !/\/image\/upload\//.test(url) || /\.gif($|\?)/i.test(url)) return url;
-  return url.slice(0, i + m.length) + 'f_auto,q_auto,w_' + width + ',c_limit/' + url.slice(i + m.length);
+  const i = s.indexOf(m);
+  if (i < 0 || !/\/image\/upload\//.test(s) || /\.gif($|\?)/i.test(s)) return s;
+  const after = s.slice(i + m.length);
+  if (/^(?:f_auto|q_auto)[^/]*\//.test(after)) return s;
+  return s.slice(0, i + m.length) + 'f_auto,q_auto,w_' + width + ',c_limit/' + after;
 }
 
 function ensureLightbox() {
@@ -22,7 +27,11 @@ function ensureLightbox() {
   overlay.setAttribute('aria-label', 'Anı görüntüleyici');
   overlay.innerHTML = `
     <div class="lightbox-content">
-      <button type="button" class="lightbox-close" aria-label="Kapat">✕</button>
+      <div class="lightbox-tools">
+        <button type="button" class="lightbox-tool-btn lightbox-zoom" aria-label="Yakınlaştır" title="2x Yakınlaştır"><svg class="ui-ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5M11 8v6M8 11h6"/></svg></button>
+        <a class="lightbox-tool-btn lightbox-open-orig" target="_blank" rel="noopener noreferrer" aria-label="Orijinali yeni sekmede aç" title="Orijinali aç">↗</a>
+        <button type="button" class="lightbox-close" aria-label="Kapat">✕</button>
+      </div>
       <button type="button" class="lightbox-nav lightbox-prev" aria-label="Önceki medya" hidden>‹</button>
       <button type="button" class="lightbox-nav lightbox-next" aria-label="Sonraki medya" hidden>›</button>
       <span class="lightbox-counter" hidden></span>
@@ -31,6 +40,42 @@ function ensureLightbox() {
     </div>
   `;
   document.body.appendChild(overlay);
+
+  const content = overlay.querySelector('.lightbox-content');
+  const zoomBtn = overlay.querySelector('.lightbox-zoom');
+  const toggleZoom = () => {
+    const img = overlay.querySelector('.lightbox-media img');
+    if (!img) return;
+    const zoomed = img.classList.toggle('is-zoomed');
+    if (zoomBtn) {
+      zoomBtn.setAttribute('aria-pressed', zoomed ? 'true' : 'false');
+      zoomBtn.title = zoomed ? 'Küçült' : '2x Yakınlaştır';
+    }
+  };
+  if (zoomBtn) zoomBtn.addEventListener('click', (e) => { e.stopPropagation(); toggleZoom(); });
+  overlay.querySelector('.lightbox-media').addEventListener('dblclick', (e) => {
+    if (e.target && e.target.tagName === 'IMG') toggleZoom();
+  });
+
+  // Dokunmatik kaydırma (swipe) ile karusel slayt geçişi
+  let touchStartX = 0;
+  let touchStartY = 0;
+  content.addEventListener('touchstart', (e) => {
+    if (e.touches && e.touches[0]) {
+      touchStartX = e.touches[0].clientX;
+      touchStartY = e.touches[0].clientY;
+    }
+  }, { passive: true });
+  content.addEventListener('touchend', (e) => {
+    if (lbSlides.length <= 1 || !e.changedTouches || !e.changedTouches[0]) return;
+    const img = overlay.querySelector('.lightbox-media img');
+    if (img && img.classList.contains('is-zoomed')) return;
+    const dx = e.changedTouches[0].clientX - touchStartX;
+    const dy = e.changedTouches[0].clientY - touchStartY;
+    if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy)) {
+      stepLightbox(dx < 0 ? 1 : -1);
+    }
+  }, { passive: true });
 
   overlay.addEventListener('click', (e) => {
     if (e.target === overlay) closeLightbox();
@@ -78,10 +123,23 @@ function paintLightboxSlide(overlay) {
   const prevBtn = overlay.querySelector('.lightbox-prev');
   const nextBtn = overlay.querySelector('.lightbox-next');
   const counter = overlay.querySelector('.lightbox-counter');
+  const zoomBtn = overlay.querySelector('.lightbox-zoom');
+  const openOrig = overlay.querySelector('.lightbox-open-orig');
   const cur = lbSlides[lbIndex] || lbSlides[0];
   if (!cur) return;
 
   media.textContent = '';
+  if (zoomBtn) {
+    zoomBtn.hidden = cur.type === 'video';
+    zoomBtn.setAttribute('aria-pressed', 'false');
+    zoomBtn.title = '2x Yakınlaştır';
+  }
+  if (openOrig) {
+    const okHref = typeof cur.url === 'string' && /^(?:https?:\/\/|\/)/.test(cur.url);
+    openOrig.hidden = !okHref;
+    if (okHref) openOrig.href = cur.url;
+  }
+
   if (cur.type === 'video') {
     const v = document.createElement('video');
     v.src = cur.url;
@@ -115,6 +173,10 @@ function stepLightbox(delta) {
 }
 
 function openLightbox({ id, url, type, uploaderName, caption, slides, index }, opener) {
+  if (lbClearTimer) {
+    clearTimeout(lbClearTimer);
+    lbClearTimer = null;
+  }
   const overlay = ensureLightbox();
   const meta = overlay.querySelector('.lightbox-meta');
   lastFocus = opener || document.activeElement;
@@ -141,9 +203,18 @@ function openLightbox({ id, url, type, uploaderName, caption, slides, index }, o
 function closeLightbox() {
   const overlay = document.getElementById('lightbox');
   if (!overlay) return;
+  const playingVid = overlay.querySelector('.lightbox-media video');
+  if (playingVid) {
+    try { playingVid.pause(); } catch {}
+  }
+  const zoomedImg = overlay.querySelector('.lightbox-media img.is-zoomed');
+  if (zoomedImg) zoomedImg.classList.remove('is-zoomed');
   overlay.classList.remove('open');
   document.body.classList.remove('lb-lock');
-  setTimeout(() => {
+  if (lbClearTimer) clearTimeout(lbClearTimer);
+  lbClearTimer = setTimeout(() => {
+    lbClearTimer = null;
+    if (overlay.classList.contains('open')) return;
     const media = overlay.querySelector('.lightbox-media');
     if (media) media.textContent = '';
   }, 300);

@@ -21,6 +21,7 @@ const redeemCodes = require('../redeemCodes');
 const awards = require('../awards');
 const feedback = require('../feedback');
 const settings = require('../settings');
+const { parseUserAgent } = require('./lib/deviceUa');
 const {
   safeStringEqual,
   verifyPassword,
@@ -229,9 +230,10 @@ function getCookie(req, name) {
 // zorunda kalmaz — bu, admin/kullanıcı girişindeki en büyük gecikme
 // kaynağıydı. Arka plan yazması başarısız olsa bile giriş etkilenmez;
 // tek sonucu o oturum için "beni hatırla"nın çalışmaması olur.
-function issueRememberCookie(res, { subjectType, subjectId, username, role, raw: givenRaw, skipInsert }) {
+function issueRememberCookie(res, { subjectType, subjectId, username, role, raw: givenRaw, skipInsert, deviceInfo }, req) {
   const raw = givenRaw || crypto.randomBytes(32).toString('hex');
   const tokenHash = sha256(raw);
+  const dev = deviceInfo || (req && req.headers ? parseUserAgent(req.headers['user-agent']) : '');
 
   // SameSite=Lax: Discord/Twitch/YouTube gibi dış bir bağlantıdan gelen İLK sayfa açılışında da
   // hatırlanan kullanıcı doğrudan girer (Strict olsaydı çerez o ilk istekte gönderilmezdi).
@@ -254,6 +256,7 @@ function issueRememberCookie(res, { subjectType, subjectId, username, role, raw:
       role: role || null,
       createdAt: Date.now(),
       expiresAt: Date.now() + REMEMBER_MS,
+      deviceInfo: dev,
     })
     .catch((e) => console.error('remember token oluşturma hatası (arka plan):', e.message));
 }
@@ -563,9 +566,10 @@ async function buildOwnProfileData(userId, username) {
   const blocks = require('../blocks');
   const { getSnapshot } = require('./snapshot');
   const { computeProfileLevel } = require('./lib/communityStats');
-  const [user, myItems, globalSettings, rewardExpiry, nameChange, recoveryUnused, likedRows, snap, blockedIds] = await Promise.all([
+  const { normalizeCustomization, PROFILE_STUDIO_CATALOG, statusLabelFor } = require('./lib/profileCustomization');
+  const [user, myItems, globalSettings, rewardExpiry, nameChange, recoveryUnused, likedRows, snap, blockedIds, todayCount] = await Promise.all([
     users.findUserById(userId),
-    db.getItemsByUserId(userId),
+    db.getItemsByUserOrCollab(userId),
     getSettingsSafe(),
     awards.getRewardExpiry(userId),
     users.getNameChangeInfo(userId),
@@ -573,6 +577,7 @@ async function buildOwnProfileData(userId, username) {
     likes.listLikedItemsForIp('u:' + userId, 100).catch(() => []),
     getSnapshot().catch(() => ({ byId: new Map() })),
     blocks.getBlockedIds(userId),
+    logs.countToday('u:' + userId).catch(() => 0),
   ]);
 
   const approvedItems = myItems.filter((i) => i.status === 'approved');
@@ -585,28 +590,46 @@ async function buildOwnProfileData(userId, username) {
   const totalLikes = approvedItems.reduce((sum, i) => sum + likeFor(i.id), 0);
   const profileLevel = computeProfileLevel(approvedItems, totalLikes);
   const limits = effectiveLimitsFor(user, globalSettings);
+  const remainingToday = limits.unlimited ? null : Math.max(0, limits.dailyLimit - todayCount);
   const allowedThemes = allowedThemesFor(user, rewardExpiry);
   const likedItems = (likedRows || [])
     .map((r) => byId.get(r.itemId))
     .filter((it) => it && !blockedIds.has(it.userId));
 
-  const items = myItems.map((i) => ({ ...i, likes: i.status === 'approved' ? likeFor(i.id) : 0 }));
+  const allItems = myItems.map((i) => ({
+    ...i,
+    isCollab: !!(i.collaboratorId && i.collabStatus === 'accepted'),
+    isOwnedByMe: i.userId === userId,
+    likes: i.status === 'approved' ? likeFor(i.id) : 0,
+  }));
+  const items = allItems.filter((i) => !db.isArchived(i));
+  const archivedItems = allItems.filter((i) => i.isOwnedByMe && db.isArchived(i));
 
   return {
+    userId,
     username,
     bio: user ? user.bio : '',
+    socialLinks: (user && user.socialLinks) || {},
+    favoriteSong: (user && user.favoriteSong) || null,
+    profileCustomization: normalizeCustomization(user && user.profileCustomization),
+    PROFILE_STUDIO_CATALOG,
+    statusLabelFor,
     badges: user ? user.badges : [],
     BADGE_INFO,
     BADGE_ORDER,
     createdAt: user ? user.createdAt : null,
-    totalCount: myItems.length,
-    approvedCount: approvedItems.length,
+    totalCount: items.length,
+    approvedCount: approvedItems.filter((i) => !db.isArchived(i)).length,
     pendingCount,
     totalLikes,
     profileLevel,
     items,
+    archivedItems,
+    archivedCount: archivedItems.length,
     likedItems,
     limits,
+    todayCount,
+    remainingToday,
     premium: !!limits.premium,
     theme: user ? user.theme : null,
     allowedThemes,

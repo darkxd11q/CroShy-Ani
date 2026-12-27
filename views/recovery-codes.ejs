@@ -14,6 +14,7 @@
 <script src="/js/cdn-fallback.js"></script>
 <script src="/js/pwa.js" defer></script>
 <script src="/js/toast.js"></script>
+<script src="/js/icons.js"></script>
 <script src="/js/whats-new.js" defer></script>
 </head>
 <body>
@@ -58,7 +59,7 @@
               <circle cx="14" cy="14" r="3.6" fill="none" stroke="white" stroke-width="1.8"/>
               <circle cx="18.3" cy="9.7" r="1.1" fill="white"/>
             </svg>
-            Instagram
+            Instagram (@croshymc)
           </a>
           <a href="https://www.instagram.com/crofasulye/" target="_blank" rel="noopener" class="social-menu-item">
             <svg class="social-icon" viewBox="0 0 28 28" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -68,39 +69,39 @@
               <circle cx="14" cy="14" r="3.6" fill="none" stroke="white" stroke-width="1.8"/>
               <circle cx="18.3" cy="9.7" r="1.1" fill="white"/>
             </svg>
-            Instagram 2
+            Instagram (@crofasulye)
           </a>
           <a href="https://bynogame.com/destekle/croshy" target="_blank" rel="noopener" class="social-menu-item">
-            <img class="social-icon wordmark" src="/img/social-bynogame.png" alt="" />
+            <svg class="social-icon" viewBox="0 0 28 28" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+              <rect width="28" height="28" rx="7" fill="#1f1a33" stroke="rgba(255,255,255,0.16)" stroke-width="1"/>
+              <path d="M14 20.6s-5.7-3.6-7.6-7.2C5.1 10.9 6.6 8.2 9.3 8.2c1.6 0 2.7.8 3.2 1.8.6-1 1.7-1.8 3.2-1.8 2.7 0 4.2 2.7 2.9 5.2-1.9 3.6-7.6 7.2-7.6 7.2Z" fill="#ec4899" stroke="#f9a8d4" stroke-width="1.1" stroke-linejoin="round"/>
+            </svg>
             Bağış Yap
           </a>
         </div>
       </div>
-      <a href="/upload" class="btn small">Anı Ekle</a>
-      <form method="POST" action="/logout" style="margin:0;">
-        <button type="submit" class="btn small">Çıkış Yap</button>
-      </form>
-      <a href="/" class="btn ghost">← Ana Sayfa</a>
     </nav>
   </header>
 
-  <main class="upload-wrap" style="max-width: 560px;">
-    <span class="eyebrow">Hesap güvenliği</span>
-    <div class="upload-card" style="margin-top: 14px;">
-      <h1 style="font-family:var(--font-head); font-size:1.5rem; margin:0 0 8px;">🔑 Kurtarma kodların</h1>
+  <main class="upload-wrap recovery-wrap" style="max-width: 560px;">
+    <div class="upload-card recovery-card">
+      <div class="recovery-eyebrow-wrap"><span class="eyebrow">Hesap güvenliği</span></div>
+      <h1 class="recovery-heading"><svg class="ui-ico" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M17 6l3 3M14 9l2 2"/></svg> Kurtarma kodların</h1>
       <p class="profile-section-sub">Şifreni unutursan bu kodlardan biriyle <strong>kendi başına</strong> sıfırlayabilirsin (e-posta gerekmez). Her kod yalnızca <strong>bir kez</strong> çalışır.</p>
-      <div class="recovery-warn">⚠️ Bu kodlar <strong>bir daha gösterilmeyecek</strong>. Güvenli bir yere kaydet (şifre yöneticin, not defterin…).</div>
+      <div class="recovery-warn">Bu kodlar <strong>bir daha gösterilmeyecek</strong>. Güvenli bir yere kaydet (şifre yöneticin, not defterin…).</div>
       <ol class="recovery-list" id="recoveryList">
         <% codes.forEach(function(c) { %><li><code><%= c %></code></li><% }) %>
       </ol>
       <div class="recovery-actions">
-        <button type="button" class="btn small" id="copyCodes">📋 Kopyala</button>
-        <button type="button" class="btn small" id="downloadCodes">⬇️ .txt indir</button>
+        <button type="button" class="btn small" id="copyCodes"><svg class="ui-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg> Kopyala</button>
+        <button type="button" class="btn small" id="downloadCodes"><svg class="ui-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg> .txt indir</button>
       </div>
-      <label class="remember-row" style="margin:16px 0 12px;"><input type="checkbox" id="savedCheck" /> <span>Kodları güvenli bir yere kaydettim</span></label>
-      <a class="btn primary" id="continueBtn" href="<%= nextUrl %>" aria-disabled="true" style="width:100%; justify-content:center; opacity:.45; pointer-events:none;">Devam et</a>
+      <label class="remember-row recovery-check-row"><input type="checkbox" class="recovery-checkbox" id="savedCheck" /> <span>Kodları güvenli bir yere kaydettim</span></label>
+      <a class="btn primary recovery-continue" id="continueBtn" href="<%= nextUrl %>" aria-disabled="true">Devam et</a>
     </div>
   </main>
+
+  <footer class="site">CroShy Anı<span class="footer-links"> · <a href="/gizlilik">Gizlilik</a> · <a href="/kosullar">Şartlar</a> · <a href="/cerezler">Çerezler</a></span></footer>
 
   <script src="/js/social-menu.js"></script>
   <script src="/js/auth-nav.js"></script>

@@ -14,13 +14,52 @@
     ocean: 'linear-gradient(90deg,#22d3ee,#3b82f6,#8b5cf6)',
     mint: 'linear-gradient(90deg,#34d399,#a3e635,#fde047)',
   };
+  const PRESET_STOPS = {
+    sunrise: ['#f97316', '#ec4899', '#a855f7'],
+    ocean: ['#22d3ee', '#3b82f6', '#8b5cf6'],
+    mint: ['#34d399', '#a3e635', '#fde047'],
+  };
   const HEX = /^#[0-9a-fA-F]{6}$/;
+
+  function hexToRgb(h) {
+    const n = parseInt(h.slice(1), 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+  function rgbToHex(r, g, b) {
+    return (
+      '#' +
+      [r, g, b]
+        .map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0'))
+        .join('')
+    );
+  }
+  function sampleGradient(stops, count) {
+    if (!stops || !stops.length) return [];
+    const out = [];
+    const maxSeg = stops.length - 1;
+    for (let i = 0; i < count; i++) {
+      const t = count <= 1 ? 0 : i / (count - 1);
+      const pos = t * maxSeg;
+      const idx = Math.min(maxSeg - 1, Math.floor(pos));
+      const frac = pos - idx;
+      const a = hexToRgb(stops[idx]);
+      const b = hexToRgb(stops[idx + 1] || stops[idx]);
+      out.push(rgbToHex(a[0] + (b[0] - a[0]) * frac, a[1] + (b[1] - a[1]) * frac, a[2] + (b[2] - a[2]) * frac));
+    }
+    return out;
+  }
 
   let mode = style && style.type ? style.type : 'none';
   let presetId = style && style.type === 'preset' ? style.id : null;
+  const initPresetColors = mode === 'preset' && PRESET_STOPS[presetId] ? sampleGradient(PRESET_STOPS[presetId], chars.length) : null;
   const colors = chars.map((_, i) =>
-    style && style.type === 'letters' && HEX.test((style.colors || [])[i] || '') ? style.colors[i] : '#ffffff'
+    initPresetColors
+      ? initPresetColors[i]
+      : style && style.type === 'letters' && HEX.test((style.colors || [])[i] || '')
+        ? style.colors[i]
+        : '#ffffff'
   );
+  const letterInputs = [];
 
   const preview = document.getElementById('namePreview');
   const lettersBox = document.getElementById('nameLetters');
@@ -65,6 +104,7 @@
     });
     const span = document.createElement('span');
     span.textContent = ch === ' ' ? '␣' : ch;
+    letterInputs.push(input);
     wrap.append(input, span);
     lettersBox.appendChild(wrap);
   });
@@ -74,9 +114,20 @@
       if (b.dataset.preset === 'none') {
         mode = 'none';
         presetId = null;
+        chars.forEach((_, i) => {
+          colors[i] = '#ffffff';
+          if (letterInputs[i]) letterInputs[i].value = '#ffffff';
+        });
       } else {
         mode = 'preset';
         presetId = b.dataset.preset;
+        if (PRESET_STOPS[presetId]) {
+          const sampled = sampleGradient(PRESET_STOPS[presetId], chars.length);
+          sampled.forEach((hex, i) => {
+            colors[i] = hex;
+            if (letterInputs[i]) letterInputs[i].value = hex;
+          });
+        }
       }
       renderPreview();
     });

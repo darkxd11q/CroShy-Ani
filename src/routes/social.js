@@ -1,15 +1,18 @@
 // Anı sayfası (/m/:id), yorumlar (yanıt zinciri + sabitleme), emoji tepkileri ve rastgele anı.
 const core = require('../core');
-const { app, asyncRoute, requireUserApi, createRateLimiter, db, users, likes, renderNameHtml, ROOT } = core;
+const { SAFE_CLOUD_URL, app, asyncRoute, requireUserApi, createRateLimiter, db, users, likes, viewsStore, renderNameHtml, ROOT } = core;
 const path = require('path');
 const social = require('../../social');
 const { notifyAsync, runInBackground } = require('../notify');
 const { renderRich, extractMentions } = require('../lib/richtext');
 const { cloudImg, videoPoster } = require('../lib/cloud');
-const { getSnapshot, invalidateSnapshot } = require('../snapshot');
+const { getSnapshot, invalidateSnapshot, seenKeyFor } = require('../snapshot');
 const { buildThread, countThread } = require('../lib/threads');
 const { findRelatedMemories, findNeighborMemories } = require('../lib/related');
+const { normalizeCustomization } = require('../lib/profileCustomization');
+const typingStore = require('../lib/typing');
 const blocks = require('../../blocks');
+const photoTags = require('../../photoTags');
 
 app.locals.renderRich = renderRich;
 app.locals.formatRelativeTime = require('../lib/time').formatRelativeTime;
@@ -20,10 +23,13 @@ const commentLimiter = createRateLimiter({ windowMs: 10 * 60 * 1000, max: 20, me
 const reactLimiter = createRateLimiter({ windowMs: 10 * 60 * 1000, max: 120, message: 'Çok fazla tepki verdin. Biraz bekle.' });
 const likersLimiter = createRateLimiter({ windowMs: 60 * 1000, max: 90, message: 'Çok fazla istek. Biraz bekle.' });
 const commentLikeLimiter = createRateLimiter({ windowMs: 10 * 60 * 1000, max: 120, message: 'Çok fazla beğeni işlemi yaptın. Biraz bekle.' });
+const typingLimiter = createRateLimiter({ windowMs: 60 * 1000, max: 120, message: 'Çok fazla istek.' });
+const VOICE_MAX_DURATION_SEC = 15;
 
 function viewer(req) {
   return {
     id: req.session && req.session.userId,
+    isAdmin: !!(req.session && req.session.isAdmin),
     isSuper: !!(req.session && req.session.isAdmin && req.session.adminRole === 'superadmin'),
   };
 }
@@ -47,8 +53,10 @@ async function serializeComments(rows, v, ownerId) {
       username: name,
       avatarUrl: a ? a.avatarUrl : null,
       nameHtml: renderNameHtml(name, a && a.nameStyle),
-      bodyHtml: renderRich(r.body),
-      body: r.body, // düzenleme kutusunu doldurmak için ham metin
+      bodyHtml: r.body ? renderRich(r.body) : '',
+      body: r.body || '', // düzenleme kutusunu doldurmak için ham metin
+      audioUrl: r.audioUrl || null,
+      audioDurationSec: r.audioDurationSec || null,
       createdAt: r.createdAt,
       likes: likeInfo.counts[r.id] || 0,
       likedByMe: likeInfo.mine.has(r.id),
@@ -71,50 +79,90 @@ app.get(
       db.getItemById(req.params.id),
       v.id ? blocks.getBlockedIds(v.id) : Promise.resolve(new Set()),
     ]);
-    // Taslaklar kimseye (sahibine bile) anı sayfası olarak açılmaz; engellenen kullanıcının anısı engelleyene gösterilmez
+    // Taslaklar kimseye (sahibine bile) anı sayfası olarak açılmaz; engellenen kullanıcının veya ortağın anısı engelleyene gösterilmez
     const isOwnerBlocked = !!(item && item.userId && blockedIds.has(item.userId));
-    const allowed = item && !isOwnerBlocked && item.status !== 'draft' && (item.status === 'approved' || v.isSuper || (v.id && v.id === item.userId));
+    const isCollabBlocked = !!(item && item.collaboratorId && item.collabStatus === 'accepted' && blockedIds.has(item.collaboratorId));
+    const isCollaborator = !!(item && v.id && item.collaboratorId === v.id && (item.collabStatus === 'pending' || item.collabStatus === 'accepted'));
+    const isScheduledFuture = !!(item && !db.isPublishedNow(item));
+    const canSeeScheduled = !isScheduledFuture || v.isSuper || (!!v.id && item.userId === v.id) || isCollaborator;
+    const isArchived = !!(item && db.isArchived(item));
+    const canSeeArchived = !isArchived || v.isSuper || (!!v.id && item.userId === v.id);
+    const allowed = item && !isOwnerBlocked && !isCollabBlocked && item.status !== 'draft' && canSeeScheduled && canSeeArchived && (item.status === 'approved' || v.isSuper || (v.id && v.id === item.userId) || isCollaborator);
     if (!allowed) return res.status(404).sendFile(path.join(ROOT, 'public', '404.html'));
 
-    const [owner, likeTotal, likedSet, reactions, commentRows, me, snap] = await Promise.all([
-      item.userId ? users.getUsersByIds([item.userId]) : Promise.resolve({}),
+    // Benzersiz görüntülenmeyi arka planda kaydet (yanıtı bloklamaz)
+    if (item.status === 'approved') {
+      viewsStore.markSeen([item.id], seenKeyFor(req)).catch(() => {});
+    }
+
+    const userIdsToFetch = [item.userId, item.collaboratorId && item.collabStatus === 'accepted' ? item.collaboratorId : null].filter(Boolean);
+    const [ownerMap, likeTotal, likedSet, reactions, commentRows, me, snap, rawPhotoTags] = await Promise.all([
+      userIdsToFetch.length ? users.getUsersByIds(userIdsToFetch) : Promise.resolve({}),
       likes.countLikesForItemIds([item.id]),
       v.id ? likes.getLikedSetForIp('u:' + v.id) : Promise.resolve(new Set()),
       social.reactionSummary(item.id, v.id).catch(() => ({ counts: {}, mine: [] })),
       social.listComments(item.id).catch(() => []),
       v.id ? users.findUserById(v.id) : Promise.resolve(null),
       getSnapshot().catch(() => ({ items: [] })),
+      photoTags.listForMemory(item.id).catch(() => []),
     ]);
+    const tagUserIds = [...new Set(rawPhotoTags.map((t) => t.taggedUserId))];
+    const tagUserMap = tagUserIds.length ? await users.getUsersByIds(tagUserIds).catch(() => ({})) : {};
+    const resolvedPhotoTags = rawPhotoTags
+      .map((t) => {
+        const u = tagUserMap[t.taggedUserId];
+        if (!u || blockedIds.has(u.id)) return null;
+        return { mediaIndex: t.mediaIndex, username: u.username, xPct: t.xPct, yPct: t.yPct };
+      })
+      .filter(Boolean);
     const visibleSnap = blockedIds.size > 0 ? (snap.items || []).filter((i) => !blockedIds.has(i.userId)) : (snap.items || []);
     const relatedMemories = item.status === 'approved' ? findRelatedMemories(visibleSnap, item, 6) : [];
     const neighbors = item.status === 'approved' ? findNeighborMemories(visibleSnap, item.id) : { prev: null, next: null };
     const visibleComments = blockedIds.size > 0 ? commentRows.filter((c) => !blockedIds.has(c.userId)) : commentRows;
-    const ownerInfo = owner[item.userId] || { username: item.uploaderName, avatarUrl: null, nameStyle: null };
+    const ownerRaw = ownerMap[item.userId] || { username: item.uploaderName, avatarUrl: null, nameStyle: null, profileCustomization: {} };
+    const ownerInfo = { ...ownerRaw, profileCustomization: normalizeCustomization(ownerRaw.profileCustomization) };
+    const collabRaw = item.collaboratorId && item.collabStatus === 'accepted' ? ownerMap[item.collaboratorId] || null : null;
+    const collaboratorInfo = collabRaw ? { username: collabRaw.username, avatarUrl: collabRaw.avatarUrl || null, nameStyle: collabRaw.nameStyle || null } : null;
     const thread = buildThread(await serializeComments(visibleComments, v, item.userId));
+    const isOwner = !!v.id && v.id === item.userId;
+    const isAcceptedCollab = !!v.id && item.collaboratorId === v.id && item.collabStatus === 'accepted';
+    const isPendingCollab = !!v.id && item.collaboratorId === v.id && item.collabStatus === 'pending';
 
     const base = `${req.protocol}://${req.get('host')}`;
     const ogImage = item.type === 'video' ? videoPoster(item.url, 1200) : cloudImg(item.url, 1200);
+    const ogOwnerText = collaboratorInfo ? `${ownerInfo.username} ve ${collaboratorInfo.username}` : ownerInfo.username;
     res.render('memory', {
       item,
       tags: item.tags || [],
       owner: ownerInfo,
       ownerNameHtml: renderNameHtml(ownerInfo.username, ownerInfo.nameStyle),
+      collaborator: collaboratorInfo,
+      collaboratorNameHtml: collaboratorInfo ? renderNameHtml(collaboratorInfo.username, collaboratorInfo.nameStyle) : null,
+      isPendingCollab,
       likeTotal,
       likedByMe: likedSet.has(item.id),
       reactions,
       EMOJIS: social.EMOJIS,
       comments: thread,
       commentTotal: countThread(thread),
+      commentsDisabled: !!item.commentsDisabled,
+      photoTags: resolvedPhotoTags,
+      isScheduledFuture,
       relatedMemories,
       neighbors,
       loggedIn: !!v.id,
-      isOwner: !!v.id && v.id === item.userId,
+      isOwner,
+      isAdmin: v.isAdmin,
+      canViewInsights: isOwner || isAcceptedCollab || v.isAdmin,
+      canToggleComments: isOwner || v.isSuper,
+      isArchived,
+      canArchive: isOwner || v.isSuper,
       viewerUser: me ? { username: me.username, avatarUrl: me.avatarUrl || null, nameHtml: renderNameHtml(me.username, me.nameStyle) } : null,
       isPinnedOnProfile: !!(me && me.pinnedItemId === item.id),
       canInteract: !!v.id && !(me && me.banned),
       pageUrl: `${base}/m/${item.id}`,
       ogImage,
-      ogTitle: `${ownerInfo.username} bir anı paylaştı — CroShy Anı`,
+      ogTitle: `${ogOwnerText} bir anı paylaştı — CroShy Anı`,
       ogDescription: String(item.caption || 'CroShy Anı\'nda paylaşılan bir anı').slice(0, 160),
     });
   })
@@ -136,10 +184,22 @@ app.get(
   })
 );
 
-// ---------- Rastgele anı ----------
+// ---------- Rastgele anı (engellenen kullanıcıları atlar, önbellekten hızlı seçer) ----------
 app.get(
   '/random',
   asyncRoute(async (req, res) => {
+    const v = viewer(req);
+    const [snap, blockedIds] = await Promise.all([
+      getSnapshot().catch(() => ({ items: [] })),
+      v.id ? blocks.getBlockedIds(v.id).catch(() => new Set()) : Promise.resolve(new Set()),
+    ]);
+    const pool = (snap.items || []).filter(
+      (i) => !blockedIds.has(i.userId) && !(i.collaborator && blockedIds.has(i.collaborator.id))
+    );
+    if (pool.length > 0) {
+      const picked = pool[Math.floor(Math.random() * pool.length)];
+      return res.redirect(`/m/${picked.id}`);
+    }
     const id = await db.getRandomApprovedId();
     res.redirect(id ? `/m/${id}` : '/');
   })
@@ -174,11 +234,27 @@ app.post(
       parentIdRaw ? social.getComment(parentIdRaw) : Promise.resolve(null),
     ]);
     if (!item || item.status !== 'approved') return res.status(404).json({ error: 'Bulunamadı.' });
+    if (item.commentsDisabled) return res.status(403).json({ error: 'Bu anıda yorumlar kapatılmış.' });
     if (!me) return res.status(401).json({ error: 'Hesap bulunamadı.', loginRequired: true });
     if (me.banned) return res.status(403).json({ error: 'Hesabının yorum yazma yetkisi kaldırılmış.' });
 
     const body = String(req.body.body || '').trim();
-    if (body.length < 1) return res.status(400).json({ error: 'Yorum boş olamaz.' });
+    const rawAudioUrl = String(req.body.audioUrl || '').trim();
+    let audioUrl = null;
+    let audioDurationSec = null;
+    if (rawAudioUrl) {
+      const cloud = process.env.CLOUDINARY_CLOUD_NAME || '';
+      if (!SAFE_CLOUD_URL.test(rawAudioUrl) || (cloud && !rawAudioUrl.startsWith(`https://res.cloudinary.com/${cloud}/`))) {
+        return res.status(400).json({ error: 'Geçersiz ses kaydı kaynağı.' });
+      }
+      const dur = Number(req.body.audioDurationSec);
+      if (!Number.isFinite(dur) || dur <= 0 || dur > VOICE_MAX_DURATION_SEC + 0.5) {
+        return res.status(400).json({ error: `Sesli yorum en fazla ${VOICE_MAX_DURATION_SEC} saniye olabilir.` });
+      }
+      audioUrl = rawAudioUrl;
+      audioDurationSec = Math.min(VOICE_MAX_DURATION_SEC, Math.max(0.5, Math.round(dur * 10) / 10));
+    }
+    if (body.length < 1 && !audioUrl) return res.status(400).json({ error: 'Yorum boş olamaz.' });
     if (body.length > 300) return res.status(400).json({ error: 'Yorum en fazla 300 karakter olabilir.' });
 
     // Yanıt: tek seviye — bir yanıta yanıt verilirse aynı üst yorumun altına eklenir
@@ -188,12 +264,13 @@ app.post(
       rootId = parent.parentId || parent.id;
     }
 
-    const c = await social.addComment({ itemId: item.id, userId: me.id, body, parentId: rootId });
+    const c = await social.addComment({ itemId: item.id, userId: me.id, body, parentId: rootId, audioUrl, audioDurationSec });
+    typingStore.clearTyping(item.id, me.id);
     invalidateSnapshot();
 
     // Bildirim ve bahsetme (mention) taramasını yanıtı bloklamadan arka planda yürüt
     const commentLink = `/m/${item.id}#comment-${c.id}`;
-    const snippet = body.slice(0, 60);
+    const snippet = body ? body.slice(0, 60) : 'Sesli yorum';
     runInBackground('comment-notifications', async () => {
       const notified = new Set([me.id]);
       if (parent && parent.userId !== me.id) {
@@ -204,7 +281,11 @@ app.post(
         notified.add(item.userId);
         notifyAsync(item.userId, { type: 'comment', text: `${me.username} anına yorum yaptı: “${snippet}”`, link: commentLink, dedupeKey: `comment:${c.id}` });
       }
-      const mentions = extractMentions(body);
+      if (item.collaboratorId && item.collabStatus === 'accepted' && !notified.has(item.collaboratorId)) {
+        notified.add(item.collaboratorId);
+        notifyAsync(item.collaboratorId, { type: 'comment', text: `${me.username} ortak anına yorum yaptı: “${snippet}”`, link: commentLink, dedupeKey: `comment_collab:${c.id}:${item.collaboratorId}` });
+      }
+      const mentions = body ? extractMentions(body) : [];
       if (mentions.length > 0) {
         const mentionedUsers = await users.findUsersByUsernames(mentions);
         for (const u of mentionedUsers) {
@@ -224,8 +305,10 @@ app.post(
       username: me.username,
       avatarUrl: me.avatarUrl || null,
       nameHtml: renderNameHtml(me.username, me.nameStyle),
-      bodyHtml: renderRich(c.body),
-      body: c.body,
+      bodyHtml: c.body ? renderRich(c.body) : '',
+      body: c.body || '',
+      audioUrl: c.audioUrl || null,
+      audioDurationSec: c.audioDurationSec || null,
       createdAt: c.createdAt,
       likes: 0,
       likedByMe: false,
@@ -380,9 +463,37 @@ app.post(
 
     const r = await social.toggleReaction(item.id, me.id, emoji);
     invalidateSnapshot(); // kartlardaki "en çok verilen 2 tepki" güncel kalsın
-    if (r.active && item.userId && item.userId !== me.id) {
-      notifyAsync(item.userId, { type: 'reaction', text: `${me.username} anına ${emoji} tepkisi verdi`, link: `/m/${item.id}`, dedupeKey: `react:${item.id}:${me.id}:${emoji}` });
+    if (r.active) {
+      if (item.userId && item.userId !== me.id) {
+        notifyAsync(item.userId, { type: 'reaction', text: `${me.username} anına ${emoji} tepkisi verdi`, link: `/m/${item.id}`, dedupeKey: `react:${item.id}:${me.id}:${emoji}` });
+      }
+      if (item.collaboratorId && item.collabStatus === 'accepted' && item.collaboratorId !== me.id && item.collaboratorId !== item.userId) {
+        notifyAsync(item.collaboratorId, { type: 'reaction', text: `${me.username} ortak anına ${emoji} tepkisi verdi`, link: `/m/${item.id}`, dedupeKey: `react_collab:${item.id}:${me.id}:${emoji}` });
+      }
     }
     res.json({ ok: true, active: r.active, summary: await social.reactionSummary(item.id, me.id) });
+  })
+);
+
+// ---------- Canlı "Yorum Yazılıyor…" Göstergesi (bellek içi TTL ~6 sn) ----------
+app.post(
+  '/api/memory/:id/typing',
+  requireUserApi,
+  typingLimiter,
+  asyncRoute(async (req, res) => {
+    const active = req.body && req.body.typing !== false;
+    typingStore.markTyping(req.params.id, req.session.userId, req.session.username || '', active);
+    res.json({ ok: true });
+  })
+);
+
+app.get(
+  '/api/memory/:id/typing',
+  asyncRoute(async (req, res) => {
+    const v = viewer(req);
+    const blockedIds = v.id ? await blocks.getBlockedIds(v.id).catch(() => new Set()) : null;
+    const list = typingStore.getTyping(req.params.id, { excludeUserId: v.id, blockedIds });
+    res.set('Cache-Control', 'no-store');
+    res.json({ users: list });
   })
 );

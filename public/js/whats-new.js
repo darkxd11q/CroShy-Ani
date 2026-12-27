@@ -32,8 +32,15 @@
     const aura = el('div', 'wn-aura');
     aura.setAttribute('aria-hidden', 'true');
 
-    const skip = el('button', 'wn-skip', 'Atla ✕');
+    const skip = el('button', 'wn-skip');
     skip.type = 'button';
+    skip.setAttribute('aria-label', 'Güncelleme notlarını kapat');
+    skip.appendChild(document.createTextNode('Atla '));
+    const skipIco = el('span', 'wn-skip-ico');
+    skipIco.setAttribute('aria-hidden', 'true');
+    if (window.CroshyIcons) skipIco.innerHTML = window.CroshyIcons.svg('x', 14);
+    else skipIco.textContent = '×';
+    skip.appendChild(skipIco);
     const head = el('div', 'wn-head');
     head.append(el('span', 'wn-badge', 'YENİ'), el('div', 'wn-release-title', release.title || 'Neler yeni?'));
     if (release.subtitle) head.appendChild(el('div', 'wn-release-sub', release.subtitle));
@@ -46,7 +53,10 @@
       b.type = 'button';
       b.setAttribute('role', 'tab');
       b.dataset.i = String(idx);
-      b.append(el('span', 'wn-tab-emoji', s.emoji || '✨'), el('span', 'wn-tab-label', s.short || String(idx + 1)));
+      const tabIco = el('span', 'wn-tab-emoji');
+      if (s.icon && window.CroshyIcons) tabIco.innerHTML = window.CroshyIcons.svg(s.icon, 14);
+      else tabIco.textContent = s.emoji || '•';
+      b.append(tabIco, el('span', 'wn-tab-label', s.short || String(idx + 1)));
       tabs.appendChild(b);
       return b;
     });
@@ -63,8 +73,11 @@
     next.type = 'button';
     foot.append(count, back, next);
 
-    card.append(aura, skip, head, tabs, body, foot);
+    card.append(aura, head, tabs, body, foot, skip);
     overlay.appendChild(card);
+    overlay.addEventListener('click', (e) => {
+      if (e.target === overlay) close();
+    });
 
     function particles(slide) {
       aura.textContent = '';
@@ -92,7 +105,10 @@
         b.classList.toggle('done', idx < i);
       });
       body.textContent = '';
-      body.appendChild(el('div', 'wn-hero', s.emoji || '✨'));
+      const hero = el('div', 'wn-hero');
+      if (s.icon && window.CroshyIcons) hero.innerHTML = window.CroshyIcons.svg(s.icon, 36);
+      else hero.textContent = s.emoji || '✦';
+      body.appendChild(hero);
       body.appendChild(el('h2', 'wn-title', s.title));
       body.appendChild(el('p', 'wn-text', s.text));
       if (s.bullets && s.bullets.length) {
@@ -106,7 +122,7 @@
       particles(s);
       count.textContent = i + 1 + ' / ' + slides.length;
       back.disabled = i === 0;
-      next.textContent = i === slides.length - 1 ? 'Hadi başlayalım 🚀' : 'Sonraki →';
+      next.textContent = i === slides.length - 1 ? 'Hadi başlayalım' : 'Sonraki →';
     }
 
     function close() {
@@ -162,7 +178,9 @@
   function addFooterLink() {
     const f = document.querySelector('footer.site');
     if (!f || f.querySelector('.wn-link')) return;
-    const a = el('a', 'wn-link', '📣 Neler yeni?');
+    const a = el('a', 'wn-link');
+    if (window.CroshyIcons) a.innerHTML = window.CroshyIcons.svg('megaphone', 13) + ' ';
+    a.appendChild(document.createTextNode('Neler yeni?'));
     a.href = '#';
     a.addEventListener('click', (e) => {
       e.preventDefault();

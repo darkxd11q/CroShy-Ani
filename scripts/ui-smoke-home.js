@@ -70,7 +70,7 @@ w.eval(fs.readFileSync(root + '/js/media-window.js', 'utf8') + '\n' + fs.readFil
   check('bitince tekrar istek atılmaz', calls.length === before);
 
   check('XSS: açıklamadaki <img onerror> çalıştırılabilir öğe üretmedi', !T.querySelector('img[onerror]') && T.innerHTML.includes('&lt;img src=x onerror'));
-  check('açıklamadaki #etiket bağlantıya dönüştü', !!T.querySelector('a.tag-link[href="/?tag=komik"]'));
+  check('açıklamadaki #etiket bağlantıya dönüştü', !!T.querySelector('a.tag-link[href="/tag/komik"]'));
   check('@bahsetme bağlantıya dönüştü', !!T.querySelector('a.mention-link[href="/u/ayse"]'));
   check('gönderen avatarı küçük .card-avatar olarak eklendi', !!T.querySelector('.memory-card img.card-avatar'));
   check('renkli isim (gradyan) uygulandı', !!T.querySelector('.name-grad'));
@@ -130,8 +130,12 @@ w.eval(fs.readFileSync(root + '/js/media-window.js', 'utf8') + '\n' + fs.readFil
   await sleepMs(700);
   check('kalp animasyonu kısa süre sonra kendiliğinden kaybolur', hearts(c5) === 0);
 
-  // etiket filtresi
-  T.querySelector('a.tag-link').click(); await tick(8);
+  // etiket filtresi (link /tag/komik'e gider; ?tag=komik URL filtresi de geriye dönük çalışır)
+  const tagLink = T.querySelector('a.tag-link');
+  check('etiket bağlantısı /tag/komik sayfasına gider', !!tagLink && tagLink.getAttribute('href') === '/tag/komik');
+  w.history.pushState({ tag: 'komik' }, '', '/?tag=komik');
+  w.dispatchEvent(new w.PopStateEvent('popstate'));
+  await tick(8);
   const last = calls[calls.length - 1].url;
   check('etikete tıklayınca tag=komik ile yeniden yüklendi', /tag=komik/.test(last) && !/token=/.test(last), last);
   check('URL güncellendi (?tag=komik)', w.location.search === '?tag=komik');

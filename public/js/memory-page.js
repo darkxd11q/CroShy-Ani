@@ -38,7 +38,7 @@
     String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const clientRich = (text) =>
     escHtml(text)
-      .replace(/(^|[\s(])#([\p{L}\p{N}_]{2,24})/gu, (m, pre, tag) => `${pre}<a class="tag-link" href="/?tag=${encodeURIComponent(tag.toLowerCase())}">#${tag}</a>`)
+      .replace(/(^|[\s(])#([\p{L}\p{N}_]{2,24})/gu, (m, pre, tag) => `${pre}<a class="tag-link" href="/tag/${encodeURIComponent(tag.toLowerCase())}">#${tag}</a>`)
       .replace(/(^|[\s(])@([\p{L}\p{N}_.\-]{3,10})/gu, (m, pre, name) => {
         const clean = name.replace(/[.\-]+$/, '');
         return `${pre}<a class="mention-link" href="/u/${encodeURIComponent(clean)}">@${clean}</a>${name.slice(clean.length)}`;
@@ -58,6 +58,7 @@
 
     function sync(idx) {
       current = Math.max(0, Math.min(slides.length - 1, idx));
+      root.dataset.current = String(current);
       if (counter) counter.textContent = current + 1 + '/' + slides.length;
       dots.forEach((d, i) => {
         d.classList.toggle('active', i === current);
@@ -149,7 +150,7 @@
   }
   if (likeBtn) likeBtn.addEventListener('click', () => toggleLike());
 
-  // Fotoğrafa çift tıkla / çift dokun = beğen (zaten beğenilmişse beğeniyi KALDIRMAZ, yalnızca kalp animasyonu)
+  // Fotoğrafa tek tıkla = büyüt (lightbox), çift tıkla / çift dokun = beğen (zaten beğenilmişse beğeniyi KALDIRMAZ, yalnızca kalp animasyonu)
   const HEART_SVG = '<svg viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true"><defs><linearGradient id="dtg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fb7185"/><stop offset="1" stop-color="#ec4899"/></linearGradient></defs><path fill="url(#dtg)" d="M12 21s-7.5-4.7-10-9.5C.4 8 2.4 4.5 6 4.5c2 0 3.4 1 4 2.2.6-1.2 2-2.2 4-2.2 3.6 0 5.6 3.5 4 7C19.5 16.3 12 21 12 21z"/></svg>';
   function showHeart(box) {
     const h = el('span', 'dt-heart');
@@ -158,19 +159,71 @@
     box.appendChild(h);
     setTimeout(() => h.remove(), 1000);
   }
+  function openMemoryLightbox(opener) {
+    if (typeof window.openLightbox !== 'function') return;
+    const car = document.querySelector('.memory-media .carousel');
+    if (car) {
+      const slideNodes = [...car.querySelectorAll('.carousel-slide')];
+      const slides = slideNodes
+        .map((s) => {
+          const m = s.querySelector('img, video');
+          return m ? { url: m.currentSrc || m.src, type: m.tagName === 'VIDEO' ? 'video' : 'image' } : null;
+        })
+        .filter(Boolean);
+      const cur = Number(car.dataset.current) || 0;
+      const active = slides[cur] || slides[0];
+      if (!active) return;
+      window.openLightbox(
+        {
+          id: null,
+          url: active.url,
+          type: active.type,
+          slides,
+          index: cur,
+          uploaderName: page.dataset.ownerName || '',
+          caption: page.dataset.caption || '',
+        },
+        opener
+      );
+      return;
+    }
+    const mediaEl = document.querySelector('.memory-media img, .memory-media video');
+    if (!mediaEl) return;
+    window.openLightbox(
+      {
+        id: null,
+        url: mediaEl.currentSrc || mediaEl.src,
+        type: mediaEl.tagName === 'VIDEO' ? 'video' : 'image',
+        uploaderName: page.dataset.ownerName || '',
+        caption: page.dataset.caption || '',
+      },
+      opener
+    );
+  }
   const photoBox = document.querySelector('.memory-media');
   if (photoBox && photoBox.querySelector('img')) {
     let lastTap = 0;
+    let singleTapTimer = null;
     photoBox.addEventListener('click', (e) => {
       if (e.target.closest('button, video')) return;
       const now = Date.now();
-      if (now - lastTap > 300) {
-        lastTap = now;
+      if (now - lastTap <= 300) {
+        clearTimeout(singleTapTimer);
+        singleTapTimer = null;
+        lastTap = 0;
+        showHeart(photoBox);
+        if (likeBtn && !likeBtn.classList.contains('liked')) toggleLike();
         return;
       }
-      lastTap = 0;
-      showHeart(photoBox);
-      if (likeBtn && !likeBtn.classList.contains('liked')) toggleLike();
+      lastTap = now;
+      const clickedImg = e.target.closest('img');
+      if (clickedImg && typeof window.openLightbox === 'function') {
+        clearTimeout(singleTapTimer);
+        singleTapTimer = setTimeout(() => {
+          singleTapTimer = null;
+          openMemoryLightbox(clickedImg);
+        }, 280);
+      }
     });
   }
 
@@ -235,11 +288,11 @@
         const d = await res.json().catch(() => ({}));
         if (my !== reqSeq) return;
         if (!res.ok) throw new Error(d.error || 'Beğenenler yüklenemedi.');
-        likersTitle.textContent = '❤️ Beğenenler (' + d.total + ')';
+        likersTitle.textContent = 'Beğenenler (' + d.total + ')';
         likersList.textContent = '';
         d.users.forEach((u) => likersList.appendChild(likerRow(u)));
         if (d.users.length === 0) {
-          likersList.appendChild(el('p', 'likers-note', d.total === 0 ? 'Henüz beğenen yok. İlk beğenen sen ol! ❤️' : d.total + ' kişi beğendi (hesapları gösterilemiyor).'));
+          likersList.appendChild(el('p', 'likers-note', d.total === 0 ? 'Henüz beğenen yok. İlk beğenen sen ol.' : d.total + ' kişi beğendi (hesapları gösterilemiyor).'));
         } else if (d.others > 0) {
           likersMore.textContent = 've ' + d.others + ' kişi daha';
           likersMore.hidden = false;
@@ -344,7 +397,9 @@
     let pinSeq = 0;
     const applyPinBtn = (pinned) => {
       pinBtn.dataset.pinned = pinned ? '1' : '0';
-      pinBtn.textContent = pinned ? '📌 Vitrinden kaldır' : '📌 Profilimde sabitle';
+      const lbl = pinBtn.querySelector('span');
+      if (lbl) lbl.textContent = pinned ? 'Vitrinden kaldır' : 'Profilimde sabitle';
+      else pinBtn.textContent = pinned ? 'Vitrinden kaldır' : 'Profilimde sabitle';
     };
     pinBtn.addEventListener('click', async () => {
       const wasPinned = pinBtn.dataset.pinned === '1';
@@ -353,7 +408,7 @@
       try {
         await api(wasPinned ? '/api/profile/unpin' : '/api/profile/pin', { itemId: id });
         if (mySeq !== pinSeq) return;
-        toast(wasPinned ? 'Vitrin anısı kaldırıldı.' : 'Profilinde vitrin anısı olarak sabitlendi 📌', 'ok');
+        toast(wasPinned ? 'Vitrin anısı kaldırıldı.' : 'Profilinde vitrin anısı olarak sabitlendi.', 'ok');
       } catch (err) {
         if (mySeq !== pinSeq) return;
         applyPinBtn(wasPinned);
@@ -362,20 +417,279 @@
     });
   }
 
-  // ---- Paylaş ----
+  // ---- Fotoğraf üzerindeki kişi etiketleri (göster/gizle + sahibi için hızlı ekle/sil) ----
+  document.querySelectorAll('.photo-tag-toggle').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const slideIdx = btn.dataset.tagSlide;
+      const scope = btn.closest('.carousel-slide') || btn.closest('.memory-media');
+      const layer = scope && scope.querySelector(`[data-tag-layer="${slideIdx}"]`);
+      if (layer) layer.hidden = !layer.hidden;
+    });
+  });
+
+  const editPtBtn = document.getElementById('editPhotoTagsBtn');
+  if (editPtBtn) {
+    editPtBtn.addEventListener('click', async () => {
+      const mm = document.querySelector('.memory-media');
+      let current = [];
+      try { current = JSON.parse((mm && mm.dataset.photoTags) || '[]'); } catch {}
+      const initial = current.map((t) => `${t.username}@${t.xPct},${t.yPct}`).join('; ');
+      const raw = prompt('Etiketlenecek kullanıcılar (ör: ahmet@40,50; mehmet@70,35 — en fazla 5):', initial);
+      if (raw === null) return;
+      const parsed = raw
+        .split(';')
+        .map((s) => s.trim())
+        .filter(Boolean)
+        .map((part) => {
+          const [namePart, coordPart] = part.split('@');
+          const username = (namePart || '').trim().replace(/^@+/, '');
+          const [xs, ys] = (coordPart || '50,50').split(',');
+          return { mediaIndex: 0, username, xPct: Number(xs) || 50, yPct: Number(ys) || 50 };
+        });
+      try {
+        await api('/api/memory/' + encodeURIComponent(id) + '/photo-tags', { tags: parsed });
+        toast('Kişi etiketleri güncellendi.', 'ok');
+        location.reload();
+      } catch (err) {
+        if (!err.auth) toast(err.message || 'Etiketler kaydedilemedi.', 'err');
+      }
+    });
+  }
+
+  // ---- Paylaş + paylaşım sayacı takibi ----
   const shareBtn = document.getElementById('shareBtn');
   if (shareBtn) {
     shareBtn.addEventListener('click', async () => {
       const url = shareBtn.dataset.url;
+      const lbl = shareBtn.querySelector('.share-label');
+      fetch('/api/memory/' + encodeURIComponent(id) + '/share-track', { method: 'POST', keepalive: true }).catch(() => {});
       try {
         if (navigator.share) await navigator.share({ title: document.title, url });
         else {
           await navigator.clipboard.writeText(url);
-          shareBtn.textContent = '✅ Bağlantı kopyalandı';
-          setTimeout(() => (shareBtn.textContent = '🔗 Paylaş'), 2000);
-          toast('Bağlantı panoya kopyalandı 🔗', 'ok');
+          if (lbl) {
+            lbl.textContent = 'Bağlantı kopyalandı';
+            setTimeout(() => (lbl.textContent = 'Paylaş'), 2000);
+          } else {
+            shareBtn.textContent = '✅ Bağlantı kopyalandı';
+            setTimeout(() => (shareBtn.textContent = 'Paylaş'), 2000);
+          }
+          toast('Bağlantı panoya kopyalandı.', 'ok');
         }
       } catch {}
+    });
+  }
+
+  // ---- Üç nokta (•••) açılır menüsü ----
+  const moreBtn = document.getElementById('memoryMoreBtn');
+  const moreMenu = document.getElementById('memoryMoreMenu');
+  function closeMoreMenu(focusTrigger) {
+    if (!moreMenu || moreMenu.hidden) return;
+    moreMenu.hidden = true;
+    if (moreBtn) {
+      moreBtn.setAttribute('aria-expanded', 'false');
+      if (focusTrigger) moreBtn.focus();
+    }
+  }
+  if (moreBtn && moreMenu) {
+    moreBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const willOpen = moreMenu.hidden;
+      moreMenu.hidden = !willOpen;
+      moreBtn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+    });
+    moreMenu.addEventListener('click', (e) => {
+      if (e.target.closest('.more-menu-item')) closeMoreMenu(false);
+    });
+    document.addEventListener('click', (e) => {
+      if (!moreMenu.hidden && !moreMenu.contains(e.target) && !moreBtn.contains(e.target)) closeMoreMenu(false);
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !moreMenu.hidden) closeMoreMenu(true);
+    });
+  }
+
+  // ---- Ortak gönderi (Collab) davet yanıtı (anı sayfasındaki banner) ----
+  const collabBanner = document.getElementById('collabInviteBanner');
+  if (collabBanner) {
+    const respondCollab = async (action) => {
+      try {
+        await api('/api/memory/' + encodeURIComponent(id) + '/collab/respond', { action });
+        toast(action === 'accept' ? 'Ortak gönderi kabul edildi.' : 'Ortak gönderi daveti reddedildi.', action === 'accept' ? 'ok' : 'info');
+        collabBanner.remove();
+        if (action === 'accept') location.reload();
+      } catch (err) {
+        if (!err.auth) toast(err.message || 'İşlem başarısız.', 'err');
+      }
+    };
+    const accBtn = document.getElementById('collabAcceptBtn');
+    const decBtn = document.getElementById('collabDeclineBtn');
+    if (accBtn) accBtn.addEventListener('click', () => respondCollab('accept'));
+    if (decBtn) decBtn.addEventListener('click', () => respondCollab('decline'));
+  }
+
+  // ---- Anıyı düzenle (sahibi) ----
+  const editMemBtn = document.getElementById('editMemoryBtn');
+  const editMemModal = document.getElementById('editMemoryModal');
+  if (editMemBtn && editMemModal) {
+    const capInput = document.getElementById('editMemoryCaption');
+    const tagsInput = document.getElementById('editMemoryTags');
+    const stEl = document.getElementById('editMemoryStatus');
+    const saveEditBtn = document.getElementById('editMemorySave');
+    const cancelEditBtn = document.getElementById('editMemoryCancel');
+    const closeEdit = () => (editMemModal.hidden = true);
+
+    editMemBtn.addEventListener('click', () => {
+      if (stEl) { stEl.textContent = ''; stEl.className = 'fb-status'; }
+      if (capInput) capInput.value = page.dataset.caption || '';
+      try {
+        const curTags = JSON.parse(page.dataset.tags || '[]');
+        if (tagsInput) tagsInput.value = curTags.join(', ');
+      } catch {}
+      editMemModal.hidden = false;
+      if (capInput) capInput.focus();
+    });
+    if (cancelEditBtn) cancelEditBtn.addEventListener('click', closeEdit);
+    editMemModal.addEventListener('click', (e) => e.target === editMemModal && closeEdit());
+    document.addEventListener('keydown', (e) => e.key === 'Escape' && !editMemModal.hidden && closeEdit());
+    if (saveEditBtn) {
+      saveEditBtn.addEventListener('click', async () => {
+        const caption = capInput ? capInput.value.trim() : '';
+        const tags = tagsInput ? tagsInput.value.split(/[,\s]+/).map((t) => t.replace(/^#/, '').trim()).filter(Boolean) : [];
+        if (!caption) {
+          stEl.textContent = 'Açıklama boş olamaz.';
+          stEl.className = 'fb-status err';
+          return;
+        }
+        saveEditBtn.disabled = true;
+        try {
+          const d = await api('/api/memory/' + encodeURIComponent(id) + '/edit', { caption, tags });
+          page.dataset.caption = d.caption;
+          page.dataset.tags = JSON.stringify(d.tags || []);
+          const capEl = document.getElementById('memoryCaption');
+          if (capEl) {
+            capEl.innerHTML = d.captionHtml;
+            capEl.hidden = !d.caption;
+          }
+          const tagsBox = document.getElementById('memoryTags');
+          if (tagsBox) {
+            tagsBox.textContent = '';
+            (d.tags || []).forEach((t) => {
+              const a = el('a', 'chip', '#' + t);
+              a.href = '/?tag=' + encodeURIComponent(t);
+              tagsBox.appendChild(a);
+            });
+            tagsBox.hidden = !(d.tags && d.tags.length);
+          }
+          toast('Anı güncellendi.', 'ok');
+          closeEdit();
+        } catch (err) {
+          stEl.textContent = err.message;
+          stEl.className = 'fb-status err';
+        }
+        saveEditBtn.disabled = false;
+      });
+    }
+  }
+
+  // ---- Yorumları kapat / aç (iyimser + rollback) ----
+  const toggleCommentsBtn = document.getElementById('toggleCommentsBtn');
+  if (toggleCommentsBtn) {
+    let toggleSeq = 0;
+    const applyCommentsState = (disabled) => {
+      toggleCommentsBtn.dataset.disabled = disabled ? '1' : '0';
+      const sp = toggleCommentsBtn.querySelector('span');
+      if (sp) sp.textContent = disabled ? 'Yorumları Aç' : 'Yorumları Kapat';
+      page.dataset.commentsDisabled = disabled ? '1' : '0';
+      const cf = document.getElementById('commentForm');
+      const note = document.getElementById('commentsDisabledNote');
+      if (cf) cf.hidden = disabled;
+      if (note) note.hidden = !disabled;
+      if (disabled) closeReplyForms();
+      if (list) list.querySelectorAll('[data-reply]').forEach((b) => (b.hidden = disabled));
+    };
+    toggleCommentsBtn.addEventListener('click', async () => {
+      const prevDisabled = toggleCommentsBtn.dataset.disabled === '1';
+      const nextDisabled = !prevDisabled;
+      const mySeq = ++toggleSeq;
+      applyCommentsState(nextDisabled);
+      try {
+        const d = await api('/api/memory/' + encodeURIComponent(id) + '/comments-toggle', { disabled: nextDisabled });
+        if (mySeq !== toggleSeq) return;
+        applyCommentsState(!!d.commentsDisabled);
+        toast(d.commentsDisabled ? 'Yorumlar kapatıldı.' : 'Yorumlar açıldı.', 'ok');
+      } catch (err) {
+        if (mySeq !== toggleSeq) return;
+        applyCommentsState(prevDisabled);
+        if (!err.auth) toast(err.message || 'İşlem başarısız.', 'err');
+      }
+    });
+  }
+
+  // ---- Anı arşivleme / arşivden çıkarma (iyimser + rollback) ----
+  const archiveBtn = document.getElementById('archiveMemoryBtn');
+  const archivedBadge = document.getElementById('archivedBadge');
+  if (archiveBtn) {
+    let archSeq = 0;
+    const applyArchiveState = (archived) => {
+      archiveBtn.dataset.archived = archived ? '1' : '0';
+      const sp = archiveBtn.querySelector('span');
+      if (sp) sp.textContent = archived ? 'Arşivden Çıkar' : 'Arşivle';
+      if (archivedBadge) archivedBadge.hidden = !archived;
+    };
+    archiveBtn.addEventListener('click', async () => {
+      const prevArch = archiveBtn.dataset.archived === '1';
+      const nextArch = !prevArch;
+      const mySeq = ++archSeq;
+      applyArchiveState(nextArch);
+      try {
+        const d = await api('/api/memory/' + encodeURIComponent(id) + '/archive', { archived: nextArch });
+        if (mySeq !== archSeq) return;
+        applyArchiveState(!!d.archived);
+        toast(d.archived ? 'Anı arşivlendi. Profilindeki Arşivlenenler sekmesinden geri alabilirsin.' : 'Anı arşivden çıkarıldı.', 'ok');
+      } catch (err) {
+        if (mySeq !== archSeq) return;
+        applyArchiveState(prevArch);
+        if (!err.auth) toast(err.message || 'Arşivleme başarısız.', 'err');
+      }
+    });
+  }
+
+  // ---- Mini İstatistikler (Insights) modalı ----
+  const insightsBtn = document.getElementById('insightsBtn');
+  const insightsModal = document.getElementById('insightsModal');
+  if (insightsBtn && insightsModal) {
+    const closeIns = () => (insightsModal.hidden = true);
+    const insCloseBtn = document.getElementById('insightsClose');
+    const insStatus = document.getElementById('insightsStatus');
+    const setVal = (idAttr, val) => {
+      const node = document.getElementById(idAttr);
+      if (node) node.textContent = val;
+    };
+    if (insCloseBtn) insCloseBtn.addEventListener('click', closeIns);
+    insightsModal.addEventListener('click', (e) => e.target === insightsModal && closeIns());
+    document.addEventListener('keydown', (e) => e.key === 'Escape' && !insightsModal.hidden && closeIns());
+    insightsBtn.addEventListener('click', async () => {
+      insightsModal.hidden = false;
+      if (insStatus) { insStatus.textContent = 'Yükleniyor…'; insStatus.className = 'fb-status'; }
+      ['insViews', 'insLikes', 'insComments', 'insReactions', 'insSaves', 'insShares'].forEach((k) => setVal(k, '…'));
+      try {
+        const res = await fetch('/api/memory/' + encodeURIComponent(id) + '/insights');
+        const d = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(d.error || 'İstatistikler yüklenemedi.');
+        const fmt = (n) => Number(n || 0).toLocaleString('tr-TR');
+        setVal('insViews', fmt(d.views));
+        setVal('insLikes', fmt(d.likes));
+        setVal('insComments', fmt(d.comments));
+        setVal('insReactions', fmt(d.reactions));
+        setVal('insSaves', fmt(d.saves));
+        setVal('insShares', fmt(d.shares));
+        if (insStatus) insStatus.textContent = '';
+      } catch (err) {
+        if (insStatus) { insStatus.textContent = err.message; insStatus.className = 'fb-status err'; }
+      }
     });
   }
 
@@ -477,8 +791,15 @@
       del.setAttribute('aria-label', 'Yorumu sil');
       head.appendChild(del);
     }
-    const body = el('div', 'comment-body');
-    body.innerHTML = c.bodyHtml;
+    const bodyNodes = [];
+    if (c.body || c.bodyHtml) {
+      const body = el('div', 'comment-body');
+      body.innerHTML = c.bodyHtml || '';
+      bodyNodes.push(body);
+    }
+    if (c.audioUrl && window.CroshyVoiceComment && window.CroshyVoiceComment.buildPlayerEl) {
+      bodyNodes.push(window.CroshyVoiceComment.buildPlayerEl(c.audioUrl, c.audioDurationSec));
+    }
 
     const actions = el('div', 'comment-actions');
     if (canInteract && !c.optimistic) {
@@ -488,7 +809,7 @@
       rb.dataset.name = c.username;
       actions.appendChild(rb);
     }
-    if (c.canEdit && !c.optimistic) {
+    if (c.canEdit && !c.optimistic && c.body) {
       const eb = el('button', 'comment-act', '✏️ Düzenle');
       eb.type = 'button';
       eb.dataset.editComment = c.id;
@@ -502,13 +823,7 @@
       pb.dataset.pinned = c.pinnedAt ? '1' : '0';
       actions.appendChild(pb);
     }
-    main.append(head, body, actions);
-    if (!isReply) {
-      const replies = el('ul', 'replies');
-      replies.dataset.repliesOf = c.id;
-      (c.replies || []).forEach((r) => replies.appendChild(commentEl(r, true)));
-      main.appendChild(replies);
-    }
+    main.append(head, ...bodyNodes, actions);
     const like = el('button', 'comment-like' + (c.likedByMe ? ' liked' : ''));
     like.type = 'button';
     like.dataset.likeComment = c.id;
@@ -516,24 +831,32 @@
     like.setAttribute('aria-label', 'Yorumu beğen');
     like.append(el('span', 'heart', HEART(c.likedByMe)), el('span', 'clike-count', String(c.likes || 0)));
     li.append(avatar, main, like);
+    if (!isReply) {
+      const replies = el('ul', 'replies');
+      replies.dataset.repliesOf = c.id;
+      (c.replies || []).forEach((r) => replies.appendChild(commentEl(r, true)));
+      li.appendChild(replies);
+    }
     if (!isReply && (c.replies || []).length > 2) syncReplies(li, { open: false });
     return li;
   }
 
-  function makeOptimisticComment(body) {
+  function makeOptimisticComment(body, voice) {
     return {
       id: 'tmp-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
       username: viewerName,
       avatarUrl: viewerAvatar || null,
       nameHtml: escHtml(viewerName),
-      body,
-      bodyHtml: clientRich(body),
+      body: body || '',
+      bodyHtml: body ? clientRich(body) : '',
+      audioUrl: voice ? voice.audioUrl : null,
+      audioDurationSec: voice ? voice.audioDurationSec : null,
       createdAt: Date.now(),
       likes: 0,
       likedByMe: false,
       byOwner: isOwnerPage,
       isMine: true,
-      canEdit: true,
+      canEdit: !!body,
       canDelete: true,
       canPin: false,
       optimistic: true,
@@ -619,36 +942,172 @@
     });
   }
 
-  // ---- Yeni yorum: 0 ms iyimser ekleme + hata durumunda geri alma ----
+  // ---- Yorum sıralama (sabitlenmiş yorum daima en üstte) ----
+  const commentSortBar = document.getElementById('commentSort');
+  function syncCommentSortVisibility() {
+    if (!commentSortBar || !list) return;
+    commentSortBar.hidden = list.querySelectorAll(':scope > .comment').length <= 1;
+  }
+  function sortComments(mode) {
+    if (!list) return;
+    const roots = Array.from(list.querySelectorAll(':scope > .comment'));
+    const tsOf = (li) => Number(li.querySelector('time[data-ts]')?.dataset.ts || 0);
+    const likesOf = (li) => Number(li.querySelector(':scope > .comment-like .clike-count')?.textContent || 0);
+    roots.sort((a, b) => {
+      const ap = a.classList.contains('is-pinned') ? 1 : 0;
+      const bp = b.classList.contains('is-pinned') ? 1 : 0;
+      if (ap !== bp) return bp - ap;
+      if (mode === 'newest') return tsOf(b) - tsOf(a);
+      if (mode === 'likes') return likesOf(b) - likesOf(a) || tsOf(a) - tsOf(b);
+      return tsOf(a) - tsOf(b);
+    });
+    roots.forEach((li) => list.appendChild(li));
+  }
+  if (commentSortBar) {
+    commentSortBar.addEventListener('click', (e) => {
+      const btn = e.target.closest('.csort-btn');
+      if (!btn) return;
+      const mode = btn.dataset.csort || 'oldest';
+      commentSortBar.querySelectorAll('.csort-btn').forEach((b) => {
+        const on = b === btn;
+        b.classList.toggle('active', on);
+        b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+      sortComments(mode);
+    });
+  }
+
+  // ---- Ctrl+Enter / Cmd+Enter ile hızlı yorum / yanıt / düzenleme gönderimi ----
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || !(e.ctrlKey || e.metaKey)) return;
+    const ta = e.target;
+    if (!ta || ta.tagName !== 'TEXTAREA') return;
+    if (!ta.matches('#commentBody, .reply-form textarea, .comment-edit-form textarea')) return;
+    const f = ta.closest('form');
+    if (!f) return;
+    e.preventDefault();
+    if (typeof f.requestSubmit === 'function') f.requestSubmit();
+    else f.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  });
+
+  // ---- Canlı "Yorum Yazılıyor…" Göstergesi ----
+  const typingEl = document.getElementById('typingIndicator');
+  let lastTypingSent = 0;
+  let typingStopTimer = null;
+
+  function sendTypingSignal(active) {
+    if (!canInteract || document.hidden) return;
+    const now = Date.now();
+    if (active && now - lastTypingSent < 2500) return;
+    lastTypingSent = active ? now : 0;
+    fetch('/api/memory/' + encodeURIComponent(id) + '/typing', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ typing: !!active }),
+      keepalive: !active,
+    }).catch(() => {});
+  }
+
+  function bindTypingInput(textarea) {
+    if (!textarea || !canInteract) return;
+    textarea.addEventListener('input', () => {
+      const hasText = textarea.value.trim().length > 0;
+      clearTimeout(typingStopTimer);
+      if (hasText) {
+        sendTypingSignal(true);
+        typingStopTimer = setTimeout(() => sendTypingSignal(false), 4500);
+      } else {
+        sendTypingSignal(false);
+      }
+    });
+    textarea.addEventListener('blur', () => {
+      clearTimeout(typingStopTimer);
+      sendTypingSignal(false);
+    });
+  }
+
+  if (typingEl) {
+    const pollTyping = async () => {
+      if (document.hidden) return;
+      try {
+        const res = await fetch('/api/memory/' + encodeURIComponent(id) + '/typing');
+        if (!res.ok) return;
+        const d = await res.json().catch(() => ({}));
+        const names = Array.isArray(d.users) ? d.users : [];
+        if (names.length === 0) {
+          typingEl.hidden = true;
+          typingEl.textContent = '';
+        } else if (names.length === 1) {
+          typingEl.textContent = '@' + names[0] + ' yorum yazıyor…';
+          typingEl.hidden = false;
+        } else {
+          typingEl.textContent = names.length + ' kişi yorum yazıyor…';
+          typingEl.hidden = false;
+        }
+      } catch {}
+    };
+    setInterval(pollTyping, 3000);
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) pollTyping();
+    });
+  }
+
+  // ---- Yeni yorum: 0 ms iyimser ekleme (metin + isteğe bağlı sesli yorum) + hata durumunda geri alma ----
   const form = document.getElementById('commentForm');
   if (form && canInteract) {
     const ta = document.getElementById('commentBody');
     const chars = document.getElementById('commentChars');
     const status = document.getElementById('commentStatus');
     ta.addEventListener('input', () => (chars.textContent = ta.value.length + '/300'));
+    bindTypingInput(ta);
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
+      const vc = window.CroshyVoiceComment;
+      if (vc && vc.isRecording()) {
+        toast('Önce ses kaydını durdurmalısın.', 'info');
+        return;
+      }
       const body = ta.value.trim();
-      if (!body) return;
+      const hasVoice = !!(vc && vc.hasPending());
+      if (!body && !hasVoice) return;
       status.textContent = '';
+      clearTimeout(typingStopTimer);
+      sendTypingSignal(false);
 
+      const previewVoice = hasVoice ? vc.getPendingPreview() : null;
       const none = document.getElementById('noComments');
       if (none) none.hidden = true;
-      const tempNode = commentEl(makeOptimisticComment(body), false);
+      const tempNode = commentEl(makeOptimisticComment(body, previewVoice), false);
       list.appendChild(tempNode);
       setCount(1);
+      syncCommentSortVisibility();
       ta.value = '';
       chars.textContent = '0/300';
 
       try {
-        const d = await api('/api/memory/' + id + '/comments', { body });
+        let uploadedVoice = null;
+        if (hasVoice) {
+          status.textContent = 'Ses kaydı yükleniyor…';
+          status.className = 'fb-status';
+          uploadedVoice = await vc.uploadPending();
+        }
+        const payload = { body };
+        if (uploadedVoice) {
+          payload.audioUrl = uploadedVoice.audioUrl;
+          payload.audioDurationSec = uploadedVoice.audioDurationSec;
+        }
+        const d = await api('/api/memory/' + id + '/comments', payload);
+        if (vc && hasVoice) vc.clear();
+        status.textContent = '';
         if (none) none.remove();
         tempNode.replaceWith(commentEl(d.comment, false));
+        syncCommentSortVisibility();
       } catch (err) {
         tempNode.remove();
         setCount(-1);
+        syncCommentSortVisibility();
         if (none && list.children.length === 0) none.hidden = false;
-        if (!ta.value) {
+        if (!ta.value && body) {
           ta.value = body;
           chars.textContent = body.length + '/300';
         }
@@ -682,6 +1141,7 @@
     row.append(msg, send, cancel);
     f.append(ta, row);
     li.querySelector('.comment-main').appendChild(f);
+    bindTypingInput(ta);
     ta.focus();
     f.addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -865,34 +1325,6 @@
     });
   }
 
-  // ---- Tam ekran büyütme (aktif slayt veya tek medya) ----
-  const zoomBtn = document.getElementById('zoomMediaBtn');
-  if (zoomBtn && typeof window.openLightbox === 'function') {
-    zoomBtn.addEventListener('click', () => {
-      const car = document.querySelector('.memory-media .carousel');
-      let mediaEl = null;
-      if (car) {
-        const cur = Number(car.dataset.current) || 0;
-        const slide = car.querySelector(`.carousel-slide[data-slide="${cur}"]`);
-        mediaEl = slide && slide.querySelector('img, video');
-      } else {
-        mediaEl = document.querySelector('.memory-media img, .memory-media video');
-      }
-      if (!mediaEl) return;
-      const isVid = mediaEl.tagName === 'VIDEO';
-      window.openLightbox(
-        {
-          id: null,
-          url: mediaEl.currentSrc || mediaEl.src,
-          type: isVid ? 'video' : 'image',
-          uploaderName: page.dataset.ownerName || '',
-          caption: page.dataset.caption || '',
-        },
-        zoomBtn
-      );
-    });
-  }
-
   // ---- Paylaşılabilir Hikâye Kartı (PNG İndir) ----
   const storyBtn = document.getElementById('storyCardBtn');
   if (storyBtn && window.CroshyStoryCard) {
@@ -932,9 +1364,11 @@
     kbdModal.setAttribute('aria-label', 'Klavye kısayolları');
     const card = el('div', 'kbd-card');
     const head = el('div', 'kbd-head');
-    head.appendChild(el('h3', null, '⌨️ Klavye Kısayolları'));
-    const close = el('button', 'likers-close', '✕');
+    head.appendChild(el('h3', null, 'Klavye Kısayolları'));
+    const close = el('button', 'likers-close');
     close.type = 'button';
+    if (window.CroshyIcons) close.innerHTML = window.CroshyIcons.svg('x', 16);
+    else close.textContent = '×';
     close.setAttribute('aria-label', 'Kapat');
     close.addEventListener('click', toggleKbdHelp);
     head.appendChild(close);
@@ -968,7 +1402,13 @@
       toggleKbdHelp();
       return;
     }
-    if (document.querySelector('#authModal, .wn-overlay, .story-modal, .lightbox-overlay.open')) return;
+    if (document.querySelector('#authModal, .wn-overlay, .story-modal, .lightbox-overlay.open, .cmd-palette-overlay')) return;
+    if (kbdModal) return;
+    const anyModalOpen = ['likersModal', 'reportModal', 'editMemoryModal', 'insightsModal'].some((mid) => {
+      const mEl = document.getElementById(mid);
+      return mEl && !mEl.hidden;
+    });
+    if (anyModalOpen) return;
     if (e.key === '?') {
       e.preventDefault();
       toggleKbdHelp();
@@ -992,7 +1432,13 @@
       }
     } else if (e.key === '/') {
       e.preventDefault();
-      location.assign('/search');
+      const inp = document.getElementById('instantSearchInput');
+      if (inp) {
+        inp.focus();
+        inp.select();
+      } else {
+        location.assign('/search');
+      }
     }
   });
 })();

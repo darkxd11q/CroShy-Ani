@@ -93,8 +93,8 @@ fetch('/api/me')
     myLimits = me;
 
     fileHint.textContent = me.unlimited
-      ? 'JPG, PNG, MP4, MOV… — en fazla 3 medya (en fazla 1 video + 2 foto), boyut/süre sınırın yok ✨'
-      : `En fazla 3 medya (3 foto veya 1 video + 2 foto) · foto maks ${formatMb(me.maxImageBytes)}, video maks ${formatMb(me.maxVideoBytes)} / ${formatTime(me.maxVideoDurationSec)}`;
+      ? 'JPG, PNG, MP4, MOV… — boyut ve süre sınırın yok'
+      : `JPG, PNG, MP4, MOV · foto maks ${formatMb(me.maxImageBytes)}, video maks ${formatMb(me.maxVideoBytes)} / ${formatTime(me.maxVideoDurationSec)}`;
 
     const limitNote = me.hasCustomLimits ? ' · Senin için özel sınırlar tanımlı ✨' : '';
 
@@ -252,6 +252,70 @@ function clearSelectedItems() {
   renderQueue();
 }
 
+const scheduledAtInput = document.getElementById('scheduledAt');
+if (scheduledAtInput) {
+  const pad = (n) => String(n).padStart(2, '0');
+  const toLocal = (ms) => {
+    const d = new Date(ms);
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  };
+  scheduledAtInput.min = toLocal(Date.now() + 5 * 60 * 1000);
+  scheduledAtInput.max = toLocal(Date.now() + 30 * 24 * 60 * 60 * 1000);
+}
+
+const IMAGE_FILTERS = [
+  { id: 'none', label: 'Doğal', css: 'none' },
+  { id: 'warm', label: 'Sıcak', css: 'sepia(0.28) saturate(1.25) brightness(1.04)' },
+  { id: 'retro', label: 'Retro', css: 'sepia(0.45) contrast(0.95) brightness(0.98) hue-rotate(-8deg)' },
+  { id: 'bw', label: 'Siyah-Beyaz', css: 'grayscale(1) contrast(1.12)' },
+  { id: 'neon', label: 'Neon', css: 'saturate(1.75) contrast(1.18) hue-rotate(12deg)' },
+  { id: 'film', label: 'Film', css: 'contrast(1.08) brightness(0.96) saturate(0.88) sepia(0.12)' },
+];
+
+function getFilterCss(id) {
+  const f = IMAGE_FILTERS.find((x) => x.id === id);
+  return f ? f.css : 'none';
+}
+
+async function applyCanvasFilter(file, filterId) {
+  if (!filterId || filterId === 'none') return file;
+  if (/gif/i.test(file.type) || /\.gif$/i.test(file.name)) return file;
+  const css = getFilterCss(filterId);
+  if (!css || css === 'none') return file;
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = img.naturalWidth || img.width;
+        canvas.height = img.naturalHeight || img.height;
+        const ctx = canvas.getContext('2d');
+        ctx.filter = css;
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        const outType = file.type === 'image/png' ? 'image/png' : 'image/jpeg';
+        canvas.toBlob(
+          (blob) => {
+            URL.revokeObjectURL(url);
+            if (!blob) return resolve(file);
+            resolve(new File([blob], file.name, { type: outType }));
+          },
+          outType,
+          0.92
+        );
+      } catch {
+        URL.revokeObjectURL(url);
+        resolve(file);
+      }
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      resolve(file);
+    };
+    img.src = url;
+  });
+}
+
 function renderQueue() {
   const count = selectedItems.length;
   if (count === 0) {
@@ -300,19 +364,134 @@ function renderQueue() {
 
     const thumb = document.createElement('div');
     thumb.className = 'media-q-thumb';
+    if (entry.focalX == null) entry.focalX = 50;
+    if (entry.focalY == null) entry.focalY = 50;
+    if (!entry.filter) entry.filter = 'none';
+    if (!entry.altText) entry.altText = '';
+    if (!Array.isArray(entry.photoTags)) entry.photoTags = [];
+
     if (entry.type === 'video') {
       const v = document.createElement('video');
       v.src = entry.previewUrl;
       v.muted = true;
       v.playsInline = true;
       v.preload = 'metadata';
+      v.style.objectPosition = `${entry.focalX}% ${entry.focalY}%`;
       thumb.appendChild(v);
     } else {
       const img = document.createElement('img');
       img.src = entry.previewUrl;
-      img.alt = entry.file.name;
+      img.alt = entry.altText || entry.file.name;
+      img.style.filter = getFilterCss(entry.filter);
+      img.style.objectPosition = `${entry.focalX}% ${entry.focalY}%`;
       thumb.appendChild(img);
     }
+
+    const focalDot = document.createElement('span');
+    focalDot.className = 'upload-focal-dot';
+    focalDot.style.left = entry.focalX + '%';
+    focalDot.style.top = entry.focalY + '%';
+    focalDot.title = 'Odak noktası';
+    thumb.appendChild(focalDot);
+
+    const tagDotsWrap = document.createElement('div');
+    tagDotsWrap.className = 'upload-tag-dots';
+    const paintTagDots = () => {
+      tagDotsWrap.textContent = '';
+      entry.photoTags.forEach((pt, tIdx) => {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'upload-tag-pin';
+        chip.style.left = pt.xPct + '%';
+        chip.style.top = pt.yPct + '%';
+        chip.textContent = '@' + pt.username + ' ×';
+        chip.title = 'Etiketi kaldır';
+        chip.addEventListener('click', (e) => {
+          e.stopPropagation();
+          entry.photoTags.splice(tIdx, 1);
+          paintTagDots();
+        });
+        tagDotsWrap.appendChild(chip);
+      });
+    };
+    paintTagDots();
+    thumb.appendChild(tagDotsWrap);
+
+    thumb.addEventListener('click', (e) => {
+      if (e.target.closest('.upload-tag-pin, .upload-tag-popover')) return;
+      const r = thumb.getBoundingClientRect();
+      if (!r.width || !r.height) return;
+      const xPct = Math.round(Math.min(100, Math.max(0, ((e.clientX - r.left) / r.width) * 100)) * 10) / 10;
+      const yPct = Math.round(Math.min(100, Math.max(0, ((e.clientY - r.top) / r.height) * 100)) * 10) / 10;
+      if (entry.editMode === 'tag' && entry.type === 'image') {
+        if (entry.photoTags.length >= 5) {
+          toast('Bir fotoğrafta en fazla 5 kişi etiketlenebilir.', 'err');
+          return;
+        }
+        const oldPop = thumb.querySelector('.upload-tag-popover');
+        if (oldPop) oldPop.remove();
+        const pop = document.createElement('div');
+        pop.className = 'upload-tag-popover';
+        pop.style.left = Math.min(72, Math.max(4, xPct)) + '%';
+        pop.style.top = Math.min(72, Math.max(4, yPct)) + '%';
+        const inp = document.createElement('input');
+        inp.type = 'text';
+        inp.placeholder = '@kullanıcı';
+        inp.maxLength = 20;
+        const sugg = document.createElement('div');
+        sugg.className = 'upload-tag-sugg';
+        const closeP = document.createElement('button');
+        closeP.type = 'button';
+        closeP.className = 'upload-tag-close';
+        closeP.textContent = '×';
+        closeP.addEventListener('click', (ev) => { ev.stopPropagation(); pop.remove(); });
+        const addTag = (uname) => {
+          const clean = String(uname || '').trim().replace(/^@+/, '');
+          if (!clean) return;
+          if (entry.photoTags.some((p) => p.username.toLowerCase() === clean.toLowerCase())) {
+            toast('Bu kişi zaten etiketlendi.', 'info');
+            return;
+          }
+          entry.photoTags.push({ username: clean, xPct, yPct });
+          paintTagDots();
+          pop.remove();
+        };
+        let tmr = null;
+        inp.addEventListener('input', () => {
+          clearTimeout(tmr);
+          const q = inp.value.trim().replace(/^@+/, '');
+          if (!q) { sugg.textContent = ''; return; }
+          tmr = setTimeout(async () => {
+            try {
+              const res = await fetch('/api/suggest/users?q=' + encodeURIComponent(q));
+              const d = await res.json().catch(() => ({}));
+              sugg.textContent = '';
+              (d.users || []).slice(0, 4).forEach((u) => {
+                const sb = document.createElement('button');
+                sb.type = 'button';
+                sb.textContent = '@' + u.username;
+                sb.addEventListener('click', (ev) => { ev.stopPropagation(); addTag(u.username); });
+                sugg.appendChild(sb);
+              });
+            } catch {}
+          }, 180);
+        });
+        inp.addEventListener('keydown', (ev) => {
+          if (ev.key === 'Enter') { ev.preventDefault(); ev.stopPropagation(); addTag(inp.value); }
+          if (ev.key === 'Escape') pop.remove();
+        });
+        pop.append(inp, closeP, sugg);
+        thumb.appendChild(pop);
+        inp.focus();
+      } else {
+        entry.focalX = xPct;
+        entry.focalY = yPct;
+        focalDot.style.left = xPct + '%';
+        focalDot.style.top = yPct + '%';
+        const mediaEl = thumb.querySelector('img, video');
+        if (mediaEl) mediaEl.style.objectPosition = `${xPct}% ${yPct}%`;
+      }
+    });
 
     const order = document.createElement('span');
     order.className = 'media-q-order';
@@ -363,7 +542,70 @@ function renderQueue() {
     delBtn.addEventListener('click', () => removeItem(idx));
 
     controls.append(leftBtn, rightBtn, delBtn);
-    card.append(thumb, info, controls);
+
+    const extras = document.createElement('div');
+    extras.className = 'media-q-extras';
+
+    const modeRow = document.createElement('div');
+    modeRow.className = 'media-q-modes';
+    const focalBtn = document.createElement('button');
+    focalBtn.type = 'button';
+    focalBtn.className = 'media-q-pill' + (entry.editMode !== 'tag' ? ' active' : '');
+    focalBtn.textContent = 'Odak Seç';
+    focalBtn.addEventListener('click', () => {
+      entry.editMode = 'focal';
+      focalBtn.classList.add('active');
+      if (tagModeBtn) tagModeBtn.classList.remove('active');
+    });
+    modeRow.appendChild(focalBtn);
+
+    let tagModeBtn = null;
+    if (entry.type === 'image') {
+      tagModeBtn = document.createElement('button');
+      tagModeBtn.type = 'button';
+      tagModeBtn.className = 'media-q-pill' + (entry.editMode === 'tag' ? ' active' : '');
+      tagModeBtn.textContent = `Kişi Etiketle (${entry.photoTags.length}/5)`;
+      tagModeBtn.addEventListener('click', () => {
+        entry.editMode = 'tag';
+        tagModeBtn.classList.add('active');
+        focalBtn.classList.remove('active');
+      });
+      modeRow.appendChild(tagModeBtn);
+
+      const isGif = /gif/i.test(entry.file.type) || /\.gif$/i.test(entry.file.name);
+      if (!isGif) {
+        const fRow = document.createElement('div');
+        fRow.className = 'upload-filter-pills';
+        IMAGE_FILTERS.forEach((f) => {
+          const fb = document.createElement('button');
+          fb.type = 'button';
+          fb.className = 'media-q-pill' + (entry.filter === f.id ? ' active' : '');
+          fb.textContent = f.label;
+          fb.addEventListener('click', () => {
+            entry.filter = f.id;
+            fRow.querySelectorAll('.media-q-pill').forEach((x) => x.classList.toggle('active', x === fb));
+            const imgEl = thumb.querySelector('img');
+            if (imgEl) imgEl.style.filter = f.css;
+          });
+          fRow.appendChild(fb);
+        });
+        extras.appendChild(fRow);
+      }
+    }
+    extras.prepend(modeRow);
+
+    const altInp = document.createElement('input');
+    altInp.type = 'text';
+    altInp.className = 'media-q-alt';
+    altInp.maxLength = 150;
+    altInp.placeholder = 'Alternatif metin (isteğe bağlı, erişilebilirlik için)';
+    altInp.value = entry.altText || '';
+    altInp.addEventListener('input', () => {
+      entry.altText = altInp.value.slice(0, 150);
+    });
+    extras.appendChild(altInp);
+
+    card.append(thumb, info, controls, extras);
     mediaQueueEl.appendChild(card);
   });
 }
@@ -463,16 +705,19 @@ async function handleSubmit(mode) {
         showStatus('Fotoğraflar hazırlanıyor…', 'info');
         let fileToUpload = entry.file;
         const isGif = entry.file.type === 'image/gif';
+        if (!isGif && entry.filter && entry.filter !== 'none') {
+          try {
+            fileToUpload = await applyCanvasFilter(entry.file, entry.filter);
+          } catch {}
+        }
         const compressTarget = unlimited ? CLOUDINARY_MAX_IMAGE_BYTES : Math.min(imgLimit, CLOUDINARY_MAX_IMAGE_BYTES);
         if (!isGif) {
           try {
-            // Sınırsız hesapta yalnızca 9.5 MB üstündeki fotoğraflar sıkıştırılır;
-            // normal hesapta kendi limitine göre optimize edilir.
-            if (!unlimited || entry.file.size > CLOUDINARY_MAX_IMAGE_BYTES) {
-              fileToUpload = await compressImage(entry.file, compressTarget);
+            if (!unlimited || fileToUpload.size > CLOUDINARY_MAX_IMAGE_BYTES) {
+              fileToUpload = await compressImage(fileToUpload, compressTarget);
             }
           } catch {
-            fileToUpload = entry.file;
+            // mevcut dosya korunur
           }
         }
         if (isGif && fileToUpload.size > CLOUDINARY_HARD_IMAGE_BYTES) {
@@ -558,11 +803,26 @@ async function handleSubmit(mode) {
         bytes: cloudResult.bytes,
         durationSec,
         trimmed,
+        focalX: entry.focalX != null ? entry.focalX : 50,
+        focalY: entry.focalY != null ? entry.focalY : 50,
+        altText: (entry.altText || '').slice(0, 150),
       });
     }
 
     submitBtn.textContent = isDraft ? 'Taslak kaydediliyor…' : 'Onaya gönderiliyor…';
     const first = uploadedItems[0];
+
+    const collabEl = document.getElementById('collaboratorInput');
+    const collaboratorUsername = !isDraft && collabEl ? collabEl.value.trim().replace(/^@+/, '') : '';
+    const photoTagsPayload = [];
+    selectedItems.forEach((entry, mIdx) => {
+      if (entry.type === 'image' && Array.isArray(entry.photoTags)) {
+        entry.photoTags.forEach((pt) => {
+          photoTagsPayload.push({ mediaIndex: mIdx, username: pt.username, xPct: pt.xPct, yPct: pt.yPct });
+        });
+      }
+    });
+    const scheduledVal = !isDraft && scheduledAtInput && scheduledAtInput.value ? new Date(scheduledAtInput.value).getTime() : null;
 
     const res = await fetch(isDraft ? '/api/drafts' : '/api/submit', {
       method: 'POST',
@@ -574,9 +834,15 @@ async function handleSubmit(mode) {
         bytes: first.bytes,
         durationSec: first.durationSec,
         trimmed: first.trimmed,
+        focalX: first.focalX,
+        focalY: first.focalY,
+        altText: first.altText,
         mediaItems: uploadedItems,
+        photoTags: photoTagsPayload,
+        scheduledAt: scheduledVal && Number.isFinite(scheduledVal) ? scheduledVal : undefined,
         caption: captionValue,
         tags: tagList,
+        collaboratorUsername: collaboratorUsername || undefined,
       }),
     });
 
@@ -589,11 +855,13 @@ async function handleSubmit(mode) {
     if (!res.ok) throw new Error(data.error || 'Kayıt başarısız oldu.');
 
     const okText = isDraft
-      ? 'Taslağın kaydedildi 📝 Profilim → Taslaklarım bölümünden istediğin zaman paylaşabilirsin.'
-      : 'Teşekkürler! Anın admin onayına gönderildi. Onaylandığında ana sayfada görünecek. 🎉';
+      ? 'Taslağın kaydedildi. Profilim → Taslaklarım bölümünden istediğin zaman paylaşabilirsin.'
+      : 'Teşekkürler. Anın onaya gönderildi; onaylandığında ana sayfada görünecek.';
     showStatus(okText, 'ok');
-    toast(isDraft ? 'Taslak kaydedildi 📝' : 'Anın onaya gönderildi 🎉', 'ok');
+    toast(isDraft ? 'Taslak kaydedildi.' : 'Anın onaya gönderildi.', 'ok');
+    clearAutosave();
     form.reset();
+    if (typeof syncCaptionCounter === 'function') syncCaptionCounter();
     if (window.uploadTags) window.uploadTags.setTags([]);
     clearSelectedItems();
     progressBar.style.display = 'none';
@@ -629,6 +897,170 @@ form.addEventListener('submit', (e) => {
   handleSubmit('submit');
 });
 draftBtn.addEventListener('click', () => handleSubmit('draft'));
+
+// ---------- Yükleme Kolaylıkları: Ctrl+V yapıştır, canlı sayaç, ortak önerisi, otomatik form kurtarma ----------
+const AUTOSAVE_KEY = 'croshy_upload_autosave';
+const captionEl = document.getElementById('caption');
+const captionCounterEl = document.getElementById('captionCounter');
+const collabInputEl = document.getElementById('collaboratorInput');
+const collabSuggestEl = document.getElementById('collabSuggest');
+
+function syncCaptionCounter() {
+  if (!captionEl || !captionCounterEl) return;
+  const len = captionEl.value.length;
+  captionCounterEl.textContent = `${len} / 200`;
+  captionCounterEl.classList.toggle('warn', len >= 180);
+}
+
+function saveAutosave() {
+  try {
+    const data = {
+      caption: captionEl ? captionEl.value : '',
+      collaborator: collabInputEl ? collabInputEl.value : '',
+      tags: window.uploadTags ? window.uploadTags.getTags() : [],
+    };
+    if (!data.caption && !data.collaborator && (!data.tags || !data.tags.length)) {
+      sessionStorage.removeItem(AUTOSAVE_KEY);
+    } else {
+      sessionStorage.setItem(AUTOSAVE_KEY, JSON.stringify(data));
+    }
+  } catch {}
+}
+
+function clearAutosave() {
+  try { sessionStorage.removeItem(AUTOSAVE_KEY); } catch {}
+}
+
+(function restoreAutosave() {
+  try {
+    const raw = sessionStorage.getItem(AUTOSAVE_KEY);
+    if (!raw) return;
+    const d = JSON.parse(raw);
+    if (d && captionEl && !captionEl.value && typeof d.caption === 'string') {
+      captionEl.value = d.caption.slice(0, 200);
+    }
+    if (d && collabInputEl && !collabInputEl.value && typeof d.collaborator === 'string') {
+      collabInputEl.value = d.collaborator.slice(0, 20);
+    }
+    if (d && Array.isArray(d.tags) && d.tags.length && window.uploadTags) {
+      setTimeout(() => {
+        if (window.uploadTags.getTags().length === 0) window.uploadTags.setTags(d.tags);
+      }, 0);
+    }
+  } catch {}
+})();
+
+if (captionEl) {
+  syncCaptionCounter();
+  captionEl.addEventListener('input', () => {
+    syncCaptionCounter();
+    saveAutosave();
+  });
+}
+if (collabInputEl) collabInputEl.addEventListener('input', saveAutosave);
+document.addEventListener('click', (e) => {
+  if (e.target.closest && e.target.closest('#tagInput')) setTimeout(saveAutosave, 30);
+});
+
+// Panodan görsel yapıştırma (Ctrl+V)
+document.addEventListener('paste', (e) => {
+  const cd = e.clipboardData;
+  if (!cd || !cd.items) return;
+  const imgs = [];
+  for (const item of cd.items) {
+    if (item.kind === 'file' && item.type && item.type.startsWith('image/')) {
+      const f = item.getAsFile();
+      if (f) imgs.push(f);
+    }
+  }
+  if (imgs.length > 0) {
+    e.preventDefault();
+    addFiles(imgs);
+    toast('Panodan görsel eklendi.', 'ok');
+  }
+});
+
+// Ortak kullanıcı (@collab) canlı öneri listesi
+if (collabInputEl && collabSuggestEl) {
+  let cTimer = null;
+  let cSeq = 0;
+  let cActive = -1;
+
+  const closeSuggest = () => {
+    collabSuggestEl.hidden = true;
+    collabSuggestEl.textContent = '';
+    collabInputEl.setAttribute('aria-expanded', 'false');
+    cActive = -1;
+  };
+  const setSuggestActive = (idx) => {
+    const items = [...collabSuggestEl.querySelectorAll('.collab-suggest-item')];
+    if (!items.length) return;
+    cActive = (idx + items.length) % items.length;
+    items.forEach((n, i) => n.classList.toggle('is-active', i === cActive));
+  };
+
+  collabInputEl.addEventListener('input', () => {
+    const q = collabInputEl.value.trim().replace(/^@+/, '');
+    if (cTimer) clearTimeout(cTimer);
+    if (q.length < 1) return closeSuggest();
+    const mySeq = ++cSeq;
+    cTimer = setTimeout(async () => {
+      try {
+        const res = await fetch('/api/suggest/users?q=' + encodeURIComponent(q));
+        if (!res.ok || mySeq !== cSeq) return;
+        const d = await res.json();
+        if (mySeq !== cSeq) return;
+        const users = Array.isArray(d.users) ? d.users.slice(0, 6) : [];
+        if (users.length === 0) return closeSuggest();
+        collabSuggestEl.textContent = '';
+        users.forEach((u) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'collab-suggest-item';
+          b.setAttribute('role', 'option');
+          if (u.avatarUrl) {
+            const img = document.createElement('img');
+            img.src = u.avatarUrl;
+            img.alt = '';
+            img.className = 'is-avatar';
+            b.appendChild(img);
+          } else {
+            const fb = document.createElement('span');
+            fb.className = 'is-avatar is-avatar-fb';
+            fb.textContent = (u.username || '?').charAt(0).toUpperCase();
+            b.appendChild(fb);
+          }
+          const lbl = document.createElement('span');
+          lbl.textContent = '@' + u.username;
+          b.appendChild(lbl);
+          b.addEventListener('mousedown', (ev) => {
+            ev.preventDefault();
+            collabInputEl.value = '@' + u.username;
+            saveAutosave();
+            closeSuggest();
+          });
+          collabSuggestEl.appendChild(b);
+        });
+        cActive = -1;
+        collabSuggestEl.hidden = false;
+        collabInputEl.setAttribute('aria-expanded', 'true');
+      } catch {}
+    }, 180);
+  });
+
+  collabInputEl.addEventListener('keydown', (e) => {
+    if (collabSuggestEl.hidden) return;
+    if (e.key === 'ArrowDown') { e.preventDefault(); setSuggestActive(cActive + 1); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); setSuggestActive(cActive - 1); }
+    else if (e.key === 'Escape') { closeSuggest(); }
+    else if (e.key === 'Enter' && cActive >= 0) {
+      e.preventDefault();
+      const target = collabSuggestEl.querySelectorAll('.collab-suggest-item')[cActive];
+      if (target) target.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    }
+  });
+  collabInputEl.addEventListener('blur', () => setTimeout(closeSuggest, 120));
+}
 
 function uploadWithProgress(url, formData, onProgress, headers) {
   return new Promise((resolve, reject) => {

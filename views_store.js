@@ -17,10 +17,20 @@ async function markSeen(itemIds, ip) {
   if (error) throw error;
 }
 
+// Bir anı için benzersiz görüntülenme sayısı (Mini İstatistikler)
+async function countUniqueViews(itemId) {
+  const { count, error } = await supabase
+    .from('media_views')
+    .select('ip', { count: 'exact', head: true })
+    .eq('item_id', itemId);
+  if (error) throw error;
+  return count || 0;
+}
+
 // Bir anı reddedilip silindiğinde onun görüntülenme kayıtlarını da temizle
 async function removeAllForItem(itemId) {
   const { error } = await supabase.from('media_views').delete().eq('item_id', itemId);
   if (error) throw error;
 }
 
-module.exports = { getSeenSetForIp, markSeen, removeAllForItem };
+module.exports = { getSeenSetForIp, markSeen, countUniqueViews, removeAllForItem };

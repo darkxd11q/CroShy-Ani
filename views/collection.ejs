@@ -12,7 +12,10 @@
 <script src="/js/cdn-fallback.js"></script>
 <script src="/js/pwa.js" defer></script>
 <script src="/js/toast.js"></script>
+<script src="/js/icons.js"></script>
 <script src="/js/whats-new.js" defer></script>
+<script src="/js/instant-search.js" defer></script>
+<script src="/js/command-palette.js" defer></script>
 <script>(function(){var m=document.cookie.match(/(?:^|; )croshy_theme=([^;]+)/);if(m&&/^[a-z]+$/.test(m[1]))document.documentElement.classList.add('theme-'+m[1]);})();</script>
 <link rel="stylesheet" href="/css/style.css" />
 </head>
@@ -59,7 +62,7 @@
               <circle cx="14" cy="14" r="3.6" fill="none" stroke="white" stroke-width="1.8"/>
               <circle cx="18.3" cy="9.7" r="1.1" fill="white"/>
             </svg>
-            Instagram
+            Instagram (@croshymc)
           </a>
           <a href="https://www.instagram.com/crofasulye/" target="_blank" rel="noopener" class="social-menu-item">
             <svg class="social-icon" viewBox="0 0 28 28" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -69,49 +72,61 @@
               <circle cx="14" cy="14" r="3.6" fill="none" stroke="white" stroke-width="1.8"/>
               <circle cx="18.3" cy="9.7" r="1.1" fill="white"/>
             </svg>
-            Instagram 2
+            Instagram (@crofasulye)
           </a>
           <a href="https://bynogame.com/destekle/croshy" target="_blank" rel="noopener" class="social-menu-item">
-            <img class="social-icon wordmark" src="/img/social-bynogame.png" alt="" />
+            <svg class="social-icon" viewBox="0 0 28 28" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+              <rect width="28" height="28" rx="7" fill="#1f1a33" stroke="rgba(255,255,255,0.16)" stroke-width="1"/>
+              <path d="M14 20.6s-5.7-3.6-7.6-7.2C5.1 10.9 6.6 8.2 9.3 8.2c1.6 0 2.7.8 3.2 1.8.6-1 1.7-1.8 3.2-1.8 2.7 0 4.2 2.7 2.9 5.2-1.9 3.6-7.6 7.2-7.6 7.2Z" fill="#ec4899" stroke="#f9a8d4" stroke-width="1.1" stroke-linejoin="round"/>
+            </svg>
             Bağış Yap
           </a>
         </div>
       </div>
-      <a href="/upload" class="btn small">Anı Ekle</a>
-      <form method="POST" action="/logout" style="margin:0;">
-        <button type="submit" class="btn small">Çıkış Yap</button>
-      </form>
-      <a href="/" class="btn ghost">← Ana Sayfa</a>
     </nav>
   </header>
 
   <main class="collections-page" id="icerik" data-col="<%= col.id %>">
-    <a href="/koleksiyonlar" class="btn small ghost">← Tüm listelerim</a>
-    <h1 class="search-title">🔖 <%= col.name %></h1>
-    <div class="memory-tools" style="margin-bottom: 18px;">
-      <button type="button" class="btn small" id="renameList" data-id="<%= col.id %>" data-name="<%= col.name %>">✏️ Adını değiştir</button>
-      <button type="button" class="btn small danger" id="deleteList" data-id="<%= col.id %>">🗑️ Listeyi sil</button>
-    </div>
+    <% if (locals.isPublicView) { %>
+      <a href="/u/<%= encodeURIComponent(locals.ownerUsername || '') %>" class="btn small ghost">← @<%= locals.ownerUsername %> profiline dön</a>
+      <h1 class="search-title"><%= col.name %></h1>
+      <p class="comment-note">@<%= locals.ownerUsername %> kullanıcısının herkese açık koleksiyonu</p>
+    <% } else { %>
+      <a href="/koleksiyonlar" class="btn small ghost">← Tüm listelerim</a>
+      <h1 class="search-title"><%= col.name %></h1>
+      <div class="memory-tools" style="margin-bottom: 18px; flex-wrap:wrap;">
+        <button type="button" class="btn small" id="togglePublicList" data-id="<%= col.id %>" data-public="<%= col.isPublic ? '1' : '0' %>"><%= col.isPublic ? 'Herkese Açık (Gizle)' : 'Gizli (Herkese Aç)' %></button>
+        <button type="button" class="btn small ghost" id="copyCollectionLink" data-url="/c/<%= col.id %>" <%= col.isPublic ? '' : 'hidden' %>>Bağlantıyı Kopyala</button>
+        <button type="button" class="btn small" id="renameList" data-id="<%= col.id %>" data-name="<%= col.name %>">Adını değiştir</button>
+        <button type="button" class="btn small danger" id="deleteList" data-id="<%= col.id %>">Listeyi sil</button>
+      </div>
+    <% } %>
     <p id="listMsg" class="comment-note" role="status"></p>
     <% if (items.length === 0) { %><div class="empty-state">Bu listede henüz anı yok.</div><% } %>
     <div class="search-grid">
-      <% items.forEach(function(it) { %>
+      <% items.forEach(function(it) {
+        var fx = Number.isFinite(Number(it.focalX)) ? it.focalX : 50;
+        var fy = Number.isFinite(Number(it.focalY)) ? it.focalY : 50;
+      %>
         <div class="search-card collection-item" data-item="<%= it.id %>">
           <a href="/m/<%= it.id %>">
-            <img src="<%= it.type === 'video' ? videoPoster(it.url, 480) : cloudImg(it.url, 480) %>" alt="<%= it.caption || 'Anı' %>" loading="lazy" />
+            <img src="<%= it.type === 'video' ? videoPoster(it.url, 480) : cloudImg(it.url, 480, { eco: !!locals.dataSaver }) %>" alt="<%= it.altText || it.caption || 'Anı' %>" loading="lazy" style="object-position:<%= fx %>% <%= fy %>%;" />
             <div class="search-meta"><strong><%= it.uploaderName %></strong><% if (it.caption) { %><span><%= it.caption.length > 70 ? it.caption.slice(0, 70) + '…' : it.caption %></span><% } %></div>
           </a>
-          <button type="button" class="collection-remove" data-remove="<%= it.id %>" aria-label="Listeden çıkar" title="Listeden çıkar">✕</button>
+          <% if (!locals.isPublicView) { %>
+            <button type="button" class="collection-remove" data-remove="<%= it.id %>" aria-label="Listeden çıkar" title="Listeden çıkar">✕</button>
+          <% } %>
         </div>
       <% }) %>
     </div>
   </main>
 
-  <footer class="site">CroShy Anı</footer>
+  <footer class="site">CroShy Anı<span class="footer-links"> · <a href="/gizlilik">Gizlilik</a> · <a href="/kosullar">Şartlar</a> · <a href="/cerezler">Çerezler</a></span></footer>
   <script src="/js/social-menu.js"></script>
   <script src="/js/auth-nav.js"></script>
   <script src="/js/feedback-widget.js"></script>
   <script src="/js/cookie-banner.js"></script>
+  <script src="/js/hover-card.js" defer></script>
   <script src="/js/collections-page.js"></script>
 </body>
 </html>

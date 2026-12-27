@@ -71,27 +71,72 @@
     return b;
   }
 
+  let trendingList = [];
+  let emptyPanel = null;
+  function ensureEmptyPanel() {
+    if (emptyPanel) return emptyPanel;
+    emptyPanel = el('div', 'search-empty-panel');
+    emptyPanel.hidden = true;
+    status.after(emptyPanel);
+    return emptyPanel;
+  }
+  function setSearching(on) {
+    [peopleBox, tagsBox, itemsBox].forEach((b) => b && b.classList.toggle('is-searching', !!on));
+  }
   function clearResults() {
     items.textContent = '';
     people.textContent = '';
     tagResults.textContent = '';
     peopleBox.hidden = tagsBox.hidden = itemsBox.hidden = more.hidden = true;
+    if (emptyPanel) emptyPanel.hidden = true;
+  }
+  function renderEmptyState() {
+    const box = ensureEmptyPanel();
+    box.textContent = '';
+    const msg = el('p', 'search-empty-msg', '“' + q + '” için sonuç bulunamadı.');
+    const resetBtn = el('button', 'btn small', 'Filtreyi temizle');
+    resetBtn.type = 'button';
+    resetBtn.addEventListener('click', () => {
+      input.value = '';
+      q = '';
+      history.replaceState(null, '', location.pathname);
+      clearResults();
+      trendingBox.hidden = trending.childElementCount === 0;
+      status.textContent = '';
+      input.focus();
+    });
+    box.append(msg, resetBtn);
+    if (trendingList.length > 0) {
+      const sub = el('div', 'search-empty-suggest');
+      sub.appendChild(el('span', 'tag-suggest-title', 'Popüler etiketler:'));
+      const row = el('div', 'chip-row');
+      trendingList.slice(0, 6).forEach((t) => row.appendChild(tagChip(t.tag, t.count)));
+      sub.appendChild(row);
+      box.appendChild(sub);
+    }
+    box.hidden = false;
   }
 
   async function run(reset) {
     const my = ++seq;
     if (q.length < 2) {
+      setSearching(false);
       clearResults();
       trendingBox.hidden = trending.childElementCount === 0;
       status.textContent = q.length === 1 ? 'En az 2 karakter yaz.' : '';
       return;
     }
     trendingBox.hidden = true;
-    if (reset) offset = 0;
+    if (emptyPanel) emptyPanel.hidden = true;
+    if (reset) {
+      offset = 0;
+      setSearching(true);
+    }
     status.textContent = 'Aranıyor…';
     const res = await fetch('/api/search?q=' + encodeURIComponent(q) + '&offset=' + offset + '&limit=' + LIMIT);
     const d = await res.json();
     if (my !== seq) return;
+    setSearching(false);
     if (!res.ok) {
       status.textContent = d.error || 'Arama başarısız.';
       return;
@@ -113,6 +158,7 @@
     itemsBox.hidden = items.childElementCount === 0;
     const nothing = d.total === 0 && peopleBox.hidden && tagsBox.hidden;
     status.textContent = nothing ? 'Sonuç bulunamadı.' : d.total + ' anı bulundu';
+    if (nothing) renderEmptyState();
   }
 
   function schedule(ms) {
@@ -120,7 +166,10 @@
     timer = setTimeout(() => {
       q = input.value.trim().slice(0, 60);
       history.replaceState(null, '', q ? '?q=' + encodeURIComponent(q) : location.pathname);
-      run(true).catch(() => (status.textContent = 'Arama başarısız.'));
+      run(true).catch(() => {
+        setSearching(false);
+        status.textContent = 'Arama başarısız.';
+      });
     }, ms);
   }
 
@@ -134,7 +183,8 @@
   fetch('/api/tags/trending')
     .then((r) => r.json())
     .then((d) => {
-      (d.tags || []).forEach((t) => trending.appendChild(tagChip(t.tag, t.count)));
+      trendingList = Array.isArray(d.tags) ? d.tags : [];
+      trendingList.forEach((t) => trending.appendChild(tagChip(t.tag, t.count)));
       trendingBox.hidden = trending.childElementCount === 0 || q.length >= 2;
     })
     .catch(() => (trendingBox.hidden = true));

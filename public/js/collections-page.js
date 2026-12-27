@@ -48,6 +48,39 @@
       }
     });
   }
+  const pubBtn = document.getElementById('togglePublicList');
+  const copyBtn = document.getElementById('copyCollectionLink');
+  if (pubBtn) {
+    pubBtn.addEventListener('click', async () => {
+      const prev = pubBtn.dataset.public === '1';
+      const next = !prev;
+      pubBtn.dataset.public = next ? '1' : '0';
+      pubBtn.textContent = next ? 'Herkese Açık (Gizle)' : 'Gizli (Herkese Aç)';
+      if (copyBtn) copyBtn.hidden = !next;
+      try {
+        await post('/api/collections/' + pubBtn.dataset.id + '/visibility', { isPublic: next });
+        if (window.showToast) window.showToast(next ? 'Koleksiyon herkese açıldı.' : 'Koleksiyon gizli yapıldı.', 'ok');
+      } catch (err) {
+        pubBtn.dataset.public = prev ? '1' : '0';
+        pubBtn.textContent = prev ? 'Herkese Açık (Gizle)' : 'Gizli (Herkese Aç)';
+        if (copyBtn) copyBtn.hidden = !prev;
+        say(err.message);
+      }
+    });
+  }
+  if (copyBtn) {
+    copyBtn.addEventListener('click', async () => {
+      const full = location.origin + (copyBtn.dataset.url || '');
+      try {
+        await navigator.clipboard.writeText(full);
+        if (window.showToast) window.showToast('Koleksiyon bağlantısı kopyalandı.', 'ok');
+        else say('Kopyalandı: ' + full);
+      } catch {
+        say(full);
+      }
+    });
+  }
+
   document.querySelectorAll('[data-remove]').forEach((b) =>
     b.addEventListener('click', async () => {
       const colId = document.querySelector('[data-col]').dataset.col;

@@ -8,10 +8,38 @@
   const tabBox = document.getElementById('lbTabs');
   if (!podiumEl || !listEl) return;
 
-  let period = 'week';
-  let cat = 'active';
+  const initParams = new URLSearchParams(location.search);
+  const initPeriod = initParams.get('period');
+  const initMetric = initParams.get('metric') || initParams.get('cat');
+  let period = ['week', 'month', 'all'].includes(initPeriod) ? initPeriod : 'week';
+  let cat = ['active', 'liked'].includes(initMetric) ? initMetric : 'active';
   let cache = {};
   let reqSeq = 0;
+
+  function syncUrl() {
+    try {
+      const p = new URLSearchParams();
+      p.set('period', period);
+      p.set('metric', cat);
+      history.replaceState(null, '', location.pathname + '?' + p.toString());
+    } catch {}
+  }
+  function syncActiveControls() {
+    if (periodBox) {
+      periodBox.querySelectorAll('[data-period]').forEach((btn) => {
+        const on = btn.dataset.period === period;
+        btn.classList.toggle('active', on);
+        btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+    }
+    if (tabBox) {
+      tabBox.querySelectorAll('[data-cat]').forEach((btn) => {
+        const on = btn.dataset.cat === cat;
+        btn.classList.toggle('active', on);
+        btn.setAttribute('aria-selected', on ? 'true' : 'false');
+      });
+    }
+  }
 
   const el = (tag, cls, text) => {
     const e = document.createElement(tag);
@@ -128,11 +156,8 @@
       const b = e.target.closest('[data-period]');
       if (!b || b.dataset.period === period) return;
       period = b.dataset.period;
-      periodBox.querySelectorAll('[data-period]').forEach((btn) => {
-        const on = btn === b;
-        btn.classList.toggle('active', on);
-        btn.setAttribute('aria-pressed', on ? 'true' : 'false');
-      });
+      syncActiveControls();
+      syncUrl();
       load();
     });
   }
@@ -142,14 +167,12 @@
       const b = e.target.closest('[data-cat]');
       if (!b || b.dataset.cat === cat) return;
       cat = b.dataset.cat;
-      tabBox.querySelectorAll('[data-cat]').forEach((btn) => {
-        const on = btn === b;
-        btn.classList.toggle('active', on);
-        btn.setAttribute('aria-selected', on ? 'true' : 'false');
-      });
+      syncActiveControls();
+      syncUrl();
       if (cache[period]) paint(cache[period]);
     });
   }
 
+  syncActiveControls();
   load();
 })();

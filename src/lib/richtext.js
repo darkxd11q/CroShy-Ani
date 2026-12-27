@@ -27,7 +27,7 @@ function extractMentions(text, max = 5) {
 
 function renderRich(text) {
   return escapeHtml(text)
-    .replace(TAG_RE, (all, pre, tag) => `${pre}<a class="tag-link" href="/?tag=${encodeURIComponent(tag.toLowerCase())}">#${tag}</a>`)
+    .replace(TAG_RE, (all, pre, tag) => `${pre}<a class="tag-link" href="/tag/${encodeURIComponent(tag.toLowerCase())}">#${tag}</a>`)
     .replace(MENTION_RE, (all, pre, name) => {
       const clean = name.replace(/[.\-]+$/, '');
       const tail = name.slice(clean.length);

@@ -168,8 +168,8 @@ const key = (w, el, k) => el.dispatchEvent(new w.KeyboardEvent('keydown', { key:
     w.fetch = async (url, o = {}) => { calls.push({ url, body: JSON.parse(o.body) }); return resp(200, { ok: true }); };
     w.eval(read('public/js/pin.js'));
     const [a, b] = w.document.querySelectorAll('[data-pin]');
-    a.click(); await tick(); b.click(); await tick();
-    check('[vitrin] sabitli değilse /pin, sabitliyse /unpin çağrılır', calls[0].url === '/api/profile/pin' && calls[0].body.itemId === 'a' && calls[1].url === '/api/profile/unpin');
+    a.click(); await tick(); a.click(); await tick();
+    check('[vitrin] sabitli değilse /pin, sabitliyse /unpin çağrılır', calls[0].url === '/api/profile/pin' && calls[0].body.itemId === 'a' && calls[1].url === '/api/profile/unpin' && calls[1].body.itemId === 'a');
   }
 
   // ================= ANI SAYFASI: yanıt zinciri + sabitleme =================
@@ -208,7 +208,7 @@ const key = (w, el, k) => el.dispatchEvent(new w.KeyboardEvent('keydown', { key:
     };
     const t1 = $('.comment[data-id="1"] .comment-head time');
     check('[zaman] yorumlarda göreceli zaman + tam tarih title + data-ts (eski tarih -> "1 Oca 1970")', !!t1 && t1.textContent === '1 Oca 1970' && /1970/.test(t1.title) && t1.dataset.ts === '1001' && !!t1.getAttribute('datetime'), t1 && t1.textContent);
-    check('[zaman] anı sahibi satırında da göreceli zaman', /^(az önce|\d+[dsgh]|\d+ \p{L}+( \d{4})?)$/u.test($('.memory-owner time').textContent) && !!$('.memory-owner time').title);
+    check('[zaman] anı sahibi satırında da göreceli zaman', /^(az önce|\d+[dsg]|\d+ hf|\d+ \p{L}+( \d{4})?)$/u.test($('.memory-owner time').textContent) && !!$('.memory-owner time').title);
     w.eval(read('public/js/time-ago.js'));
     w.eval(read('public/js/memory-page.js'));
     $('[data-reply="3"]').click();
@@ -225,8 +225,8 @@ const key = (w, el, k) => el.dispatchEvent(new w.KeyboardEvent('keydown', { key:
     check('[zincir] ana yoruma yanıt kendi listesine girer', !!$('ul.replies[data-replies-of="3"] > .comment.is-reply[data-id="52"]') && $('#commentCount').textContent === '5');
     $('[data-pin-comment="3"]').click(); await tick();
     check('[sabit] sabitle: pinned=true gönderilir', calls.some((x) => x.url === '/api/comments/3/pin' && x.body.pinned === true));
-    $('[data-pin-comment="1"]').click(); await tick();
-    check('[sabit] sabitlemeyi kaldır: pinned=false gönderilir', calls.some((x) => x.url === '/api/comments/1/pin' && x.body.pinned === false));
+    $('[data-pin-comment="3"]').click(); await tick();
+    check('[sabit] sabitlemeyi kaldır: pinned=false gönderilir', calls.some((x) => x.url === '/api/comments/3/pin' && x.body.pinned === false));
     $('[data-del="1"]').click(); await tick();
     check('[zincir] üst yorum silinince yanıtlarıyla kalkar, sayaç 1 (3 yorum düştü)', !$('.comment[data-id="1"]') && !$('.comment[data-id="2"]') && $('#commentCount').textContent === '2', $('#commentCount').textContent);
     $('#pinProfileBtn').click(); await tick();

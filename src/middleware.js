@@ -10,6 +10,8 @@ const rotations = new Map();
 setInterval(() => pruneRotations(rotations, Date.now()), 60 * 1000).unref();
 const admins = require('../admins');
 const activeUsers = require('./activeUsers');
+const { parseUserAgent } = require('./lib/deviceUa');
+const { createCompressionMiddleware } = require('./lib/compress');
 
 // "trust proxy" SADECE üretimde (Render'ın tek katmanlı ters proxy'si arkasında)
 // açık olmalı. Yerelde (npm start ile doğrudan çalıştırırken) bunu açık
@@ -22,11 +24,30 @@ app.set('view engine', 'ejs');
 app.set('views', path.join(ROOT, 'views'));
 
 app.use(helmet({ contentSecurityPolicy: false }));
+app.use(createCompressionMiddleware());
 app.use(express.json({ limit: '2mb' }));
 app.use(express.urlencoded({ extended: true }));
 // index:false -> "/" statik dosya olarak değil, route üzerinden sunulur; böylece ana sayfa
 // da oturum/tema kontrolünden geçer.
-app.use(express.static(path.join(ROOT, 'public'), { index: false }));
+app.use(
+  express.static(path.join(ROOT, 'public'), {
+    index: false,
+    etag: true,
+    lastModified: true,
+    setHeaders(res, filePath) {
+      const normalized = String(filePath || '').replace(/\\/g, '/').toLowerCase();
+      if (/(?:^|\/)(?:sw|service-worker)\.js$/.test(normalized)) {
+        res.setHeader('Cache-Control', 'no-cache');
+      } else if (/\/img\/|\.(?:png|jpe?g|webp|gif|svg|ico|woff2)$/.test(normalized)) {
+        res.setHeader('Cache-Control', 'public, max-age=604800, stale-while-revalidate=86400');
+      } else if (/\.webmanifest$/.test(normalized)) {
+        res.setHeader('Cache-Control', 'public, max-age=3600');
+      } else if (/\.(?:css|js)$/.test(normalized)) {
+        res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=86400');
+      }
+    },
+  })
+);
 
 app.use(
   session({
@@ -109,6 +130,9 @@ app.use(async (req, res, next) => {
         }
         req.session.username = record.username;
         req.session.justAutoLoggedIn = true;
+        req.session.device = parseUserAgent(req.headers['user-agent']);
+        req.session.lastActiveAt = Date.now();
+        rememberTokens.touch(record.tokenHash, req.session.device).catch(() => {});
 
         await issueRememberCookie(res, {
           subjectType: record.subjectType,
@@ -117,7 +141,8 @@ app.use(async (req, res, next) => {
           role: adminRec ? adminRec.role : record.role,
           raw: rotation.raw,
           skipInsert: rotation.reused,
-        });
+          deviceInfo: req.session.device,
+        }, req);
         next();
       } catch (e) {
         console.error('Otomatik giriş kurulum hatası:', e.message);
@@ -161,9 +186,17 @@ app.use(async (req, res, next) => {
   next();
 });
 
-// Canlı aktif ziyaretçi takibi (oturum ve otomatik giriş çözüldükten hemen sonra, 0 ms bellek içi)
+// Canlı aktif ziyaretçi takibi + Veri Tasarrufu yerel değişkeni + cihaz/son aktif damgası
 app.use((req, res, next) => {
   try {
+    res.locals.dataSaver = getCookie(req, 'croshy_data_saver') === '1';
+    if (req.session && req.session.userId) {
+      if (!req.session.device) req.session.device = parseUserAgent(req.headers['user-agent']);
+      const now = Date.now();
+      if (!req.session.lastActiveAt || now - Number(req.session.lastActiveAt) > 5 * 60 * 1000) {
+        req.session.lastActiveAt = now;
+      }
+    }
     activeUsers.touchVisitor(req);
   } catch (e) {}
   next();

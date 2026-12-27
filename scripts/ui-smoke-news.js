@@ -28,15 +28,17 @@ const win = (html, url) => new JSDOM(html, { url: url || 'http://localhost/', pr
   }
   let n = await news();
   const parts = () => n.$$('.wn-p').map((p) => p.textContent);
-  check('[duyuru] ilk girişte açılır: 5 menü sekmesi, "YENİ" rozeti, 1/5', !!n.$('.wn-overlay') && n.$$('.wn-tab').length === 5 && n.$('.wn-badge').textContent === 'YENİ' && n.$('.wn-count').textContent === '1 / 5');
-  check('[duyuru] 1. özellik: kendi aurası (bookmark), başlık ve parçacıklar kendi emojileri', n.$('.wn-card').dataset.aura === 'bookmark' && /KOLEKSİYON/.test(n.$('.wn-title').textContent) && parts().length === 14 && parts().every((p) => LATEST.slides[0].particles.includes(p)));
+  const total = LATEST.slides.length;
+  check(`[duyuru] ilk girişte açılır: ${total} menü sekmesi, "YENİ" rozeti, 1/${total}`, !!n.$('.wn-overlay') && n.$$('.wn-tab').length === total && n.$('.wn-badge').textContent === 'YENİ' && n.$('.wn-count').textContent === `1 / ${total}`);
+  check(`[duyuru] 1. özellik: kendi aurası (${LATEST.slides[0].aura}), başlık ve parçacıklar kendi emojileri`, n.$('.wn-card').dataset.aura === LATEST.slides[0].aura && n.$('.wn-title').textContent === LATEST.slides[0].title && parts().length === 14 && parts().every((p) => LATEST.slides[0].particles.includes(p)));
   check('[duyuru] ilk slaytta "Geri" kapalı, alttaki düğme "Sonraki →"', n.$('.wn-back').disabled && /Sonraki/.test(n.$('.wn-next').textContent));
   n.$('.wn-next').click();
-  check('[duyuru] Sonraki → 2. özellik: aura değişir (chat), parçacıklar değişir, sekme seçilir', n.$('.wn-card').dataset.aura === 'chat' && n.$('.wn-count').textContent === '2 / 5' && n.$$('.wn-tab')[1].getAttribute('aria-selected') === 'true' && parts().every((p) => LATEST.slides[1].particles.includes(p)));
+  check(`[duyuru] Sonraki → 2. özellik: aura değişir (${LATEST.slides[1].aura}), parçacıklar değişir, sekme seçilir`, n.$('.wn-card').dataset.aura === LATEST.slides[1].aura && n.$('.wn-count').textContent === `2 / ${total}` && n.$$('.wn-tab')[1].getAttribute('aria-selected') === 'true' && parts().every((p) => LATEST.slides[1].particles.includes(p)));
   n.$$('.wn-tab')[3].click();
-  check('[duyuru] menüden 4. özelliğe atlanır (search aurası)', n.$('.wn-card').dataset.aura === 'search' && n.$('.wn-count').textContent === '4 / 5');
+  check(`[duyuru] menüden 4. özelliğe atlanır (${LATEST.slides[3].aura} aurası)`, n.$('.wn-card').dataset.aura === LATEST.slides[3].aura && n.$('.wn-count').textContent === `4 / ${total}`);
   n.w.document.dispatchEvent(new n.w.KeyboardEvent('keydown', { key: 'ArrowRight' })); n.w.document.dispatchEvent(new n.w.KeyboardEvent('keydown', { key: 'ArrowLeft' })); n.w.document.dispatchEvent(new n.w.KeyboardEvent('keydown', { key: 'ArrowRight' }));
-  check('[duyuru] klavye okları ile gezilir; son slaytta düğme "Hadi başlayalım"', n.$('.wn-count').textContent === '5 / 5' && n.$('.wn-card').dataset.aura === 'bell' && /Hadi başlayalım/.test(n.$('.wn-next').textContent));
+  if (total > 5) n.w.document.dispatchEvent(new n.w.KeyboardEvent('keydown', { key: 'ArrowRight' }));
+  check('[duyuru] klavye okları ile gezilir; son slaytta düğme "Hadi başlayalım"', n.$('.wn-count').textContent === `${total} / ${total}` && n.$('.wn-card').dataset.aura === LATEST.slides[total - 1].aura && /Hadi başlayalım/.test(n.$('.wn-next').textContent));
   n.$('.wn-next').click(); await sleep(350);
   check('[duyuru] bitirince kapanır; görüldü olarak kaydedilir (tarayıcı + sunucu)', !n.$('.wn-overlay') && n.w.localStorage.getItem('croshy_seen_release') === LATEST.id && n.calls.some((c) => c.url === '/api/whats-new/seen' && c.body.id === LATEST.id) && !n.w.document.body.classList.contains('wn-lock'));
   n = await news(); n.w.document.dispatchEvent(new n.w.KeyboardEvent('keydown', { key: 'Escape' })); await sleep(350);

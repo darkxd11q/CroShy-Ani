@@ -20,7 +20,10 @@
 <script src="/js/cdn-fallback.js"></script>
 <script src="/js/pwa.js" defer></script>
 <script src="/js/toast.js"></script>
+<script src="/js/icons.js"></script>
 <script src="/js/whats-new.js" defer></script>
+<script src="/js/instant-search.js" defer></script>
+<script src="/js/command-palette.js" defer></script>
 <script>(function(){var m=document.cookie.match(/(?:^|; )croshy_theme=([^;]+)/);if(m&&/^[a-z]+$/.test(m[1]))document.documentElement.classList.add('theme-'+m[1]);})();</script>
 <link rel="stylesheet" href="/css/style.css" />
 </head>
@@ -67,7 +70,7 @@
               <circle cx="14" cy="14" r="3.6" fill="none" stroke="white" stroke-width="1.8"/>
               <circle cx="18.3" cy="9.7" r="1.1" fill="white"/>
             </svg>
-            Instagram
+            Instagram (@croshymc)
           </a>
           <a href="https://www.instagram.com/crofasulye/" target="_blank" rel="noopener" class="social-menu-item">
             <svg class="social-icon" viewBox="0 0 28 28" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -77,10 +80,13 @@
               <circle cx="14" cy="14" r="3.6" fill="none" stroke="white" stroke-width="1.8"/>
               <circle cx="18.3" cy="9.7" r="1.1" fill="white"/>
             </svg>
-            Instagram 2
+            Instagram (@crofasulye)
           </a>
           <a href="https://bynogame.com/destekle/croshy" target="_blank" rel="noopener" class="social-menu-item">
-            <img class="social-icon wordmark" src="/img/social-bynogame.png" alt="" />
+            <svg class="social-icon" viewBox="0 0 28 28" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+              <rect width="28" height="28" rx="7" fill="#1f1a33" stroke="rgba(255,255,255,0.16)" stroke-width="1"/>
+              <path d="M14 20.6s-5.7-3.6-7.6-7.2C5.1 10.9 6.6 8.2 9.3 8.2c1.6 0 2.7.8 3.2 1.8.6-1 1.7-1.8 3.2-1.8 2.7 0 4.2 2.7 2.9 5.2-1.9 3.6-7.6 7.2-7.6 7.2Z" fill="#ec4899" stroke="#f9a8d4" stroke-width="1.1" stroke-linejoin="round"/>
+            </svg>
             Bağış Yap
           </a>
         </div>
@@ -103,31 +109,61 @@
     var neighbors = locals.neighbors || { prev: null, next: null };
     var relatedMemories = locals.relatedMemories || [];
     var _poster = locals.videoPoster || function (u) { return u; };
+    var collaborator = locals.collaborator || null;
+    var isPendingCollab = !!locals.isPendingCollab;
+    var commentsDisabled = !!locals.commentsDisabled;
+    var canViewInsights = !!locals.canViewInsights;
+    var canToggleComments = !!locals.canToggleComments;
   %>
-  <main class="memory-page" id="icerik" data-id="<%= item.id %>" data-logged-in="<%= loggedIn ? '1' : '0' %>" data-can-interact="<%= canInteract ? '1' : '0' %>" data-is-owner="<%= isOwner ? '1' : '0' %>" data-viewer-name="<%= locals.viewerUser ? viewerUser.username : '' %>" data-viewer-avatar="<%= locals.viewerUser && viewerUser.avatarUrl ? viewerUser.avatarUrl : '' %>" data-owner-name="<%= owner.username %>" data-caption="<%= item.caption || '' %>" data-tags="<%= JSON.stringify(tags) %>">
+  <main class="memory-page" id="icerik" data-id="<%= item.id %>" data-logged-in="<%= loggedIn ? '1' : '0' %>" data-can-interact="<%= canInteract ? '1' : '0' %>" data-is-owner="<%= isOwner ? '1' : '0' %>" data-comments-disabled="<%= commentsDisabled ? '1' : '0' %>" data-viewer-name="<%= locals.viewerUser ? viewerUser.username : '' %>" data-viewer-avatar="<%= locals.viewerUser && viewerUser.avatarUrl ? viewerUser.avatarUrl : '' %>" data-owner-name="<%= owner.username %>" data-caption="<%= item.caption || '' %>" data-tags="<%= JSON.stringify(tags) %>">
+    <% if (isPendingCollab) { %>
+      <div class="collab-invite-banner" id="collabInviteBanner" role="region" aria-label="Ortak gönderi daveti">
+        <span><svg class="ui-ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></svg> <strong><%= owner.username %></strong> seni bu anıya ortak (collab) olarak davet etti. Kabul edersen anı her ikinizin profilinde görünür.</span>
+        <div class="collab-invite-actions">
+          <button type="button" class="btn approve small" id="collabAcceptBtn">Kabul Et</button>
+          <button type="button" class="btn danger small" id="collabDeclineBtn">Reddet</button>
+        </div>
+      </div>
+    <% } %>
     <% if (neighbors.prev || neighbors.next) { %>
       <nav class="memory-neighbors" aria-label="Anılar arası gezinme">
         <% if (neighbors.prev) { %>
           <a href="/m/<%= encodeURIComponent(neighbors.prev.id) %>" id="navPrevMemory" class="btn small ghost" title="Önceki anı (← tuşu)">← Önceki anı</a>
         <% } else { %><span></span><% } %>
-        <button type="button" class="btn small ghost kbd-help-btn" id="kbdHelpBtn" title="Klavye kısayolları (? tuşu)" aria-label="Klavye kısayolları">⌨️ Kısayollar</button>
+        <button type="button" class="btn small ghost kbd-help-btn" id="kbdHelpBtn" title="Klavye kısayolları (? tuşu)" aria-label="Klavye kısayolları"><svg class="ui-ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M7 13h10"/></svg> Kısayollar</button>
         <% if (neighbors.next) { %>
           <a href="/m/<%= encodeURIComponent(neighbors.next.id) %>" id="navNextMemory" class="btn small ghost" title="Sonraki anı (→ tuşu)">Sonraki anı →</a>
         <% } else { %><span></span><% } %>
       </nav>
     <% } %>
     <article class="memory-view">
-      <% var mediaList = Array.isArray(item.mediaItems) && item.mediaItems.length > 0 ? item.mediaItems : [{ url: item.url, type: item.type }]; %>
-      <div class="memory-media">
+      <% var mediaList = Array.isArray(item.mediaItems) && item.mediaItems.length > 0 ? item.mediaItems : [{ url: item.url, type: item.type, focalX: item.focalX, focalY: item.focalY, altText: item.altText }]; %>
+      <% var _ptags = Array.isArray(locals.photoTags) ? locals.photoTags : []; %>
+      <div class="memory-media" data-photo-tags="<%= JSON.stringify(_ptags) %>">
         <% if (mediaList.length > 1) { %>
           <div class="carousel memory-carousel" data-count="<%= mediaList.length %>" data-current="0">
             <div class="carousel-track">
-              <% mediaList.forEach(function(m, idx) { %>
+              <% mediaList.forEach(function(m, idx) {
+                var slideTags = _ptags.filter(function(t) { return Number(t.mediaIndex) === idx; });
+                var sFx = Number.isFinite(Number(m.focalX)) ? m.focalX : 50;
+                var sFy = Number.isFinite(Number(m.focalY)) ? m.focalY : 50;
+              %>
                 <div class="carousel-slide" data-slide="<%= idx %>">
                   <% if (m.type === 'video') { %>
-                    <video src="<%= m.url %>" controls playsinline preload="metadata" aria-label="<%= item.caption %>"></video>
+                    <video src="<%= m.url %>" controls playsinline preload="metadata" aria-label="<%= m.altText || item.caption %>"></video>
                   <% } else { %>
-                    <img src="<%= cloudImg(m.url, 1600) %>" alt="<%= item.caption || 'Paylaşılan anı' %>" />
+                    <img src="<%= cloudImg(m.url, 1600, { eco: !!locals.dataSaver }) %>" alt="<%= m.altText || item.caption || 'Paylaşılan anı' %>" style="object-position:<%= sFx %>% <%= sFy %>%;" />
+                    <% if (slideTags.length > 0) { %>
+                      <button type="button" class="photo-tag-toggle" data-tag-slide="<%= idx %>" aria-label="Etiketlenen kişileri göster" title="Etiketlenen kişiler">
+                        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20a8 8 0 0 1 16 0"/></svg>
+                        <span><%= slideTags.length %></span>
+                      </button>
+                      <div class="photo-tag-layer" data-tag-layer="<%= idx %>" hidden>
+                        <% slideTags.forEach(function(t) { %>
+                          <a href="/u/<%= encodeURIComponent(t.username) %>" class="photo-tag-bubble" style="left:<%= t.xPct %>%; top:<%= t.yPct %>%;">@<%= t.username %></a>
+                        <% }) %>
+                      </div>
+                    <% } %>
                   <% } %>
                 </div>
               <% }) %>
@@ -142,71 +178,201 @@
             </div>
           </div>
         <% } else if (item.type === 'video') { %>
-          <video src="<%= item.url %>" controls playsinline preload="metadata" aria-label="<%= item.caption %>"></video>
-        <% } else { %>
-          <img src="<%= cloudImg(item.url, 1600) %>" alt="<%= item.caption || 'Paylaşılan anı' %>" />
+          <video src="<%= item.url %>" controls playsinline preload="metadata" aria-label="<%= item.altText || item.caption %>"></video>
+        <% } else {
+          var singleTags = _ptags.filter(function(t) { return Number(t.mediaIndex) === 0; });
+          var mFx = Number.isFinite(Number(item.focalX)) ? item.focalX : 50;
+          var mFy = Number.isFinite(Number(item.focalY)) ? item.focalY : 50;
+        %>
+          <img src="<%= cloudImg(item.url, 1600, { eco: !!locals.dataSaver }) %>" alt="<%= item.altText || item.caption || 'Paylaşılan anı' %>" style="object-position:<%= mFx %>% <%= mFy %>%;" />
+          <% if (singleTags.length > 0) { %>
+            <button type="button" class="photo-tag-toggle" data-tag-slide="0" aria-label="Etiketlenen kişileri göster" title="Etiketlenen kişiler">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20a8 8 0 0 1 16 0"/></svg>
+              <span><%= singleTags.length %></span>
+            </button>
+            <div class="photo-tag-layer" data-tag-layer="0" hidden>
+              <% singleTags.forEach(function(t) { %>
+                <a href="/u/<%= encodeURIComponent(t.username) %>" class="photo-tag-bubble" style="left:<%= t.xPct %>%; top:<%= t.yPct %>%;">@<%= t.username %></a>
+              <% }) %>
+            </div>
+          <% } %>
         <% } %>
       </div>
 
       <div class="memory-info" id="tepkiler">
         <div class="memory-owner">
-          <a href="/u/<%= encodeURIComponent(owner.username) %>" class="memory-owner-link">
-            <% if (owner.avatarUrl) { %><img class="memory-owner-avatar" src="<%= owner.avatarUrl %>" alt="" /><% } else { %><span class="memory-owner-avatar fallback"><%= owner.username.charAt(0).toUpperCase() %></span><% } %>
-            <span class="memory-owner-name"><%- ownerNameHtml %></span>
-          </a>
+          <% var _opc = (owner && owner.profileCustomization) || {}; %>
+          <% if (collaborator) { %>
+            <div class="memory-owner-collab">
+              <span class="memory-owner-avatars" aria-hidden="true">
+                <% if (owner.avatarUrl) { %><img class="memory-owner-avatar" src="<%= owner.avatarUrl %>" alt="" /><% } else { %><span class="memory-owner-avatar fallback"><%= owner.username.charAt(0).toUpperCase() %></span><% } %>
+                <% if (collaborator.avatarUrl) { %><img class="memory-owner-avatar collab-second" src="<%= collaborator.avatarUrl %>" alt="" /><% } else { %><span class="memory-owner-avatar fallback collab-second"><%= collaborator.username.charAt(0).toUpperCase() %></span><% } %>
+              </span>
+              <span class="memory-owner-names">
+                <a href="/u/<%= encodeURIComponent(owner.username) %>" class="memory-owner-link"><span class="memory-owner-name"><%- ownerNameHtml %></span></a>
+                <span class="collab-and">ve</span>
+                <a href="/u/<%= encodeURIComponent(collaborator.username) %>" class="memory-owner-link"><span class="memory-owner-name"><%- locals.collaboratorNameHtml || collaborator.username %></span></a>
+              </span>
+            </div>
+          <% } else { %>
+            <a href="/u/<%= encodeURIComponent(owner.username) %>" class="memory-owner-link">
+              <span class="avatar-deco-wrap memory-owner-deco" data-deco="<%= _opc.avatarDecoration || 'none' %>">
+                <% if (owner.avatarUrl) { %><img class="memory-owner-avatar" src="<%= owner.avatarUrl %>" alt="" /><% } else { %><span class="memory-owner-avatar fallback"><%= owner.username.charAt(0).toUpperCase() %></span><% } %>
+              </span>
+              <span class="nameplate-wrap nameplate-inline" data-nameplate="<%= _opc.nameplate || 'none' %>">
+                <span class="memory-owner-name custom-display-name" data-font="<%= _opc.nameFont || 'default' %>" data-neffect="<%= _opc.nameEffect || 'none' %>"><%- ownerNameHtml %></span>
+              </span>
+            </a>
+          <% } %>
           <time datetime="<%= new Date(item.createdAt).toISOString() %>" title="<%= _full(item.createdAt) %>" data-ts="<%= item.createdAt %>"><%= _rel(item.createdAt) %></time>
           <% if (item.status !== 'approved') { %><span class="code-status active">Onay bekliyor</span><% } %>
+          <span class="code-status archived-badge" id="archivedBadge"<%= locals.isArchived ? '' : ' hidden' %>>Arşivde</span>
+          <% if (locals.isScheduledFuture && item.scheduledAt) { %><span class="code-status scheduled-badge">Zamanlanmış — <%= new Date(item.scheduledAt).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' }) %></span><% } %>
         </div>
 
-        <% if (item.caption) { %><p class="memory-caption"><%- renderRich(item.caption) %></p><% } %>
-        <% if (tags.length) { %>
-          <div class="memory-tags" aria-label="Etiketler"><% tags.forEach(function(t) { %><a class="chip" href="/?tag=<%= encodeURIComponent(t) %>">#<%= t %></a><% }) %></div>
-        <% } %>
+        <p class="memory-caption" id="memoryCaption" <%= item.caption ? '' : 'hidden' %>><%- item.caption ? renderRich(item.caption) : '' %></p>
+        <div class="memory-tags" id="memoryTags" aria-label="Etiketler" <%= tags.length ? '' : 'hidden' %>><% tags.forEach(function(t) { %><a class="chip" href="/tag/<%= encodeURIComponent(t) %>">#<%= t %></a><% }) %></div>
 
-        <div class="memory-actions">
-          <div class="memory-like-wrap">
-            <button type="button" class="like-btn memory-like <%= likedByMe ? 'liked' : '' %>" id="memoryLike" aria-pressed="<%= likedByMe ? 'true' : 'false' %>" aria-label="Beğen">
-              <span class="heart"><%= likedByMe ? '❤️' : '🤍' %></span>
-            </button>
-            <button type="button" class="likers-open" id="likeCount" aria-haspopup="dialog" aria-label="Beğenenleri göster" title="Beğenenleri gör"><%= likeTotal %></button>
-          </div>
-          <div class="react-chips" id="reactChips" role="group" aria-label="Tepkiler">
-            <% reactEntries.forEach(function(e) { %>
-              <button type="button" class="react-chip <%= reactions.mine.includes(e[0]) ? 'active' : '' %>" data-emoji="<%= e[0] %>" aria-pressed="<%= reactions.mine.includes(e[0]) ? 'true' : 'false' %>">
-                <span><%= e[0] %></span><span class="react-count"><%= e[1] %></span>
+        <div class="memory-actions memory-actions-bar">
+          <div class="memory-primary-actions">
+            <div class="memory-like-wrap">
+              <button type="button" class="like-btn memory-like <%= likedByMe ? 'liked' : '' %>" id="memoryLike" aria-pressed="<%= likedByMe ? 'true' : 'false' %>" aria-label="Beğen">
+                <svg class="act-svg heart-svg" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 20.4s-7.2-4.5-9.6-9.1C.8 8.1 2.7 4.8 6.1 4.8c2 0 3.4 1 4.1 2.2.7-1.2 2.1-2.2 4.1-2.2 3.4 0 5.3 3.3 3.7 6.5-2.4 4.6-9.6 9.1-9.6 9.1z"/>
+                </svg>
+                <span class="heart sr-only"><%= likedByMe ? '❤️' : '🤍' %></span>
               </button>
-            <% }) %>
-          </div>
-          <button type="button" class="btn small" id="reactOpen" aria-haspopup="true">😊＋ Tepki ver</button>
-        </div>
+              <button type="button" class="likers-open" id="likeCount" aria-haspopup="dialog" aria-label="Beğenenleri göster" title="Beğenenleri gör"><%= likeTotal %></button>
+            </div>
 
-        <div class="memory-tools">
-          <button type="button" class="btn small" id="shareBtn" data-url="<%= pageUrl %>">🔗 Paylaş</button>
-          <button type="button" class="btn small" id="storyCardBtn" data-poster="<%= item.type === 'video' ? _poster(item.url, 1080) : cloudImg(item.url, 1080) %>">🎨 Kart İndir</button>
-          <button type="button" class="btn small" id="zoomMediaBtn">🔍 Büyüt</button>
-          <button type="button" class="btn small" id="saveBtn" aria-haspopup="true">🔖 Kaydet</button>
-          <a href="/random" class="btn small">🎲 Rastgele Anı</a>
-          <% if (isOwner && item.status === 'approved') { %><button type="button" class="btn small" id="pinProfileBtn" data-id="<%= item.id %>" data-pinned="<%= locals.isPinnedOnProfile ? '1' : '0' %>"><%= locals.isPinnedOnProfile ? '📌 Vitrinden kaldır' : '📌 Profilimde sabitle' %></button><% } %>
-          <% if (loggedIn && !isOwner) { %><button type="button" class="btn small ghost" id="reportBtn">🚩 Şikayet et</button><% } %>
-          <a href="/" class="btn small ghost">← Tüm Anılar</a>
+            <button type="button" class="icon-action-btn" id="shareBtn" data-url="<%= pageUrl %>" aria-label="Paylaş" title="Paylaş">
+              <svg class="act-svg" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M22 2 11 13"/>
+                <path d="M22 2 15 22l-4-9-9-4 20-7z"/>
+              </svg>
+              <span class="share-label">Paylaş</span>
+            </button>
+          </div>
+
+          <span class="actions-divider" aria-hidden="true"></span>
+
+          <div class="memory-react-group">
+            <div class="react-chips" id="reactChips" role="group" aria-label="Tepkiler">
+              <% reactEntries.forEach(function(e) { %>
+                <button type="button" class="react-chip <%= reactions.mine.includes(e[0]) ? 'active' : '' %>" data-emoji="<%= e[0] %>" aria-pressed="<%= reactions.mine.includes(e[0]) ? 'true' : 'false' %>">
+                  <span><%= e[0] %></span><span class="react-count"><%= e[1] %></span>
+                </button>
+              <% }) %>
+            </div>
+            <button type="button" class="icon-action-btn react-add-icon" id="reactOpen" aria-haspopup="true" aria-label="Tepki ver" title="Tepki ver">
+              <svg class="act-svg" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="9"/>
+                <path d="M8.5 14.5s1.3 1.8 3.5 1.8 3.5-1.8 3.5-1.8"/>
+                <circle cx="9.2" cy="10" r=".8" fill="currentColor" stroke="none"/>
+                <circle cx="14.8" cy="10" r=".8" fill="currentColor" stroke="none"/>
+                <path d="M18.5 2.5v4M16.5 4.5h4"/>
+              </svg>
+            </button>
+          </div>
+
+          <div class="memory-more-wrap">
+            <button type="button" class="icon-action-btn more-dots-btn" id="memoryMoreBtn" aria-haspopup="menu" aria-expanded="false" aria-label="Diğer işlemler" title="Diğer işlemler">
+              <svg class="act-svg" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="5" cy="12" r="1.4" fill="currentColor" stroke="none"/>
+                <circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/>
+                <circle cx="19" cy="12" r="1.4" fill="currentColor" stroke="none"/>
+              </svg>
+            </button>
+            <div class="memory-more-menu" id="memoryMoreMenu" role="menu" hidden>
+              <button type="button" class="more-menu-item" role="menuitem" id="storyCardBtn" data-poster="<%= item.type === 'video' ? _poster(item.url, 1080) : cloudImg(item.url, 1080) %>">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M12 18h.01"/><path d="m9 11 2-2 4 4"/></svg>
+                <span>Kart İndir</span>
+              </button>
+              <button type="button" class="more-menu-item" role="menuitem" id="saveBtn" aria-haspopup="true">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
+                <span>Kaydet</span>
+              </button>
+              <% if (isOwner && item.status === 'approved') { %>
+                <button type="button" class="more-menu-item" role="menuitem" id="pinProfileBtn" data-id="<%= item.id %>" data-pinned="<%= locals.isPinnedOnProfile ? '1' : '0' %>">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 17v5M9 4h6l-1 6 3 3v2H7v-2l3-3-1-6z"/></svg>
+                  <span><%= locals.isPinnedOnProfile ? 'Vitrinden kaldır' : 'Profilimde sabitle' %></span>
+                </button>
+              <% } %>
+              <% if (isOwner) { %>
+                <button type="button" class="more-menu-item" role="menuitem" id="editMemoryBtn">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+                  <span>Düzenle</span>
+                </button>
+                <button type="button" class="more-menu-item" role="menuitem" id="editPhotoTagsBtn">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20a8 8 0 0 1 16 0"/></svg>
+                  <span>Kişi Etiketle</span>
+                </button>
+              <% } %>
+              <% if (canToggleComments) { %>
+                <button type="button" class="more-menu-item" role="menuitem" id="toggleCommentsBtn" data-disabled="<%= commentsDisabled ? '1' : '0' %>">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                  <span><%= commentsDisabled ? 'Yorumları Aç' : 'Yorumları Kapat' %></span>
+                </button>
+              <% } %>
+              <% if (locals.canArchive) { %>
+                <button type="button" class="more-menu-item" role="menuitem" id="archiveMemoryBtn" data-archived="<%= locals.isArchived ? '1' : '0' %>">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="5" rx="1"/><path d="M4 9v9a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9"/><path d="M10 13h4"/></svg>
+                  <span><%= locals.isArchived ? 'Arşivden Çıkar' : 'Arşivle' %></span>
+                </button>
+              <% } %>
+              <% if (canViewInsights) { %>
+                <button type="button" class="more-menu-item" role="menuitem" id="insightsBtn">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg>
+                  <span>İstatistikler</span>
+                </button>
+              <% } %>
+              <% if (loggedIn && !isOwner) { %>
+                <div class="nav-menu-sep" role="separator"></div>
+                <button type="button" class="more-menu-item danger" role="menuitem" id="reportBtn">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>
+                  <span>Şikayet Et</span>
+                </button>
+              <% } %>
+            </div>
+          </div>
         </div>
       </div>
     </article>
 
     <section class="comments" id="comments" aria-labelledby="commentsTitle">
-      <h2 id="commentsTitle">💬 Yorumlar (<span id="commentCount"><%= commentTotal %></span>)</h2>
+      <div class="comments-head-row">
+        <h2 id="commentsTitle"><svg class="ui-ico" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M21 12a8.5 8.5 0 0 1-12.5 7.5L3 21l1.5-5.5A8.5 8.5 0 1 1 21 12z"/></svg> Yorumlar (<span id="commentCount"><%= commentTotal %></span>)</h2>
+        <div class="comment-sort" id="commentSort" role="group" aria-label="Yorum sıralaması" <%= comments.length > 1 ? '' : 'hidden' %>>
+          <button type="button" class="csort-btn active" data-csort="oldest" aria-pressed="true">En Eski</button>
+          <button type="button" class="csort-btn" data-csort="newest" aria-pressed="false">En Yeni</button>
+          <button type="button" class="csort-btn" data-csort="likes" aria-pressed="false">En Beğenilen</button>
+        </div>
+      </div>
+
+      <p class="comment-note" id="commentsDisabledNote" <%= commentsDisabled ? '' : 'hidden' %>><svg class="ui-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg> Bu anıda yorumlar kapatılmış.</p>
 
       <% if (canInteract) { %>
-        <form class="comment-form" id="commentForm">
-          <textarea id="commentBody" maxlength="300" rows="2" placeholder="Bir yorum yaz… (@kullanıcı ile birini etiketleyebilirsin)" aria-label="Yorumun" required></textarea>
-          <div class="comment-form-row"><span class="fb-count" id="commentChars">0/300</span><button type="submit" class="btn primary small">Gönder</button></div>
+        <form class="comment-form" id="commentForm" <%= commentsDisabled ? 'hidden' : '' %>>
+          <textarea id="commentBody" maxlength="300" rows="2" placeholder="Bir yorum yaz… (@kullanıcı ile birini etiketleyebilirsin)" aria-label="Yorumun"></textarea>
+          <div class="voice-bar" id="voiceBar" hidden></div>
+          <div class="comment-form-row">
+            <span class="fb-count" id="commentChars">0/300</span>
+            <div class="comment-form-actions">
+              <button type="button" class="btn ghost small voice-rec-btn" id="voiceRecordBtn" aria-label="Sesli yorum kaydet (en fazla 15 sn)" title="Sesli yorum (max 15 sn)">
+                <svg class="ui-ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><path d="M12 17v5M8 22h8"/></svg>
+                <span>Ses</span>
+              </button>
+              <button type="submit" class="btn primary small">Gönder</button>
+            </div>
+          </div>
           <div class="fb-status" id="commentStatus" role="status"></div>
         </form>
       <% } else if (loggedIn) { %>
         <p class="comment-note">Hesabının yorum yazma yetkisi şu an kısıtlı.</p>
-      <% } else { %>
+      <% } else if (!commentsDisabled) { %>
         <p class="comment-note">Yorum yazmak ve tepki vermek için <a href="/login?next=<%= encodeURIComponent('/m/' + item.id) %>" id="commentLogin">giriş yap</a>.</p>
       <% } %>
+      <div class="typing-indicator" id="typingIndicator" aria-live="polite" hidden></div>
 
       <ul class="comment-list" id="commentList">
         <% comments.forEach(function(c) { %><%- include('partials/comment', { c: c, isReply: false, loggedIn: loggedIn, canInteract: canInteract }) %><% }) %>
@@ -216,7 +382,7 @@
 
     <% if (relatedMemories.length > 0) { %>
       <section class="related-memories" id="relatedMemories" aria-labelledby="relatedTitle">
-        <h2 id="relatedTitle" class="related-title">✨ Benzer Anılar</h2>
+        <h2 id="relatedTitle" class="related-title"><svg class="ui-ico" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3l1.5 5.5L19 10l-5.5 1.5L12 17l-1.5-5.5L5 10l5.5-1.5L12 3z"/></svg> Benzer Anılar</h2>
         <div class="related-grid">
           <% relatedMemories.forEach(function(rm) { %>
             <a class="related-card" href="/m/<%= encodeURIComponent(rm.id) %>">
@@ -246,7 +412,7 @@
   <div class="likers-modal" id="likersModal" hidden role="dialog" aria-modal="true" aria-labelledby="likersTitle">
     <div class="likers-card">
       <div class="likers-head">
-        <h3 id="likersTitle">❤️ Beğenenler</h3>
+        <h3 id="likersTitle">Beğenenler</h3>
         <button type="button" class="likers-close" id="likersClose" aria-label="Kapat">✕</button>
       </div>
       <div class="likers-list" id="likersList"></div>
@@ -256,7 +422,7 @@
 
   <div class="report-modal" id="reportModal" hidden role="dialog" aria-modal="true" aria-labelledby="reportTitle">
     <div class="report-card">
-      <h3 id="reportTitle">🚩 Şikayet et</h3>
+      <h3 id="reportTitle">Şikayet et</h3>
       <label>Neden
         <select id="reportReason">
           <option value="uygunsuz">Uygunsuz içerik</option>
@@ -278,7 +444,42 @@
     </div>
   </div>
 
-  <footer class="site">CroShy Anı</footer>
+  <div class="report-modal" id="editMemoryModal" hidden role="dialog" aria-modal="true" aria-labelledby="editMemoryTitle">
+    <div class="report-card">
+      <h3 id="editMemoryTitle">Anıyı Düzenle</h3>
+      <label>Açıklama
+        <textarea id="editMemoryCaption" maxlength="200" rows="3" required><%= item.caption || '' %></textarea>
+      </label>
+      <label>Etiketler (virgülle ayır, en az 1)
+        <input type="text" id="editMemoryTags" value="<%= tags.join(', ') %>" maxlength="120" placeholder="yaz, oyun, komik" />
+      </label>
+      <div class="fb-status" id="editMemoryStatus" role="status"></div>
+      <div class="report-actions">
+        <button type="button" class="btn primary small" id="editMemorySave">Kaydet</button>
+        <button type="button" class="btn ghost small" id="editMemoryCancel">Vazgeç</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="report-modal" id="insightsModal" hidden role="dialog" aria-modal="true" aria-labelledby="insightsTitle">
+    <div class="report-card insights-card">
+      <div class="likers-head" style="padding:0 0 10px;">
+        <h3 id="insightsTitle">Anı İstatistikleri</h3>
+        <button type="button" class="likers-close" id="insightsClose" aria-label="Kapat">✕</button>
+      </div>
+      <div class="insights-grid" id="insightsGrid">
+        <div class="insights-item"><strong id="insViews">—</strong><span>Görüntülenme</span></div>
+        <div class="insights-item"><strong id="insLikes">—</strong><span>Beğeni</span></div>
+        <div class="insights-item"><strong id="insComments">—</strong><span>Yorum</span></div>
+        <div class="insights-item"><strong id="insReactions">—</strong><span>Tepki</span></div>
+        <div class="insights-item"><strong id="insSaves">—</strong><span>Kaydetme</span></div>
+        <div class="insights-item"><strong id="insShares">—</strong><span>Paylaşım</span></div>
+      </div>
+      <div class="fb-status" id="insightsStatus" role="status"></div>
+    </div>
+  </div>
+
+  <footer class="site">CroShy Anı<span class="footer-links"> · <a href="/gizlilik">Gizlilik</a> · <a href="/kosullar">Şartlar</a> · <a href="/cerezler">Çerezler</a></span></footer>
   <script src="/js/social-menu.js"></script>
   <script src="/js/auth-nav.js"></script>
   <script src="/js/feedback-widget.js"></script>
@@ -288,6 +489,8 @@
   <script src="/js/lightbox.js"></script>
   <script src="/js/story-card.js"></script>
   <script src="/js/mention-autocomplete.js"></script>
+  <script src="/js/hover-card.js" defer></script>
+  <script src="/js/voice-comment.js"></script>
   <script src="/js/memory-page.js"></script>
   <script src="/js/cookie-banner.js"></script>
 </body>

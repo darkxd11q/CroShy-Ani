@@ -9,10 +9,12 @@ function commentFromRow(r) {
     id: r.id, itemId: r.item_id, userId: r.user_id, body: r.body, createdAt: Number(r.created_at),
     parentId: r.parent_id || null, pinnedAt: r.pinned_at ? Number(r.pinned_at) : null,
     editedAt: r.edited_at ? Number(r.edited_at) : null,
+    audioUrl: r.audio_url || null,
+    audioDurationSec: r.audio_duration_sec != null ? Number(r.audio_duration_sec) : null,
   };
 }
 
-const COMMENT_COLS = 'id, item_id, user_id, body, created_at, parent_id, pinned_at, edited_at';
+const COMMENT_COLS = 'id, item_id, user_id, body, created_at, parent_id, pinned_at, edited_at, audio_url, audio_duration_sec';
 
 async function listComments(itemId, limit = 300) {
   let { data, error } = await supabase.from('comments').select(COMMENT_COLS).eq('item_id', itemId).order('created_at', { ascending: true }).limit(limit);
@@ -23,12 +25,17 @@ async function listComments(itemId, limit = 300) {
   return (data || []).map(commentFromRow);
 }
 
-async function addComment({ itemId, userId, body, parentId }) {
-  const { data, error } = await supabase
-    .from('comments')
-    .insert({ item_id: itemId, user_id: userId, body, created_at: Date.now(), parent_id: parentId || null })
-    .select()
-    .single();
+async function addComment({ itemId, userId, body, parentId, audioUrl = null, audioDurationSec = null }) {
+  const row = { item_id: itemId, user_id: userId, body, created_at: Date.now(), parent_id: parentId || null };
+  if (audioUrl) {
+    row.audio_url = audioUrl;
+    if (Number.isFinite(Number(audioDurationSec))) row.audio_duration_sec = Math.round(Number(audioDurationSec) * 10) / 10;
+  }
+  let { data, error } = await supabase.from('comments').insert(row).select().single();
+  if (error && (error.code === '42703' || error.code === 'PGRST204') && !audioUrl) {
+    const legacy = { item_id: itemId, user_id: userId, body, created_at: Date.now(), parent_id: parentId || null };
+    ({ data, error } = await supabase.from('comments').insert(legacy).select().single());
+  }
   if (error) throw error;
   return commentFromRow(data);
 }
@@ -148,6 +155,18 @@ async function toggleReaction(itemId, userId, emoji) {
   return { active: true };
 }
 
+async function countCommentsForItem(itemId) {
+  const { count, error } = await supabase.from('comments').select('id', { count: 'exact', head: true }).eq('item_id', itemId);
+  if (error) throw error;
+  return count || 0;
+}
+
+async function countReactionsForItem(itemId) {
+  const { count, error } = await supabase.from('reactions').select('emoji', { count: 'exact', head: true }).eq('item_id', itemId);
+  if (error) throw error;
+  return count || 0;
+}
+
 async function removeAllForItem(itemId) {
   await Promise.all([
     supabase.from('comments').delete().eq('item_id', itemId),
@@ -155,4 +174,4 @@ async function removeAllForItem(itemId) {
   ]);
 }
 
-module.exports = { EMOJIS, listComments, addComment, getComment, editComment, commentLikes, toggleCommentLike, deleteComment, setPinned, commentCountsAll, reactionCountsAll, reactionSummary, toggleReaction, removeAllForItem };
+module.exports = { EMOJIS, listComments, addComment, getComment, editComment, commentLikes, toggleCommentLike, deleteComment, setPinned, commentCountsAll, reactionCountsAll, reactionSummary, toggleReaction, countCommentsForItem, countReactionsForItem, removeAllForItem };

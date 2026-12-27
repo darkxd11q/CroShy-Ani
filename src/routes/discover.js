@@ -67,6 +67,58 @@ const renderSearch = (req, res) => res.render('search', { q: String(req.query.q 
 app.get('/ara', renderSearch);
 app.get('/search', renderSearch);
 app.get('/liderler', (req, res) => res.render('leaderboard'));
+app.get('/leaderboard', (req, res) => res.render('leaderboard'));
+
+// Canlı akış kontrolü: sekme görünürken yeni onaylanmış anı var mı?
+app.get(
+  '/api/feed/check',
+  asyncRoute(async (req, res) => {
+    const since = Number(req.query.since) || 0;
+    const tag = String(req.query.tag || '').toLowerCase().replace(/^#/, '').replace(/[^\p{L}\p{N}_]/gu, '').slice(0, 24);
+    const media = ['all', 'image', 'video', 'carousel'].includes(req.query.media) ? req.query.media : 'all';
+    const uid = req.session && req.session.userId;
+    const [snap, blockedIds] = await Promise.all([
+      getSnapshot(),
+      uid ? blocks.getBlockedIds(uid) : Promise.resolve(new Set()),
+    ]);
+    let list = snap.items || [];
+    if (blockedIds.size > 0) list = list.filter((i) => !blockedIds.has(i.userId));
+    if (tag) list = list.filter((i) => (i.tags || []).includes(tag));
+    if (media === 'image') list = list.filter((i) => i.type === 'image');
+    else if (media === 'video') list = list.filter((i) => i.type === 'video' || (Array.isArray(i.mediaItems) && i.mediaItems.some((m) => m.type === 'video')));
+    else if (media === 'carousel') list = list.filter((i) => Array.isArray(i.mediaItems) && i.mediaItems.length > 1);
+
+    const newer = since > 0 ? list.filter((i) => Number(i.createdAt) > since) : [];
+    const latestAt = list.reduce((mx, i) => Math.max(mx, Number(i.createdAt) || 0), 0);
+    res.set('Cache-Control', 'no-store');
+    res.json({
+      count: newer.length,
+      latestAt,
+      ids: newer.sort((a, b) => b.createdAt - a.createdAt).slice(0, 5).map((i) => i.id),
+    });
+  })
+);
+
+// Özel #Etiket sayfası (/tag/:tag)
+app.get(
+  '/tag/:tag',
+  asyncRoute(async (req, res) => {
+    const tag = String(req.params.tag || '').toLowerCase().replace(/^#/, '').replace(/[^\p{L}\p{N}_]/gu, '').slice(0, 24);
+    if (!tag) return res.status(404).sendFile(core.path.join(core.ROOT, 'public', '404.html'));
+    const sort = req.query.sort === 'likes' ? 'likes' : 'newest';
+    const uid = req.session && req.session.userId;
+    const [snap, blockedIds] = await Promise.all([
+      getSnapshot(),
+      uid ? blocks.getBlockedIds(uid) : Promise.resolve(new Set()),
+    ]);
+    let list = (snap.items || []).filter((i) => (i.tags || []).includes(tag));
+    if (blockedIds.size > 0) list = list.filter((i) => !blockedIds.has(i.userId));
+    const ordered = sort === 'likes'
+      ? [...list].sort((a, b) => (b.likes || 0) - (a.likes || 0) || b.createdAt - a.createdAt)
+      : [...list].sort((a, b) => b.createdAt - a.createdAt);
+    res.render('tag', { tag, sort, total: ordered.length, items: ordered });
+  })
+);
 
 app.get(
   '/api/community/stats',
@@ -134,6 +186,55 @@ app.get(
       nextOffset: offset + r.items.length,
       hasMore: offset + r.items.length < r.total,
     });
+  })
+);
+
+// Üst menü canlı anlık arama: en fazla 4 kullanıcı, 4 #etiket, 4 anı (küçük önizleme ile)
+app.get(
+  '/api/search/instant',
+  searchLimiter,
+  asyncRoute(async (req, res) => {
+    const q = String(req.query.q || '').trim().slice(0, 60);
+    const cleaned = q.replace(/[#@]/g, '').trim();
+    if (cleaned.length < 1) {
+      return res.json({ q, users: [], tags: [], items: [] });
+    }
+
+    const uid = req.session && req.session.userId;
+    const [snap, blockedIds] = await Promise.all([
+      getSnapshot(),
+      uid ? blocks.getBlockedIds(uid) : Promise.resolve(new Set()),
+    ]);
+    const visibleItems =
+      blockedIds.size > 0
+        ? snap.items.filter((i) => !blockedIds.has(i.userId) && !(i.collaborator && blockedIds.has(i.collaborator.id)))
+        : snap.items;
+
+    const onlyTag = q.startsWith('#');
+    const onlyUser = q.startsWith('@');
+    const foundUsers = onlyTag
+      ? []
+      : suggestUsers(visibleItems, q, 4).map((u) => ({
+          username: u.username,
+          avatarUrl: u.avatarUrl ? cloudImg(u.avatarUrl, 96) : null,
+          count: u.count,
+        }));
+    const foundTags = onlyUser ? [] : suggestTags(visibleItems, q, 4);
+    const itemQuery = onlyUser ? cleaned : q;
+    const foundItems =
+      cleaned.length >= 2
+        ? searchItems(visibleItems, itemQuery, { limit: 4, offset: 0 }).items.map((i) => ({
+            id: i.id,
+            type: i.type,
+            thumbUrl: i.type === 'video' ? videoPoster(i.url, 160) : cloudImg(i.url, 160),
+            uploaderName: i.uploaderName,
+            caption: (i.caption || '').slice(0, 72),
+            likes: i.likes || 0,
+          }))
+        : [];
+
+    res.set('Cache-Control', uid ? 'private, max-age=15' : 'public, max-age=30');
+    res.json({ q, users: foundUsers, tags: foundTags, items: foundItems });
   })
 );
 

@@ -14,7 +14,10 @@
 <script src="/js/cdn-fallback.js"></script>
 <script src="/js/pwa.js" defer></script>
 <script src="/js/toast.js"></script>
+<script src="/js/icons.js"></script>
 <script src="/js/whats-new.js" defer></script>
+<script src="/js/instant-search.js" defer></script>
+<script src="/js/command-palette.js" defer></script>
 </head>
 <body>
 
@@ -63,7 +66,7 @@
               <circle cx="14" cy="14" r="3.6" fill="none" stroke="white" stroke-width="1.8"/>
               <circle cx="18.3" cy="9.7" r="1.1" fill="white"/>
             </svg>
-            Instagram
+            Instagram (@croshymc)
           </a>
           <a href="https://www.instagram.com/crofasulye/" target="_blank" rel="noopener" class="social-menu-item">
             <svg class="social-icon" viewBox="0 0 28 28" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -73,10 +76,13 @@
               <circle cx="14" cy="14" r="3.6" fill="none" stroke="white" stroke-width="1.8"/>
               <circle cx="18.3" cy="9.7" r="1.1" fill="white"/>
             </svg>
-            Instagram 2
+            Instagram (@crofasulye)
           </a>
           <a href="https://bynogame.com/destekle/croshy" target="_blank" rel="noopener" class="social-menu-item">
-            <img class="social-icon wordmark" src="/img/social-bynogame.png" alt="" />
+            <svg class="social-icon" viewBox="0 0 28 28" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+              <rect width="28" height="28" rx="7" fill="#1f1a33" stroke="rgba(255,255,255,0.16)" stroke-width="1"/>
+              <path d="M14 20.6s-5.7-3.6-7.6-7.2C5.1 10.9 6.6 8.2 9.3 8.2c1.6 0 2.7.8 3.2 1.8.6-1 1.7-1.8 3.2-1.8 2.7 0 4.2 2.7 2.9 5.2-1.9 3.6-7.6 7.2-7.6 7.2Z" fill="#ec4899" stroke="#f9a8d4" stroke-width="1.1" stroke-linejoin="round"/>
+            </svg>
             Bağış Yap
           </a>
         </div>
@@ -88,18 +94,64 @@
     </nav>
   </header>
 
+  <%
+    var _pc = locals.profileCustomization || {
+      displayName: '', pronouns: '', bannerUrl: '', bannerColor: '',
+      themePrimary: '', themeAccent: '', avatarDecoration: 'none', profileEffect: 'none',
+      nameplate: 'none', cardFrame: 'none', nameFont: 'default', nameEffect: 'none',
+      statusState: 'none', statusText: '',
+    };
+    var _stLbl = typeof locals.statusLabelFor === 'function' ? locals.statusLabelFor(_pc.statusState) : '';
+    var _effectiveStatus = _pc.statusText || _stLbl;
+    var _hasCustomTheme = !!(_pc.themePrimary || _pc.themeAccent);
+    var _cardStyle = (_pc.themePrimary ? '--pc-primary:' + _pc.themePrimary + ';' : '') + (_pc.themeAccent ? '--pc-accent:' + _pc.themeAccent + ';' : '');
+    var _bannerBg = _pc.bannerColor
+      ? 'background:' + _pc.bannerColor + ';'
+      : _hasCustomTheme
+        ? 'background:linear-gradient(125deg,' + (_pc.themePrimary || '#18142c') + ',' + (_pc.themeAccent || '#7c3aed') + ');'
+        : '';
+  %>
   <div class="upload-wrap" style="max-width: 780px;">
-    <div class="upload-card" style="margin-bottom: 22px;">
+    <div class="upload-card profile-custom-card <%= _hasCustomTheme ? 'has-custom-theme' : '' %>" data-effect="<%= _pc.profileEffect %>" data-frame="<%= _pc.cardFrame %>" style="margin-bottom: 22px; <%= _cardStyle %>">
+      <div class="profile-effect-layer" aria-hidden="true"></div>
+      <% if (_pc.bannerUrl || _bannerBg || _pc.profileEffect !== 'none') { %>
+        <div class="profile-banner" style="<%= _pc.bannerUrl ? '' : _bannerBg %>">
+          <% if (_pc.bannerUrl) { %><img src="<%= _pc.bannerUrl %>" alt="" /><% } %>
+        </div>
+      <% } %>
+      <div class="profile-custom-body">
       <div class="profile-hero" style="margin-bottom: 0;">
-        <div class="profile-avatar <%= badges.includes('special') ? 'avatar-special' : (badges.includes('plus') ? 'avatar-plus' : '') %>" style="width:76px; height:76px; min-width:76px; font-size:2rem;"><% if (locals.avatarUrl) { %><img src="<%= avatarUrl %>" alt="" /><% } else { %><%= profileUsername.charAt(0).toUpperCase() %><% } %></div>
+        <div class="avatar-deco-wrap" data-deco="<%= _pc.avatarDecoration %>">
+          <div class="profile-avatar <%= badges.includes('special') ? 'avatar-special' : (badges.includes('plus') ? 'avatar-plus' : '') %>" style="width:76px; height:76px; min-width:76px; font-size:2rem;"><% if (locals.avatarUrl) { %><img src="<%= avatarUrl %>" alt="" /><% } else { %><%= profileUsername.charAt(0).toUpperCase() %><% } %></div>
+          <% if (_pc.statusState && _pc.statusState !== 'none') { %><span class="status-dot" data-status="<%= _pc.statusState %>" title="<%= _stLbl %>"></span><% } %>
+        </div>
         <div class="profile-identity">
           <div class="profile-name-row">
-            <span class="profile-name" style="font-size:1.7rem;"><%- renderName(profileUsername, locals.nameStyle) %></span>
+            <span class="nameplate-wrap" data-nameplate="<%= _pc.nameplate %>">
+              <% if (_pc.displayName) { %>
+                <span class="profile-name custom-display-name" data-font="<%= _pc.nameFont %>" data-neffect="<%= _pc.nameEffect %>" style="font-size:1.6rem;"><%= _pc.displayName %></span>
+              <% } else { %>
+                <span class="profile-name custom-display-name" data-font="<%= _pc.nameFont %>" data-neffect="<%= _pc.nameEffect %>" style="font-size:1.7rem;"><%- renderName(profileUsername, locals.nameStyle) %></span>
+              <% } %>
+            </span>
+            <% if (_pc.displayName) { %><span class="custom-handle">@<%= profileUsername %></span><% } %>
+            <% if (_pc.pronouns) { %><span class="profile-pronouns"><%= _pc.pronouns %></span><% } %>
           </div>
-          <% if (badges && badges.length > 0) { %>
+          <% if (_effectiveStatus) { %>
+            <div class="profile-status-pill">
+              <% if (_pc.statusState && _pc.statusState !== 'none') { %><span class="status-mini-dot" data-status="<%= _pc.statusState %>"></span><% } %>
+              <span><%= _effectiveStatus %></span>
+            </div>
+          <% } %>
+          <%
+            var _rawBadges = Array.isArray(badges) ? badges : [];
+            var _hasElevatedBadge = _rawBadges.some(function(b) { return b !== 'member'; });
+            var _displayBadges = _hasElevatedBadge ? _rawBadges.filter(function(b) { return b !== 'member'; }) : _rawBadges;
+          %>
+          <% if (_displayBadges.length > 0) { %>
             <div class="badge-row">
               <% BADGE_ORDER.forEach(function(code) { %>
-                <% if (badges.includes(code)) { %>
+                <% if (_displayBadges.includes(code)) { %>
                   <span class="badge-pill <%= BADGE_INFO[code].className %>"><%= BADGE_INFO[code].icon %> <%= BADGE_INFO[code].label %></span>
                 <% } %>
               <% }) %>
@@ -107,15 +159,81 @@
           <% } %>
           <div class="profile-joined"><% if (createdAt) { %>CroShy Anı'na katıldı: <%= new Date(createdAt).toLocaleDateString('tr-TR') %><% } %></div>
           <% if (bio) { %><p class="profile-bio"><%= bio %></p><% } %>
-          <% if (locals.loggedIn && !isOwnProfile) { %>
+          <% var soc = locals.socialLinks || {}; var hasSoc = !!(soc.discord || soc.twitch || soc.kick || soc.instagram); %>
+          <% if (hasSoc) { %>
+            <div class="profile-socials" aria-label="Sosyal hesaplar">
+              <% if (soc.discord) { %>
+                <button type="button" class="social-badge sb-discord" data-copy-discord="<%= soc.discord %>" title="Discord adını kopyala">
+                  <img src="/img/social-discord.png" alt="" width="15" height="15" />
+                  <span><%= soc.discord %></span>
+                </button>
+              <% } %>
+              <% if (soc.twitch) { %>
+                <a class="social-badge sb-twitch" href="https://www.twitch.tv/<%= encodeURIComponent(soc.twitch) %>" target="_blank" rel="noopener noreferrer">
+                  <img src="/img/social-twitch.png" alt="" width="15" height="15" />
+                  <span><%= soc.twitch %></span>
+                </a>
+              <% } %>
+              <% if (soc.kick) { %>
+                <a class="social-badge sb-kick" href="https://kick.com/<%= encodeURIComponent(soc.kick) %>" target="_blank" rel="noopener noreferrer">
+                  <img src="/img/social-kick.png" alt="" width="15" height="15" />
+                  <span><%= soc.kick %></span>
+                </a>
+              <% } %>
+              <% if (soc.instagram) { %>
+                <a class="social-badge sb-instagram" href="https://www.instagram.com/<%= encodeURIComponent(soc.instagram) %>/" target="_blank" rel="noopener noreferrer">
+                  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"/></svg>
+                  <span>@<%= soc.instagram %></span>
+                </a>
+              <% } %>
+            </div>
+          <% } %>
+          <% if (!isOwnProfile && !locals.isBlocked) { %>
+            <div class="profile-actions" style="margin-top: 10px; display:flex; gap:8px; flex-wrap:wrap;">
+              <button type="button" id="followUserBtn" class="btn small <%= locals.isFollowing ? '' : 'primary' %>" data-username="<%= profileUsername %>" data-following="<%= locals.isFollowing ? '1' : '0' %>"><%= locals.isFollowing ? 'Takip Ediliyor' : 'Takip Et' %></button>
+              <% if (locals.loggedIn) { %>
+                <button type="button" id="blockUserBtn" class="btn small <%= locals.isBlocked ? '' : 'danger' %>" data-username="<%= profileUsername %>" data-blocked="<%= locals.isBlocked ? '1' : '0' %>" aria-pressed="<%= locals.isBlocked ? 'true' : 'false' %>"><%= locals.isBlocked ? 'Engeli Kaldır' : 'Engelle' %></button>
+              <% } %>
+            </div>
+          <% } else if (locals.loggedIn && !isOwnProfile) { %>
             <div class="profile-actions" style="margin-top: 10px;">
-              <button type="button" id="blockUserBtn" class="btn small <%= locals.isBlocked ? '' : 'danger' %>" data-username="<%= profileUsername %>" data-blocked="<%= locals.isBlocked ? '1' : '0' %>" aria-pressed="<%= locals.isBlocked ? 'true' : 'false' %>"><%= locals.isBlocked ? '✅ Engeli Kaldır' : '🚫 Engelle' %></button>
+              <button type="button" id="blockUserBtn" class="btn small <%= locals.isBlocked ? '' : 'danger' %>" data-username="<%= profileUsername %>" data-blocked="<%= locals.isBlocked ? '1' : '0' %>" aria-pressed="<%= locals.isBlocked ? 'true' : 'false' %>"><%= locals.isBlocked ? 'Engeli Kaldır' : 'Engelle' %></button>
             </div>
           <% } %>
         </div>
       </div>
 
-      <div class="profile-stats-grid" style="grid-template-columns: repeat(2, 1fr); margin-top: 20px;">
+      <% var favSong = locals.favoriteSong && (locals.favoriteSong.provider === 'spotify' || locals.favoriteSong.provider === 'youtube') && /^https:\/\//.test(locals.favoriteSong.url || '') ? locals.favoriteSong : null; %>
+      <% if (favSong) { %>
+        <div class="fav-song-card fav-song-<%= favSong.provider %>" id="favSongCard" data-embed="<%= favSong.embedUrl || '' %>" data-provider="<%= favSong.provider %>">
+          <div class="fav-song-main">
+            <% if (favSong.provider === 'youtube' && favSong.thumbUrl && /^https:\/\/i\.ytimg\.com\//.test(favSong.thumbUrl)) { %>
+              <img class="fav-song-thumb" src="<%= favSong.thumbUrl %>" alt="" loading="lazy" />
+            <% } else { %>
+              <div class="fav-song-icon" aria-hidden="true">
+                <% if (favSong.provider === 'spotify') { %>
+                  <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm4.58 14.42a.75.75 0 0 1-1.03.25c-2.82-1.72-6.37-2.11-10.55-1.16a.75.75 0 1 1-.33-1.46c4.57-1.04 8.5-.6 11.66 1.34a.75.75 0 0 1 .25 1.03Zm1.22-2.72a.94.94 0 0 1-1.29.31c-3.23-1.98-8.15-2.56-11.96-1.4a.94.94 0 1 1-.55-1.8c4.36-1.32 9.78-.68 13.49 1.6a.94.94 0 0 1 .31 1.29Zm.11-2.83C14.04 8.57 7.64 8.36 3.94 9.48a1.12 1.12 0 1 1-.65-2.15c4.24-1.29 11.3-1.04 15.77 1.62a1.12 1.12 0 0 1-1.15 1.92Z"/></svg>
+                <% } else { %>
+                  <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M21.6 7.2a2.7 2.7 0 0 0-1.9-1.9C18 4.8 12 4.8 12 4.8s-6 0-7.7.5a2.7 2.7 0 0 0-1.9 1.9C2 8.9 2 12 2 12s0 3.1.4 4.8a2.7 2.7 0 0 0 1.9 1.9c1.7.5 7.7.5 7.7.5s6 0 7.7-.5a2.7 2.7 0 0 0 1.9-1.9c.4-1.7.4-4.8.4-4.8s0-3.1-.4-4.8ZM10 15.2V8.8l5.5 3.2-5.5 3.2Z"/></svg>
+                <% } %>
+              </div>
+            <% } %>
+            <div class="fav-song-meta">
+              <span class="fav-song-kicker">Favori Şarkı · <%= favSong.provider === 'spotify' ? 'Spotify' : 'YouTube' %></span>
+              <strong class="fav-song-title"><%= favSong.title || (favSong.provider === 'spotify' ? 'Spotify Parçası' : 'YouTube Videosu') %></strong>
+            </div>
+            <div class="fav-song-actions">
+              <% if (favSong.embedUrl && /^https:\/\/(?:open\.spotify\.com\/embed\/|www\.youtube-nocookie\.com\/embed\/)/.test(favSong.embedUrl)) { %>
+                <button type="button" class="btn ghost small fav-song-toggle" id="favSongToggle" aria-expanded="false">▶ Önizle</button>
+              <% } %>
+              <a class="btn small" href="<%= favSong.url %>" target="_blank" rel="noopener noreferrer">Aç ↗</a>
+            </div>
+          </div>
+          <div class="fav-song-embed" id="favSongEmbed" hidden></div>
+        </div>
+      <% } %>
+
+      <div class="profile-stats-grid" style="grid-template-columns: repeat(3, 1fr); margin-top: 20px;">
         <div class="profile-stat-card">
           <div class="profile-stat-value"><%= approvedCount %></div>
           <div class="profile-stat-label">Paylaşılan Anı</div>
@@ -124,23 +242,28 @@
           <div class="profile-stat-value"><%= totalLikes %></div>
           <div class="profile-stat-label">Toplam Beğeni</div>
         </div>
+        <div class="profile-stat-card">
+          <div class="profile-stat-value" id="profileFollowersCount"><%= locals.followersCount || 0 %></div>
+          <div class="profile-stat-label">Takipçi</div>
+        </div>
       </div>
 
       <% if (locals.profileLevel) { %>
         <div class="level-card level-compact">
           <div class="level-head">
-            <span class="level-badge"><%= profileLevel.icon %> Sv. <%= profileLevel.level %> · <%= profileLevel.title %></span>
+            <span class="level-badge">Sv. <%= profileLevel.level %> · <%= profileLevel.title %></span>
             <% if (profileLevel.streakWeeks > 0) { %>
-              <span class="streak-pill" title="Ardışık aktif paylaşım haftaları">🔥 <%= profileLevel.streakWeeks %> hafta seri</span>
+              <span class="streak-pill" title="Ardışık aktif paylaşım haftaları"><svg class="ui-ico" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 2c.5 4-2 6-2 9a4 4 0 0 0 8 0c0-3-2-5-2-7 3 2 5 6 5 9a9 9 0 1 1-18 0c0-4 3-7 5-9-.5 2 .5 3 1 3 1 0 2-2 3-5z"/></svg> <%= profileLevel.streakWeeks %> hafta seri</span>
             <% } %>
           </div>
           <div class="level-bar"><span style="width:<%= profileLevel.progressPct %>%"></span></div>
         </div>
       <% } %>
+      </div>
     </div>
 
     <div id="blockedProfileNotice" class="empty-state" <%= locals.isBlocked ? '' : 'hidden' %> style="margin-bottom: 32px;">
-      🚫 Bu kullanıcıyı engelledin. Anıları ve yorumları sana gösterilmiyor.
+      Bu kullanıcıyı engelledin. Anıları ve yorumları sana gösterilmiyor.
     </div>
 
     <%
@@ -156,9 +279,27 @@
       };
     %>
     <div id="publicProfileContent" <%= locals.isBlocked ? 'hidden' : '' %>>
+    <% var _hls = Array.isArray(locals.highlights) ? locals.highlights : []; %>
+    <% if (_hls.length > 0) { %>
+      <section class="highlights-strip" aria-label="Öne Çıkanlar">
+        <% _hls.forEach(function(h, hIdx) { %>
+          <button type="button" class="highlight-item" data-hl-idx="<%= hIdx %>">
+            <span class="highlight-ring">
+              <% if (h.coverUrl) { %>
+                <img src="<%= h.coverUrl %>" alt="<%= h.title %>" loading="lazy" />
+              <% } else { %>
+                <span class="highlight-fb"><%= (h.title || '?').charAt(0).toUpperCase() %></span>
+              <% } %>
+            </span>
+            <span class="highlight-title"><%= h.title %></span>
+          </button>
+        <% }) %>
+      </section>
+    <% } %>
+
     <% if (locals.pinned) { %>
       <section class="pinned-memory" aria-label="Vitrin anısı">
-        <h2 class="profile-section-title">📌 Vitrin anısı</h2>
+        <h2 class="profile-section-title"><svg class="ui-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 17v5M9 4h6l-1 6 3 3v2H7v-2l3-3-1-6z"/></svg> Vitrin anısı</h2>
         <a class="pinned-card" href="/m/<%= pinned.id %>">
           <% if (pinned.type === 'video') { %>
             <img src="<%= videoPoster(pinned.url, 900) %>" alt="<%= pinned.caption || 'Vitrin anısı' %>" />
@@ -166,30 +307,61 @@
           <% } else { %>
             <img src="<%= cloudImg(pinned.url, 900) %>" alt="<%= pinned.caption || 'Vitrin anısı' %>" />
           <% } %>
-          <span class="pinned-meta"><%= pinned.caption || '' %> <small>❤️ <%= pinned.likes %></small></span>
+          <span class="pinned-meta"><%= pinned.caption || '' %> <small><svg class="ui-ico" viewBox="0 0 24 24" width="12" height="12" fill="currentColor" stroke="none" aria-hidden="true"><path d="M12 20.4s-7.2-4.5-9.6-9.1C.8 8.1 2.7 4.8 6.1 4.8c2 0 3.4 1 4.1 2.2.7-1.2 2.1-2.2 4.1-2.2 3.4 0 5.3 3.3 3.7 6.5-2.4 4.6-9.6 9.1-9.6 9.1z"/></svg> <%= pinned.likes %></small></span>
         </a>
       </section>
     <% } %>
 
-    <h2 class="profile-section-title">🖼️ <%= profileUsername %>'in Anıları</h2>
+    <%
+      var _possTr = typeof locals.possessiveTr === 'function' ? locals.possessiveTr : function(n) { return n + "'in"; };
+      var _pubCols = Array.isArray(locals.publicCollections) ? locals.publicCollections : [];
+    %>
+    <div class="public-tabs" role="tablist" aria-label="Profil sekmeleri">
+      <button type="button" class="profile-tab active" role="tab" aria-selected="true" data-pub-tab="memories"><%= _possTr(profileUsername) %> Anıları (<%= items.length %>)</button>
+      <button type="button" class="profile-tab" role="tab" aria-selected="false" data-pub-tab="collections">Koleksiyonlar (<%= _pubCols.length %>)</button>
+    </div>
+
+    <div id="pubTabMemories" role="tabpanel">
     <% if (items.length === 0) { %>
       <div class="empty-state" style="margin-bottom: 40px;">Henüz onaylanmış bir anısı yok.</div>
     <% } else { %>
       <div class="public-gallery">
-        <% items.forEach(function(item, idx) { %>
+        <% items.forEach(function(item, idx) {
+          var fx = Number.isFinite(Number(item.focalX)) ? item.focalX : 50;
+          var fy = Number.isFinite(Number(item.focalY)) ? item.focalY : 50;
+        %>
           <div class="public-item-card" data-index="<%= idx %>">
             <% if (item.type === 'video') { %>
-              <video src="<%= item.url %>" poster="<%= _vPoster(item.url, 480) %>" muted loop playsinline preload="metadata"></video>
-              <div class="play-icon" style="width:42px; height:42px; font-size:1rem;">▶</div>
+              <video src="<%= item.url %>" poster="<%= _vPoster(item.url, 480) %>" muted loop playsinline preload="metadata" style="object-position:<%= fx %>% <%= fy %>%;"></video>
+              <div class="play-icon public-play-corner" aria-hidden="true">▶</div>
             <% } else { %>
-              <img src="<%= _cImg(item.url, 480) %>" alt="" loading="lazy" decoding="async" />
+              <img src="<%= _cImg(item.url, 480) %>" alt="<%= item.altText || item.caption || '' %>" loading="lazy" decoding="async" style="object-position:<%= fx %>% <%= fy %>%;" />
             <% } %>
-            <span class="public-item-likes">❤️ <%= item.likes %></span>
+            <span class="public-item-likes"><svg class="ui-ico" viewBox="0 0 24 24" width="12" height="12" fill="currentColor" stroke="none" aria-hidden="true"><path d="M12 20.4s-7.2-4.5-9.6-9.1C.8 8.1 2.7 4.8 6.1 4.8c2 0 3.4 1 4.1 2.2.7-1.2 2.1-2.2 4.1-2.2 3.4 0 5.3 3.3 3.7 6.5-2.4 4.6-9.6 9.1-9.6 9.1z"/></svg> <%= item.likes %></span>
+            <% if (item.isCollab) { %><span class="public-item-collab" title="Ortak anı"><svg class="ui-ico" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></svg> Ortak</span><% } %>
             <% if (item.caption) { %><div class="public-item-caption"><%= item.caption %></div><% } %>
           </div>
         <% }) %>
       </div>
     <% } %>
+    </div>
+
+    <div id="pubTabCollections" role="tabpanel" hidden>
+      <% if (_pubCols.length === 0) { %>
+        <div class="empty-state" style="margin-bottom: 40px;">Herkese açık koleksiyon yok.</div>
+      <% } else { %>
+        <div class="search-grid">
+          <% _pubCols.forEach(function(c) { %>
+            <a href="/c/<%= c.id %>" class="search-card">
+              <% if (c.coverUrl) { %>
+                <img src="<%= c.coverUrl %>" alt="<%= c.name %>" loading="lazy" />
+              <% } %>
+              <div class="search-meta"><strong><%= c.name %></strong><span><%= c.count %> anı</span></div>
+            </a>
+          <% }) %>
+        </div>
+      <% } %>
+    </div>
     </div>
   </div>
 
@@ -199,9 +371,73 @@
   <script src="/js/feedback-widget.js"></script>
   <script src="/js/social-menu.js"></script>
   <script src="/js/lightbox.js"></script>
+  <script src="/js/stories.js" defer></script>
+  <script src="/js/hover-card.js" defer></script>
   <script src="/js/block-user.js"></script>
   <script>
     const PROFILE_ITEMS = <%- JSON.stringify(items).replace(/</g, '\\u003c') %>;
+    const PROFILE_HIGHLIGHTS = <%- JSON.stringify(locals.highlights || []).replace(/</g, '\\u003c') %>;
+    document.querySelectorAll('.highlight-item').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const h = PROFILE_HIGHLIGHTS[Number(btn.dataset.hlIdx)];
+        if (h && window.CroshyStories && window.CroshyStories.openHighlight) {
+          window.CroshyStories.openHighlight(h, { username: <%- JSON.stringify(profileUsername) %>, avatarUrl: <%- JSON.stringify(locals.avatarUrl || null) %>, isOwn: <%= isOwnProfile ? 'true' : 'false' %> });
+        }
+      });
+    });
+
+    document.querySelectorAll('[data-pub-tab]').forEach((tab) => {
+      tab.addEventListener('click', () => {
+        const isCols = tab.dataset.pubTab === 'collections';
+        document.querySelectorAll('[data-pub-tab]').forEach((b) => {
+          const on = b === tab;
+          b.classList.toggle('active', on);
+          b.setAttribute('aria-selected', on ? 'true' : 'false');
+        });
+        const mEl = document.getElementById('pubTabMemories');
+        const cEl = document.getElementById('pubTabCollections');
+        if (mEl) mEl.hidden = isCols;
+        if (cEl) cEl.hidden = !isCols;
+      });
+    });
+
+    const followBtn = document.getElementById('followUserBtn');
+    if (followBtn) {
+      let busy = false;
+      followBtn.addEventListener('click', async () => {
+        if (busy) return;
+        busy = true;
+        const prev = followBtn.dataset.following === '1';
+        const fcEl = document.getElementById('profileFollowersCount');
+        const prevCount = fcEl ? Number(fcEl.textContent) || 0 : 0;
+        const next = !prev;
+        followBtn.dataset.following = next ? '1' : '0';
+        followBtn.textContent = next ? 'Takip Ediliyor' : 'Takip Et';
+        followBtn.classList.toggle('primary', !next);
+        if (fcEl) fcEl.textContent = String(Math.max(0, prevCount + (next ? 1 : -1)));
+        try {
+          const res = await fetch('/api/users/' + encodeURIComponent(followBtn.dataset.username) + '/follow', { method: 'POST' });
+          if (res.status === 401) throw Object.assign(new Error('login'), { loginRequired: true });
+          const d = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(d.error || 'İşlem başarısız.');
+          followBtn.dataset.following = d.following ? '1' : '0';
+          followBtn.textContent = d.following ? 'Takip Ediliyor' : 'Takip Et';
+          followBtn.classList.toggle('primary', !d.following);
+          if (fcEl && d.followersCount != null) fcEl.textContent = String(d.followersCount);
+        } catch (err) {
+          followBtn.dataset.following = prev ? '1' : '0';
+          followBtn.textContent = prev ? 'Takip Ediliyor' : 'Takip Et';
+          followBtn.classList.toggle('primary', !prev);
+          if (fcEl) fcEl.textContent = String(prevCount);
+          if (err && err.loginRequired) {
+            if (window.openAuthModal) window.openAuthModal('login');
+          } else if (window.showToast) {
+            window.showToast(err.message || 'Takip güncellenemedi.', 'err');
+          }
+        }
+        busy = false;
+      });
+    }
     document.querySelectorAll('.public-item-card').forEach((card) => {
       card.addEventListener('click', () => {
         const idx = Number(card.dataset.index);
@@ -210,6 +446,53 @@
         else openLightbox(it);
       });
     });
+
+    document.querySelectorAll('[data-copy-discord]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const name = btn.getAttribute('data-copy-discord') || '';
+        if (!name) return;
+        try {
+          await navigator.clipboard.writeText(name);
+          if (window.showToast) window.showToast('Discord adı kopyalandı: ' + name, 'success');
+        } catch {
+          if (window.showToast) window.showToast('Discord: ' + name, 'info');
+        }
+      });
+    });
+
+    const songToggle = document.getElementById('favSongToggle');
+    const songCard = document.getElementById('favSongCard');
+    const songEmbed = document.getElementById('favSongEmbed');
+    if (songToggle && songCard && songEmbed) {
+      songToggle.addEventListener('click', () => {
+        const open = !songEmbed.hidden;
+        if (open) {
+          songEmbed.hidden = true;
+          songEmbed.innerHTML = '';
+          songToggle.textContent = '▶ Önizle';
+          songToggle.setAttribute('aria-expanded', 'false');
+          return;
+        }
+        const url = songCard.dataset.embed || '';
+        const provider = songCard.dataset.provider || '';
+        if (!/^https:\/\/(?:open\.spotify\.com\/embed\/|www\.youtube-nocookie\.com\/embed\/)/.test(url)) return;
+        const iframe = document.createElement('iframe');
+        iframe.src = url;
+        iframe.loading = 'lazy';
+        iframe.allow = 'autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture';
+        iframe.referrerPolicy = 'strict-origin-when-cross-origin';
+        iframe.title = 'Favori şarkı önizlemesi';
+        iframe.style.width = '100%';
+        iframe.style.border = '0';
+        iframe.style.borderRadius = '8px';
+        iframe.style.height = provider === 'spotify' ? '80px' : '200px';
+        songEmbed.innerHTML = '';
+        songEmbed.appendChild(iframe);
+        songEmbed.hidden = false;
+        songToggle.textContent = '✕ Gizle';
+        songToggle.setAttribute('aria-expanded', 'true');
+      });
+    }
   </script>
   <script src="/js/cookie-banner.js"></script>
 </body>

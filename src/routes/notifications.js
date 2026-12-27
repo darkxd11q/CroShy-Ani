@@ -1,5 +1,5 @@
 // Bildirim çanı: liste, okunmamış sayısı, hepsini okundu yap.
-const { app, asyncRoute, requireUserApi } = require('../core');
+const { app, asyncRoute, db, requireUserApi } = require('../core');
 const notifications = require('../../notifications');
 const { groupNotifications } = require('../lib/notifGroup');
 
@@ -7,11 +7,31 @@ app.get(
   '/api/notifications',
   requireUserApi,
   asyncRoute(async (req, res) => {
+    const uid = req.session.userId;
     const [rawItems, unread] = await Promise.all([
-      notifications.list(req.session.userId, 60),
-      notifications.unreadCount(req.session.userId),
+      notifications.list(uid, 60),
+      notifications.unreadCount(uid),
     ]);
-    const items = groupNotifications(rawItems).slice(0, 30);
+    const grouped = groupNotifications(rawItems).slice(0, 30);
+
+    // Ortak gönderi (collab_invite) bildirimlerinin güncel onay durumunu ekle
+    const collabItemIds = grouped
+      .filter((n) => n.type === 'collab_invite' && typeof n.link === 'string')
+      .map((n) => {
+        const m = n.link.match(/^\/m\/([^/?#]+)/);
+        return m ? m[1] : null;
+      })
+      .filter(Boolean);
+    const collabMap = collabItemIds.length > 0 ? await db.getCollabStatuses(collabItemIds).catch(() => ({})) : {};
+    const items = grouped.map((n) => {
+      if (n.type !== 'collab_invite' || typeof n.link !== 'string') return n;
+      const m = n.link.match(/^\/m\/([^/?#]+)/);
+      const cid = m ? m[1] : null;
+      const st = cid && collabMap[cid];
+      if (!cid || !st || st.collaboratorId !== uid) return n;
+      return { ...n, collabItemId: cid, collabStatus: st.collabStatus };
+    });
+
     res.json({ items, unread });
   })
 );

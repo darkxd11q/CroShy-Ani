@@ -2,17 +2,20 @@
 (function () {
   if (document.getElementById('fbFab')) return;
 
+  const msgIco = window.CroshyIcons ? window.CroshyIcons.svg('messageCircle', 16) : '';
+  const xIco = window.CroshyIcons ? window.CroshyIcons.svg('x', 15) : '×';
+
   const fab = document.createElement('button');
   fab.type = 'button';
   fab.id = 'fbFab';
   fab.className = 'fb-fab';
-  fab.innerHTML = '<span class="fb-fab-icon">💬</span><span class="fb-fab-text">Geri Bildirim</span>';
+  fab.innerHTML = '<span class="fb-fab-icon" aria-hidden="true">' + msgIco + '</span><span class="fb-fab-text">Geri Bildirim</span>';
 
   const panel = document.createElement('div');
   panel.className = 'fb-panel';
   panel.hidden = true;
   panel.innerHTML =
-    '<div class="fb-head"><strong>Geri Bildirim</strong><button type="button" class="fb-x" aria-label="Kapat">✕</button></div>' +
+    '<div class="fb-head"><strong>Geri Bildirim</strong><button type="button" class="fb-x" aria-label="Kapat">' + xIco + '</button></div>' +
     '<p class="fb-sub">Sitenin gelişmesi için fikrini, önerini ya da karşılaştığın bir sorunu yaz.</p>' +
     '<textarea class="fb-text" maxlength="600" placeholder="Ne düşünüyorsun?"></textarea>' +
     '<div class="fb-row"><span class="fb-count">0/600</span><button type="button" class="btn primary small fb-send">Gönder</button></div>' +
@@ -36,6 +39,12 @@
 
   fab.addEventListener('click', () => toggle(panel.hidden));
   panel.querySelector('.fb-x').addEventListener('click', () => toggle(false));
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !panel.hidden) {
+      toggle(false);
+      fab.focus();
+    }
+  });
   text.addEventListener('input', () => (count.textContent = text.value.length + '/600'));
 
   send.addEventListener('click', async () => {
@@ -60,7 +69,7 @@
       if (!res.ok) throw new Error(data.error || 'Gönderilemedi.');
       text.value = '';
       count.textContent = '0/600';
-      setStatus('Teşekkürler! Geri bildirimin bize ulaştı 💜', 'ok');
+      setStatus('Teşekkürler! Geri bildirimin bize ulaştı.', 'ok');
       setTimeout(() => toggle(false), 1800);
     } catch (err) {
       setStatus(err.message, 'err');

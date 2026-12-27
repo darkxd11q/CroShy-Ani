@@ -17,7 +17,7 @@
       blockBtn.dataset.blocked = blocked ? '1' : '0';
       blockBtn.setAttribute('aria-pressed', blocked ? 'true' : 'false');
       blockBtn.classList.toggle('danger', !blocked);
-      blockBtn.textContent = blocked ? '✅ Engeli Kaldır' : '🚫 Engelle';
+      blockBtn.textContent = blocked ? 'Engeli Kaldır' : 'Engelle';
       if (gallerySection) gallerySection.hidden = blocked;
       if (blockedBanner) blockedBanner.hidden = !blocked;
     };
@@ -61,6 +61,7 @@
     const panels = {
       mine: document.getElementById('profileTabMine'),
       liked: document.getElementById('profileTabLiked'),
+      archived: document.getElementById('profileTabArchived'),
     };
     const activateTab = (name) => {
       tabBtns.forEach((b) => {
@@ -74,6 +75,38 @@
     };
     tabBtns.forEach((b) => b.addEventListener('click', () => activateTab(b.dataset.profileTab)));
     if (location.hash === '#begendiklerim') activateTab('liked');
+    else if (location.hash === '#arsiv') activateTab('archived');
+  }
+
+  // ---- Kendi profilim: Arşivden çıkar düğmesi ----
+  const archivedPanel = document.getElementById('profileTabArchived');
+  if (archivedPanel) {
+    archivedPanel.addEventListener('click', async (e) => {
+      const btn = e.target.closest('[data-unarchive-id]');
+      if (!btn) return;
+      const itemId = btn.dataset.unarchiveId;
+      const card = btn.closest('[data-archived-card]');
+      btn.disabled = true;
+      try {
+        const res = await fetch('/api/memory/' + encodeURIComponent(itemId) + '/archive', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ archived: false }),
+        });
+        const d = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(d.error || 'İşlem başarısız.');
+        if (card) card.remove();
+        const cntEl = document.getElementById('archivedTabCount');
+        if (cntEl) cntEl.textContent = String(Math.max(0, (Number(cntEl.textContent) || 1) - 1));
+        if (!archivedPanel.querySelector('[data-archived-card]')) {
+          archivedPanel.innerHTML = '<div class="empty-state">Arşivlediğin bir anı yok. Anı sayfasındaki ••• menüsünden silmeden gizleyebilirsin.</div>';
+        }
+        toast('Anı arşivden çıkarıldı ve tekrar yayında.', 'ok');
+      } catch (err) {
+        btn.disabled = false;
+        toast(err.message || 'Arşivden çıkarılamadı.', 'err');
+      }
+    });
   }
 
   // ---- Kendi profilim: Engellenen kullanıcılar listesi ----

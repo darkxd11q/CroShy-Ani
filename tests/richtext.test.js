@@ -18,7 +18,7 @@ test('bahsetmeler: sondaki noktalama kullanıcı adına dahil değil', () => {
 test('renderRich: XSS kaçışı + bağlantılar', () => {
   const html = renderRich('<script>alert(1)</script> #komik @ayse\nikinci satır');
   assert.ok(!html.includes('<script>'));
-  assert.ok(html.includes('href="/?tag=komik"'));
+  assert.ok(html.includes('href="/tag/komik"'));
   assert.ok(html.includes('href="/u/ayse"'));
   assert.ok(html.includes('<br>'));
   assert.equal(escapeHtml('<a href="x">&</a>'), '&lt;a href=&quot;x&quot;&gt;&amp;&lt;/a&gt;');

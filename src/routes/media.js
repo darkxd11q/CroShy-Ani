@@ -1,5 +1,5 @@
 // Anılar: liste, beğeni, gönderme.
-const { ABSOLUTE_VIDEO_CEILING_BYTES, SAFE_CLOUD_URL, app, asyncRoute, bans, cloudinary, crypto, db, effectiveLimitsFor, formatDuration, getSettingsSafe, likes, logs, requireUserApi, users, viewsStore } = require('../core');
+const { ABSOLUTE_VIDEO_CEILING_BYTES, SAFE_CLOUD_URL, app, asyncRoute, bans, cloudinary, createRateLimiter, crypto, db, effectiveLimitsFor, formatDuration, getSettingsSafe, likes, logs, requireUserApi, users, viewsStore } = require('../core');
 const { notifyAsync } = require('../notify');
 const { nextMidnightTR } = require('../lib/time');
 const { getSnapshot, invalidateSnapshot, createBrowse, getBrowse, seenKeyFor } = require('../snapshot');
@@ -8,6 +8,11 @@ const { collectTags } = require('../lib/tags');
 const { checkMedia, extractMediaList, destroyMediaList } = require('../lib/mediaChecks');
 const collections = require('../../collections');
 const blocks = require('../../blocks');
+const social = require('../../social');
+const photoTags = require('../../photoTags');
+
+const shareTrackLimiter = createRateLimiter({ name: 'shareTrackLimiter', windowMs: 10 * 60 * 1000, max: 120, message: 'Çok fazla paylaşım isteği.' });
+const memoryMutateLimiter = createRateLimiter({ name: 'memoryMutateLimiter', windowMs: 10 * 60 * 1000, max: 60, message: 'Çok hızlı işlem yapıyorsun. Biraz bekle.' });
 
 // ---------- Herkese açık API ----------
 
@@ -193,7 +198,22 @@ app.post(
     const bad = await checkMedia({ body: req.body, limits, cloudinary, formatDuration, ceilingBytes: ABSOLUTE_VIDEO_CEILING_BYTES, safeUrl: SAFE_CLOUD_URL });
     if (bad) return res.status(bad.status).json({ error: bad.error });
 
-    const mediaList = extractMediaList(req.body).map((m) => ({ url: m.url, publicId: m.publicId, type: m.type }));
+    const rawMediaMeta = Array.isArray(req.body.mediaItems) ? req.body.mediaItems : [];
+    const rootFocalX = db.clampPct(req.body.focalX != null ? req.body.focalX : (rawMediaMeta[0] && rawMediaMeta[0].focalX), 50);
+    const rootFocalY = db.clampPct(req.body.focalY != null ? req.body.focalY : (rawMediaMeta[0] && rawMediaMeta[0].focalY), 50);
+    const rootAltText = db.cleanAltText(req.body.altText != null ? req.body.altText : (rawMediaMeta[0] && rawMediaMeta[0].altText));
+
+    const mediaList = extractMediaList(req.body).map((m, idx) => {
+      const meta = rawMediaMeta[idx] || {};
+      return {
+        url: m.url,
+        publicId: m.publicId,
+        type: m.type,
+        focalX: db.clampPct(meta.focalX != null ? meta.focalX : (idx === 0 ? rootFocalX : 50), 50),
+        focalY: db.clampPct(meta.focalY != null ? meta.focalY : (idx === 0 ? rootFocalY : 50), 50),
+        altText: db.cleanAltText(meta.altText != null ? meta.altText : (idx === 0 ? rootAltText : '')),
+      };
+    });
     const primary = mediaList[0];
     const { caption } = req.body;
     const cleanCaption = (caption || '').toString().trim();
@@ -203,11 +223,55 @@ app.post(
       return res.status(400).json({ error: 'Açıklama yazman zorunlu.' });
     }
 
+    // İsteğe bağlı zamanlanmış paylaşım (en fazla 30 gün ileri)
+    let scheduledAt = null;
+    if (req.body.scheduledAt) {
+      const ts = typeof req.body.scheduledAt === 'number' ? req.body.scheduledAt : Date.parse(String(req.body.scheduledAt));
+      const now = Date.now();
+      const maxAhead = now + 30 * 24 * 60 * 60 * 1000;
+      if (!Number.isFinite(ts) || ts < now + 60 * 1000) {
+        await kill('geçersiz zamanlama');
+        return res.status(400).json({ error: 'Zamanlanmış tarih en az 1 dakika ileride olmalı.' });
+      }
+      if (ts > maxAhead) {
+        await kill('çok ileri tarih');
+        return res.status(400).json({ error: 'En fazla 30 gün sonrasına zamanlayabilirsin.' });
+      }
+      scheduledAt = Math.round(ts);
+    }
+
     // Her anıda EN AZ 1 etiket zorunlu ("croshy" kullanılamaz)
     const tagRes = collectTags({ tagsInput: req.body.tags, caption: cleanCaption.slice(0, 200), required: true });
     if (tagRes.error) {
       await kill('etiket');
       return res.status(400).json({ error: tagRes.error });
+    }
+
+    // İsteğe bağlı ortak kullanıcı (Collab): en fazla 1 kullanıcı davet edilebilir
+    let collaborator = null;
+    const rawCollab = String(req.body.collaboratorUsername || '').trim().replace(/^@+/, '');
+    if (rawCollab) {
+      collaborator = await users.findUserByUsername(rawCollab);
+      if (!collaborator) {
+        await kill('ortak kullanıcı bulunamadı');
+        return res.status(400).json({ error: `@${rawCollab} kullanıcısı bulunamadı.` });
+      }
+      if (collaborator.id === uploader.id) {
+        await kill('kendini ortak ekleme');
+        return res.status(400).json({ error: 'Kendini ortak kullanıcı olarak ekleyemezsin.' });
+      }
+      if (collaborator.banned) {
+        await kill('yasaklı ortak kullanıcı');
+        return res.status(400).json({ error: 'Bu kullanıcı ortak gönderi davetine uygun değil.' });
+      }
+      const [iBlocked, theyBlocked] = await Promise.all([
+        blocks.isBlocked(uploader.id, collaborator.id).catch(() => false),
+        blocks.isBlocked(collaborator.id, uploader.id).catch(() => false),
+      ]);
+      if (iBlocked || theyBlocked) {
+        await kill('engelli ortak kullanıcı');
+        return res.status(400).json({ error: 'Bu kullanıcıya ortak gönderi daveti gönderilemez.' });
+      }
     }
 
     const item = {
@@ -216,6 +280,10 @@ app.post(
       publicId: primary.publicId,
       type: primary.type,
       mediaItems: mediaList,
+      focalX: rootFocalX,
+      focalY: rootFocalY,
+      altText: rootAltText,
+      scheduledAt,
       // İsim her zaman oturum açmış kullanıcıdan alınır, client'tan gelen
       // herhangi bir isim asla güvenilmez / kullanılmaz.
       uploaderName: (uploader && uploader.username) || req.session.username,
@@ -223,11 +291,244 @@ app.post(
       ip,
       caption: cleanCaption.slice(0, 200),
       tags: tagRes.tags,
+      collaboratorId: collaborator ? collaborator.id : null,
+      collabStatus: collaborator ? 'pending' : null,
       status: 'pending',
       createdAt: Date.now(),
     };
     await Promise.all([db.insertItem(item), logs.recordSubmission(key)]);
 
+    // Fotoğraf üzerinde kişi etiketleri (opsiyonel, görsel başına en fazla 5)
+    const rawPhotoTags = photoTags.sanitizeTags(req.body.photoTags);
+    if (rawPhotoTags.length > 0) {
+      const names = [...new Set(rawPhotoTags.map((t) => t.username).filter(Boolean))];
+      const foundUsers = names.length ? await users.findUsersByUsernames(names).catch(() => []) : [];
+      const nameMap = new Map(foundUsers.map((u) => [u.username.toLowerCase(), u]));
+      const rows = rawPhotoTags
+        .map((t) => {
+          const u = t.username ? nameMap.get(t.username.toLowerCase()) : null;
+          if (!u) return null;
+          return { mediaIndex: t.mediaIndex, taggedUserId: u.id, xPct: t.xPct, yPct: t.yPct };
+        })
+        .filter(Boolean);
+      if (rows.length > 0) {
+        await photoTags.replaceForMemory(item.id, rows).catch(() => {});
+        const uniqueIds = [...new Set(rows.map((r) => r.taggedUserId))].filter((id) => id !== uploader.id);
+        for (const tid of uniqueIds) {
+          notifyAsync(tid, {
+            type: 'mention',
+            text: `${item.uploaderName} bir fotoğrafta seni etiketledi`,
+            link: `/m/${item.id}`,
+            dedupeKey: `ptag:${item.id}:${tid}`,
+          });
+        }
+      }
+    }
+
+    if (collaborator) {
+      notifyAsync(collaborator.id, {
+        type: 'collab_invite',
+        text: `${item.uploaderName} seni bir anıya ortak (collab) olarak davet etti 🤝`,
+        link: `/m/${item.id}`,
+        dedupeKey: `collab:${item.id}:${collaborator.id}`,
+      });
+    }
+
     res.json({ ok: true, item: { ...item, ip: undefined } });
+  })
+);
+
+// ---------- Ortak gönderi (Collab) davetine yanıt (kabul / red) ----------
+app.post(
+  '/api/memory/:id/collab/respond',
+  requireUserApi,
+  memoryMutateLimiter,
+  asyncRoute(async (req, res) => {
+    const action = req.body && req.body.action;
+    if (action !== 'accept' && action !== 'decline') {
+      return res.status(400).json({ error: 'Geçersiz işlem.' });
+    }
+    const [item, me] = await Promise.all([db.getItemById(req.params.id), users.findUserById(req.session.userId)]);
+    if (!item || item.status === 'draft') return res.status(404).json({ error: 'Anı bulunamadı.' });
+    if (!me) return res.status(401).json({ error: 'Hesap bulunamadı.', loginRequired: true });
+    if (item.collaboratorId !== me.id) return res.status(403).json({ error: 'Bu davet sana ait değil.' });
+    if (item.collabStatus !== 'pending') {
+      return res.json({ ok: true, status: item.collabStatus, alreadyHandled: true });
+    }
+
+    const accept = action === 'accept';
+    await db.respondCollab(item.id, me.id, accept);
+    invalidateSnapshot();
+
+    if (item.userId && item.userId !== me.id) {
+      notifyAsync(item.userId, {
+        type: 'collab_response',
+        text: accept
+          ? `${me.username} ortak anı davetini kabul etti 🤝`
+          : `${me.username} ortak anı davetini reddetti.`,
+        link: `/m/${item.id}`,
+        dedupeKey: `collab_res:${item.id}:${me.id}`,
+      });
+    }
+    res.json({ ok: true, status: accept ? 'accepted' : 'declined' });
+  })
+);
+
+// ---------- Anı düzenleme (yalnızca anı sahibi: açıklama + etiketler) ----------
+app.post(
+  '/api/memory/:id/edit',
+  requireUserApi,
+  memoryMutateLimiter,
+  asyncRoute(async (req, res) => {
+    const [item, me] = await Promise.all([db.getItemById(req.params.id), users.findUserById(req.session.userId)]);
+    if (!item || item.status === 'draft') return res.status(404).json({ error: 'Anı bulunamadı.' });
+    if (!me) return res.status(401).json({ error: 'Hesap bulunamadı.', loginRequired: true });
+    if (me.banned) return res.status(403).json({ error: 'Hesabının işlem yetkisi kaldırılmış.' });
+    if (item.userId !== me.id) return res.status(403).json({ error: 'Yalnızca kendi anını düzenleyebilirsin.' });
+
+    const cleanCaption = String((req.body && req.body.caption) || '').trim().slice(0, 200);
+    if (!cleanCaption) return res.status(400).json({ error: 'Açıklama boş olamaz.' });
+
+    const tagRes = collectTags({ tagsInput: req.body && req.body.tags, caption: cleanCaption, required: true });
+    if (tagRes.error) return res.status(400).json({ error: tagRes.error });
+
+    await db.updateMemoryDetails(item.id, me.id, { caption: cleanCaption, tags: tagRes.tags });
+    invalidateSnapshot();
+    const { renderRich } = require('../lib/richtext');
+    res.json({ ok: true, caption: cleanCaption, captionHtml: renderRich(cleanCaption), tags: tagRes.tags });
+  })
+);
+
+// ---------- Yorumları kapat / aç (anı sahibi veya süper admin) ----------
+app.post(
+  '/api/memory/:id/comments-toggle',
+  memoryMutateLimiter,
+  asyncRoute(async (req, res) => {
+    const uid = req.session && req.session.userId;
+    const isSuper = !!(req.session && req.session.isAdmin && req.session.adminRole === 'superadmin');
+    if (!uid && !isSuper) return res.status(401).json({ error: 'Bu işlem için giriş yapmalısın.', loginRequired: true });
+
+    const item = await db.getItemById(req.params.id);
+    if (!item || item.status === 'draft') return res.status(404).json({ error: 'Anı bulunamadı.' });
+    if (!isSuper && item.userId !== uid) return res.status(403).json({ error: 'Yalnızca anı sahibi yorumları kapatıp açabilir.' });
+
+    const disabled = typeof (req.body && req.body.disabled) === 'boolean' ? req.body.disabled : !item.commentsDisabled;
+    await db.setCommentsDisabled(item.id, disabled);
+    invalidateSnapshot();
+    res.json({ ok: true, commentsDisabled: disabled });
+  })
+);
+
+// ---------- Anı arşivleme / arşivden çıkarma (silmeden gizleme) ----------
+app.post(
+  '/api/memory/:id/archive',
+  memoryMutateLimiter,
+  asyncRoute(async (req, res) => {
+    const uid = req.session && req.session.userId;
+    const isSuper = !!(req.session && req.session.isAdmin && req.session.adminRole === 'superadmin');
+    if (!uid && !isSuper) return res.status(401).json({ error: 'Bu işlem için giriş yapmalısın.', loginRequired: true });
+
+    const item = await db.getItemById(req.params.id);
+    if (!item || item.status === 'draft') return res.status(404).json({ error: 'Anı bulunamadı.' });
+    if (!isSuper && item.userId !== uid) return res.status(403).json({ error: 'Yalnızca anı sahibi arşivleyebilir.' });
+
+    const next = typeof (req.body && req.body.archived) === 'boolean' ? req.body.archived : !db.isArchived(item);
+    await db.setArchived(item.id, next);
+    invalidateSnapshot();
+    res.json({ ok: true, archived: next });
+  })
+);
+
+// ---------- Paylaşım sayacı takibi ----------
+app.post(
+  '/api/memory/:id/share-track',
+  shareTrackLimiter,
+  asyncRoute(async (req, res) => {
+    const item = await db.getItemById(req.params.id);
+    if (!item || item.status !== 'approved') return res.status(404).json({ error: 'Bulunamadı.' });
+    const shares = await db.incrementShareCount(item.id);
+    invalidateSnapshot();
+    res.json({ ok: true, shares: shares != null ? shares : (item.shareCount || 0) + 1 });
+  })
+);
+
+// ---------- Mini İstatistikler / Insights (sadece anı sahibi, kabul edilmiş ortak veya admin) ----------
+app.get(
+  '/api/memory/:id/insights',
+  asyncRoute(async (req, res) => {
+    const uid = req.session && req.session.userId;
+    const isAdmin = !!(req.session && req.session.isAdmin);
+    if (!uid && !isAdmin) return res.status(401).json({ error: 'Bu işlem için giriş yapmalısın.', loginRequired: true });
+
+    const item = await db.getItemById(req.params.id);
+    if (!item || item.status === 'draft') return res.status(404).json({ error: 'Anı bulunamadı.' });
+
+    const isOwner = !!uid && item.userId === uid;
+    const isAcceptedCollab = !!uid && item.collaboratorId === uid && item.collabStatus === 'accepted';
+    if (!isOwner && !isAcceptedCollab && !isAdmin) {
+      return res.status(403).json({ error: 'İstatistikleri yalnızca anı sahibi görebilir.' });
+    }
+
+    const [views, likeCount, commentCount, reactionCount, saves] = await Promise.all([
+      viewsStore.countUniqueViews(item.id).catch(() => 0),
+      likes.countLikes(item.id).catch(() => 0),
+      social.countCommentsForItem(item.id).catch(() => 0),
+      social.countReactionsForItem(item.id).catch(() => 0),
+      collections.countSavesForItem(item.id).catch(() => 0),
+    ]);
+
+    res.set('Cache-Control', 'no-store');
+    res.json({
+      ok: true,
+      views,
+      likes: likeCount,
+      comments: commentCount,
+      reactions: reactionCount,
+      saves,
+      shares: item.shareCount || 0,
+    });
+  })
+);
+
+// ---------- Fotoğraf üzerinde kişi etiketlerini güncelle (sahip veya süper admin) ----------
+app.post(
+  '/api/memory/:id/photo-tags',
+  requireUserApi,
+  memoryMutateLimiter,
+  asyncRoute(async (req, res) => {
+    const uid = req.session.userId;
+    const isSuper = !!(req.session.isAdmin && req.session.adminRole === 'superadmin');
+    const item = await db.getItemById(req.params.id);
+    if (!item || item.status === 'draft') return res.status(404).json({ error: 'Anı bulunamadı.' });
+    if (!isSuper && item.userId !== uid) {
+      return res.status(403).json({ error: 'Yalnızca anı sahibi kişi etiketi düzenleyebilir.' });
+    }
+    const existing = await photoTags.listForMemory(item.id);
+    const prevIds = new Set(existing.map((x) => x.taggedUserId));
+    const sanitized = photoTags.sanitizeTags(req.body && req.body.tags);
+    const names = [...new Set(sanitized.map((t) => t.username).filter(Boolean))];
+    const foundUsers = names.length ? await users.findUsersByUsernames(names).catch(() => []) : [];
+    const nameMap = new Map(foundUsers.map((u) => [u.username.toLowerCase(), u]));
+    const rows = sanitized
+      .map((t) => {
+        const u = t.username ? nameMap.get(t.username.toLowerCase()) : null;
+        if (!u) return null;
+        return { mediaIndex: t.mediaIndex, taggedUserId: u.id, xPct: t.xPct, yPct: t.yPct, username: u.username };
+      })
+      .filter(Boolean);
+    await photoTags.replaceForMemory(item.id, rows);
+    const newlyTagged = [...new Set(rows.map((r) => r.taggedUserId))].filter((id) => !prevIds.has(id) && id !== uid);
+    for (const tid of newlyTagged) {
+      notifyAsync(tid, {
+        type: 'mention',
+        text: `${req.session.username} bir fotoğrafta seni etiketledi`,
+        link: `/m/${item.id}`,
+        dedupeKey: `ptag:${item.id}:${tid}`,
+      });
+    }
+    res.json({
+      ok: true,
+      tags: rows.map((r) => ({ mediaIndex: r.mediaIndex, username: r.username, xPct: r.xPct, yPct: r.yPct })),
+    });
   })
 );

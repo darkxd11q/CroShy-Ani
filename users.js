@@ -26,6 +26,9 @@ function fromRow(row) {
     customImageBytes: row.custom_image_bytes != null ? Number(row.custom_image_bytes) : null,
     customVideoBytes: row.custom_video_bytes != null ? Number(row.custom_video_bytes) : null,
     customVideoDurationSec: row.custom_video_duration_sec != null ? Number(row.custom_video_duration_sec) : null,
+    socialLinks: row.social_links && typeof row.social_links === 'object' ? row.social_links : {},
+    favoriteSong: row.favorite_song && typeof row.favorite_song === 'object' ? row.favorite_song : null,
+    profileCustomization: row.profile_customization && typeof row.profile_customization === 'object' ? row.profile_customization : {},
   };
 }
 
@@ -80,6 +83,22 @@ async function updateBio(userId, bio) {
   if (error) throw error;
 }
 
+async function updateProfileExtras(userId, { socialLinks, favoriteSong }) {
+  const { error } = await supabase
+    .from('app_users')
+    .update({ social_links: socialLinks || {}, favorite_song: favoriteSong || null })
+    .eq('id', userId);
+  if (error) throw error;
+}
+
+async function updateProfileCustomization(userId, customization) {
+  const { error } = await supabase
+    .from('app_users')
+    .update({ profile_customization: customization || {} })
+    .eq('id', userId);
+  if (error) throw error;
+}
+
 // Profil fotoğrafı (Cloudinary URL'si + silebilmek için public id)
 async function setAvatar(userId, { url, publicId }) {
   const { error } = await supabase
@@ -127,19 +146,34 @@ async function getAllAvatars() {
   }
 }
 
-// Yorum yazarlarını göstermek için: kimlik listesi -> { id: {username, avatarUrl, nameStyle} }
+// Yorum yazarlarını göstermek için: kimlik listesi -> { id: {username, avatarUrl, nameStyle, profileCustomization} }
 async function getUsersByIds(ids) {
   const list = [...new Set((ids || []).filter(Boolean))];
   if (list.length === 0) return {};
-  const { data, error } = await supabase
+  let { data, error } = await supabase
     .from('app_users')
-    .select('id, username, avatar_url, name_style, badges, badge_expiry')
+    .select('id, username, avatar_url, name_style, badges, badge_expiry, profile_customization')
     .in('id', list);
+  if (error && /profile_customization/i.test(String(error.message || ''))) {
+    const fb = await supabase
+      .from('app_users')
+      .select('id, username, avatar_url, name_style, badges, badge_expiry')
+      .in('id', list);
+    data = fb.data;
+    error = fb.error;
+  }
   if (error) throw error;
   const out = {};
   for (const row of data || []) {
     const u = fromRow(row);
-    out[u.id] = { id: u.id, username: u.username, avatarUrl: u.avatarUrl, nameStyle: canStyleName(u) ? u.nameStyle : null, badges: u.badges };
+    out[u.id] = {
+      id: u.id,
+      username: u.username,
+      avatarUrl: u.avatarUrl,
+      nameStyle: canStyleName(u) ? u.nameStyle : null,
+      badges: u.badges,
+      profileCustomization: u.profileCustomization || {},
+    };
   }
   return out;
 }
@@ -426,6 +460,8 @@ module.exports = {
   createUser,
   updatePasswordHash,
   updateBio,
+  updateProfileExtras,
+  updateProfileCustomization,
   updateTheme,
   setAvatar,
   clearAvatar,

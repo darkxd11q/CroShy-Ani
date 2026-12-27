@@ -68,10 +68,16 @@
     pop.appendChild(grid);
     document.body.appendChild(pop);
 
-    const r = anchor.getBoundingClientRect();
+    let r = anchor.getBoundingClientRect();
+    if (!r || (r.width === 0 && r.height === 0)) {
+      const fb = document.getElementById('memoryMoreBtn');
+      r = fb ? fb.getBoundingClientRect() : { left: window.innerWidth / 2, top: window.innerHeight / 2, bottom: window.innerHeight / 2, width: 0, height: 0 };
+    }
     const w = 252;
+    const estH = 118;
     pop.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px';
-    pop.style.top = r.top > 150 ? Math.max(8, r.top - 8 - 118) + 'px' : r.bottom + 8 + 'px';
+    const prefTop = r.top > 150 ? r.top - 8 - estH : r.bottom + 8;
+    pop.style.top = Math.max(8, Math.min(Math.max(8, window.innerHeight - estH - 8), prefTop)) + 'px';
 
     if (initialSummary) summaryCache.set(itemId, cloneSummary(initialSummary));
     const paintGrid = (s) => {

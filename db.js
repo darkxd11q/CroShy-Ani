@@ -1,30 +1,61 @@
 const supabase = require('./supabaseClient');
 const { fetchAll } = require('./pager');
 
+function clampPct(v, fallback = 50) {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.round(Math.min(100, Math.max(0, n)) * 10) / 10;
+}
+
+function cleanAltText(v) {
+  return String(v == null ? '' : v).trim().slice(0, 150);
+}
+
+function isPublishedNow(item, now = Date.now()) {
+  if (!item || !item.scheduledAt) return true;
+  return Number(item.scheduledAt) <= now;
+}
+
+function isArchived(item) {
+  return !!(item && item.archivedAt);
+}
+
 function normalizeMediaItems(row) {
   const arr = Array.isArray(row.media_items) ? row.media_items : Array.isArray(row.mediaItems) ? row.mediaItems : [];
+  const rootFx = clampPct(row.focal_x != null ? row.focal_x : row.focalX, 50);
+  const rootFy = clampPct(row.focal_y != null ? row.focal_y : row.focalY, 50);
+  const rootAlt = cleanAltText(row.alt_text != null ? row.alt_text : row.altText);
   const clean = arr
     .filter((m) => m && typeof m.url === 'string' && (m.type === 'image' || m.type === 'video'))
     .slice(0, 3)
-    .map((m) => ({
+    .map((m, idx) => ({
       url: m.url,
       publicId: m.publicId || m.public_id || '',
       type: m.type,
+      focalX: clampPct(m.focalX != null ? m.focalX : m.focal_x, idx === 0 ? rootFx : 50),
+      focalY: clampPct(m.focalY != null ? m.focalY : m.focal_y, idx === 0 ? rootFy : 50),
+      altText: cleanAltText(m.altText != null ? m.altText : (m.alt_text != null ? m.alt_text : (idx === 0 ? rootAlt : ''))),
     }));
   if (clean.length > 0) return clean;
   if (row.url && (row.type === 'image' || row.type === 'video')) {
-    return [{ url: row.url, publicId: row.public_id || row.publicId || '', type: row.type }];
+    return [{ url: row.url, publicId: row.public_id || row.publicId || '', type: row.type, focalX: rootFx, focalY: rootFy, altText: rootAlt }];
   }
   return [];
 }
 
 function fromRow(row) {
+  const mediaItems = normalizeMediaItems(row);
+  const scheduledRaw = row.scheduled_at != null ? Number(row.scheduled_at) : null;
   return {
     id: row.id,
     url: row.url,
     publicId: row.public_id,
     type: row.type,
-    mediaItems: normalizeMediaItems(row),
+    mediaItems,
+    focalX: row.focal_x != null ? clampPct(row.focal_x, 50) : (mediaItems[0] ? mediaItems[0].focalX : 50),
+    focalY: row.focal_y != null ? clampPct(row.focal_y, 50) : (mediaItems[0] ? mediaItems[0].focalY : 50),
+    altText: row.alt_text != null ? cleanAltText(row.alt_text) : (mediaItems[0] ? mediaItems[0].altText : ''),
+    scheduledAt: Number.isFinite(scheduledRaw) && scheduledRaw > 0 ? scheduledRaw : null,
     uploaderName: row.uploader_name,
     userId: row.user_id,
     ip: row.ip,
@@ -32,14 +63,26 @@ function fromRow(row) {
     status: row.status,
     createdAt: row.created_at,
     deletedAt: row.deleted_at || null,
+    archivedAt: row.archived_at ? (typeof row.archived_at === 'number' ? row.archived_at : Date.parse(row.archived_at) || null) : null,
     rejectReason: row.reject_reason || null,
     tags: Array.isArray(row.tags) ? row.tags : [],
+    collaboratorId: row.collaborator_id || null,
+    collabStatus: row.collab_status || null,
+    commentsDisabled: !!row.comments_disabled,
+    shareCount: Number(row.share_count || 0),
   };
 }
 
 function toRow(item) {
   const mediaItems = Array.isArray(item.mediaItems) && item.mediaItems.length > 0
-    ? item.mediaItems.slice(0, 3).map((m) => ({ url: m.url, publicId: m.publicId || '', type: m.type }))
+    ? item.mediaItems.slice(0, 3).map((m) => ({
+        url: m.url,
+        publicId: m.publicId || '',
+        type: m.type,
+        focalX: clampPct(m.focalX, 50),
+        focalY: clampPct(m.focalY, 50),
+        altText: cleanAltText(m.altText),
+      }))
     : [];
   const row = {
     id: item.id,
@@ -53,8 +96,18 @@ function toRow(item) {
     status: item.status,
     created_at: item.createdAt,
     tags: item.tags || [],
+    focal_x: clampPct(item.focalX, 50),
+    focal_y: clampPct(item.focalY, 50),
+    alt_text: cleanAltText(item.altText),
   };
+  if (item.scheduledAt && Number.isFinite(Number(item.scheduledAt))) {
+    row.scheduled_at = Number(item.scheduledAt);
+  }
   if (mediaItems.length > 0) row.media_items = mediaItems;
+  if (item.collaboratorId) {
+    row.collaborator_id = item.collaboratorId;
+    row.collab_status = item.collabStatus || 'pending';
+  }
   return row;
 }
 
@@ -63,8 +116,8 @@ function toRow(item) {
 // bir şey, kalıcı temizlik süresi dolana kadar hiçbir listede görünmez,
 // sadece admin'in "Son Silinenler" ekranında geri alınabilir durumda kalır.
 
-const PUBLIC_ITEM_COLS = 'id, url, public_id, type, media_items, uploader_name, user_id, caption, status, created_at, tags';
-const ADMIN_ITEM_COLS = 'id, url, public_id, type, media_items, uploader_name, user_id, ip, caption, status, created_at, deleted_at, reject_reason, tags';
+const PUBLIC_ITEM_COLS = 'id, url, public_id, type, media_items, uploader_name, user_id, caption, status, created_at, archived_at, tags, collaborator_id, collab_status, comments_disabled, share_count, focal_x, focal_y, alt_text, scheduled_at';
+const ADMIN_ITEM_COLS = 'id, url, public_id, type, media_items, uploader_name, user_id, ip, caption, status, created_at, deleted_at, archived_at, reject_reason, tags, collaborator_id, collab_status, comments_disabled, share_count, focal_x, focal_y, alt_text, scheduled_at';
 
 function isMissingColErr(err) {
   return !!(err && (err.code === '42703' || err.code === 'PGRST204'));
@@ -126,7 +179,16 @@ async function getPendingItemsByIp(ip) {
 }
 
 async function insertItem(item) {
-  const { error } = await supabase.from('items').insert(toRow(item));
+  const row = toRow(item);
+  let { error } = await supabase.from('items').insert(row);
+  if (error && isMissingColErr(error)) {
+    const legacy = { ...row };
+    delete legacy.focal_x;
+    delete legacy.focal_y;
+    delete legacy.alt_text;
+    delete legacy.scheduled_at;
+    ({ error } = await supabase.from('items').insert(legacy));
+  }
   if (error) throw error;
 }
 
@@ -140,6 +202,113 @@ async function getItemsByUserId(userId) {
   return rows.map(fromRow);
 }
 
+// Kullanıcının kendi anıları + kabul ettiği ortak (collab) anılar
+async function getItemsByUserOrCollab(userId) {
+  const own = await getItemsByUserId(userId);
+  try {
+    const collabRows = await fetchItemsCols(PUBLIC_ITEM_COLS, (q) =>
+      q.eq('collaborator_id', userId).eq('collab_status', 'accepted').eq('status', 'approved').is('deleted_at', null).order('created_at', { ascending: false }).order('id')
+    );
+    const seen = new Set(own.map((i) => i.id));
+    const merged = [...own];
+    for (const r of collabRows.map(fromRow)) {
+      if (!seen.has(r.id)) {
+        seen.add(r.id);
+        merged.push(r);
+      }
+    }
+    return merged.sort((a, b) => b.createdAt - a.createdAt);
+  } catch (e) {
+    if (isMissingColErr(e)) return own;
+    throw e;
+  }
+}
+
+async function getCollabStatuses(itemIds) {
+  const ids = [...new Set((itemIds || []).filter(Boolean))];
+  if (!ids.length) return {};
+  try {
+    const { data, error } = await supabase.from('items').select('id, collaborator_id, collab_status, deleted_at').in('id', ids);
+    if (error) {
+      if (isMissingColErr(error)) return {};
+      throw error;
+    }
+    const map = {};
+    for (const r of data || []) {
+      if (!r.deleted_at) map[r.id] = { collaboratorId: r.collaborator_id || null, collabStatus: r.collab_status || null };
+    }
+    return map;
+  } catch (e) {
+    if (isMissingColErr(e)) return {};
+    throw e;
+  }
+}
+
+async function respondCollab(itemId, collaboratorId, accept) {
+  const nextStatus = accept ? 'accepted' : 'declined';
+  const { data, error } = await supabase
+    .from('items')
+    .update({ collab_status: nextStatus })
+    .eq('id', itemId)
+    .eq('collaborator_id', collaboratorId)
+    .eq('collab_status', 'pending')
+    .is('deleted_at', null)
+    .select('id');
+  if (error) throw error;
+  return (data || []).length === 1;
+}
+
+async function updateMemoryDetails(itemId, userId, { caption, tags }) {
+  const { data, error } = await supabase
+    .from('items')
+    .update({ caption, tags })
+    .eq('id', itemId)
+    .eq('user_id', userId)
+    .is('deleted_at', null)
+    .neq('status', 'draft')
+    .select('id');
+  if (error) throw error;
+  return (data || []).length === 1;
+}
+
+async function setCommentsDisabled(itemId, disabled) {
+  const { error } = await supabase
+    .from('items')
+    .update({ comments_disabled: !!disabled })
+    .eq('id', itemId)
+    .is('deleted_at', null);
+  if (error) throw error;
+}
+
+async function setArchived(itemId, archived) {
+  const archivedAt = archived ? new Date().toISOString() : null;
+  const { error } = await supabase
+    .from('items')
+    .update({ archived_at: archivedAt })
+    .eq('id', itemId)
+    .is('deleted_at', null);
+  if (error) throw error;
+  return archived ? Date.parse(archivedAt) : null;
+}
+
+async function incrementShareCount(itemId) {
+  const { data, error } = await supabase
+    .from('items')
+    .select('share_count')
+    .eq('id', itemId)
+    .is('deleted_at', null)
+    .maybeSingle();
+  if (error) {
+    if (isMissingColErr(error)) return 0;
+    throw error;
+  }
+  if (!data) return null;
+  const next = Number(data.share_count || 0) + 1;
+  const { error: upErr } = await supabase.from('items').update({ share_count: next }).eq('id', itemId);
+  if (upErr && !isMissingColErr(upErr)) throw upErr;
+  return next;
+}
+
 // deleted_at durumuna bakmaksızın ham kaydı getirir — sadece geri alma
 // (restore) işleminden önce "gerçekten silinmiş mi" diye doğrulamak için.
 async function getAnyItemById(id) {
@@ -148,23 +317,32 @@ async function getAnyItemById(id) {
   return data ? fromRow(data) : null;
 }
 
-// "Rastgele anı" için: onaylı anılardan rastgele birinin kimliği
+// "Rastgele anı" için: onaylı (ve arşivlenmemiş) anılardan rastgele birinin kimliği
 async function getRandomApprovedId() {
-  const { count, error } = await supabase
+  let { count, error } = await supabase
     .from('items')
     .select('id', { count: 'exact', head: true })
     .eq('status', 'approved')
-    .is('deleted_at', null);
+    .is('deleted_at', null)
+    .is('archived_at', null);
+  const noArchCol = !!(error && isMissingColErr(error));
+  if (noArchCol) {
+    ({ count, error } = await supabase
+      .from('items')
+      .select('id', { count: 'exact', head: true })
+      .eq('status', 'approved')
+      .is('deleted_at', null));
+  }
   if (error) throw error;
   if (!count) return null;
   const offset = Math.floor(Math.random() * count);
-  const { data, error: e2 } = await supabase
+  let q2 = supabase
     .from('items')
     .select('id')
     .eq('status', 'approved')
-    .is('deleted_at', null)
-    .order('created_at', { ascending: true })
-    .range(offset, offset);
+    .is('deleted_at', null);
+  if (!noArchCol) q2 = q2.is('archived_at', null);
+  const { data, error: e2 } = await q2.order('created_at', { ascending: true }).range(offset, offset);
   if (e2) throw e2;
   return data && data.length ? data[0].id : null;
 }
@@ -245,6 +423,11 @@ async function getExpiredDrafts(cutoffMs) {
 }
 
 module.exports = {
+  clampPct,
+  cleanAltText,
+  isPublishedNow,
+  isArchived,
+  normalizeMediaItems,
   getPendingItems,
   getApprovedItems,
   listApprovedPage,
@@ -259,6 +442,13 @@ module.exports = {
   getItemById,
   getPendingItemsByIp,
   getItemsByUserId,
+  getItemsByUserOrCollab,
+  getCollabStatuses,
+  respondCollab,
+  updateMemoryDetails,
+  setCommentsDisabled,
+  setArchived,
+  incrementShareCount,
   getAnyItemById,
   getRandomApprovedId,
   insertItem,

@@ -3,6 +3,8 @@ const core = require('../core');
 const { app, asyncRoute, requireUserApi, requireUserPage, createRateLimiter, ROOT } = core;
 const path = require('path');
 const collections = require('../../collections');
+const blocks = require('../../blocks');
+const { users } = core;
 const { getSnapshot } = require('../snapshot');
 
 const limiter = createRateLimiter({ name: 'collectionsLimiter', windowMs: 10 * 60 * 1000, max: 200, message: 'Çok hızlı işlem yapıyorsun. Biraz bekle.' });
@@ -64,6 +66,12 @@ app.post('/api/collections/:id/items/:itemId/remove', requireUserApi, limiter, a
   res.json({ ok: true });
 }));
 
+app.post('/api/collections/:id/visibility', requireUserApi, limiter, api(async (req, res) => {
+  const isPublic = !!(req.body && req.body.isPublic);
+  const updated = await collections.setPublic(Number(req.params.id), req.session.userId, isPublic);
+  res.json({ ok: true, isPublic: updated.isPublic, shareUrl: `/c/${updated.id}` });
+}));
+
 // Hızlı kaydet: ilk tıkta "Favoriler" listesi otomatik oluşturulur
 app.post('/api/memory/:id/quick-save', requireUserApi, limiter, api(async (req, res) => {
   const def = await collections.ensureDefault(req.session.userId);
@@ -71,7 +79,17 @@ app.post('/api/memory/:id/quick-save', requireUserApi, limiter, api(async (req, 
   res.json({ ok: true, collection: def });
 }));
 
-const pubItem = (i) => ({ id: i.id, url: i.url, type: i.type, uploaderName: i.uploaderName, caption: i.caption || '', likes: i.likes || 0 });
+const pubItem = (i) => ({
+  id: i.id,
+  url: i.url,
+  type: i.type,
+  uploaderName: i.uploaderName,
+  caption: i.caption || '',
+  likes: i.likes || 0,
+  focalX: i.focalX != null ? i.focalX : 50,
+  focalY: i.focalY != null ? i.focalY : 50,
+  altText: i.altText || '',
+});
 
 app.get(
   '/koleksiyonlar',
@@ -106,6 +124,45 @@ app.get(
       .sort((a, b) => b.added_at - a.added_at)
       .filter((r) => snap.byId.has(r.item_id))
       .map((r) => pubItem(snap.byId.get(r.item_id)));
-    res.render('collection', { col, items });
+    res.render('collection', { col, items, isOwner: true, isPublicView: false, ownerUsername: req.session.username });
+  })
+);
+
+// Herkese açık paylaşılabilir koleksiyon görünümü (/c/:id)
+app.get(
+  '/c/:id',
+  asyncRoute(async (req, res) => {
+    const colId = Number(req.params.id);
+    if (!Number.isInteger(colId) || colId <= 0) {
+      return res.status(404).sendFile(path.join(ROOT, 'public', '404.html'));
+    }
+    const uid = req.session && req.session.userId;
+    const col = await collections.getById(colId);
+    if (!col) return res.status(404).sendFile(path.join(ROOT, 'public', '404.html'));
+    const isOwner = !!uid && col.userId === uid;
+    if (!isOwner && !col.isPublic) {
+      return res.status(404).sendFile(path.join(ROOT, 'public', '404.html'));
+    }
+    const [owner, rows, snap, blockedIds] = await Promise.all([
+      users.findUserById(col.userId).catch(() => null),
+      collections.rowsFor([col.id]),
+      getSnapshot(),
+      uid ? blocks.getBlockedIds(uid) : Promise.resolve(new Set()),
+    ]);
+    if (!isOwner && owner && blockedIds.has(owner.id)) {
+      return res.status(404).sendFile(path.join(ROOT, 'public', '404.html'));
+    }
+    const items = rows
+      .sort((a, b) => b.added_at - a.added_at)
+      .map((r) => snap.byId.get(r.item_id))
+      .filter((it) => it && !blockedIds.has(it.userId))
+      .map(pubItem);
+    res.render('collection', {
+      col,
+      items,
+      isOwner,
+      isPublicView: !isOwner,
+      ownerUsername: owner ? owner.username : 'Kullanıcı',
+    });
   })
 );

@@ -5,14 +5,16 @@
   const text = 'CroShy Anı — kurtarma kodları\n(Her kod yalnızca bir kez çalışır. Güvenli bir yerde sakla.)\n\n' + codes.join('\n') + '\n';
 
   const copy = document.getElementById('copyCodes');
+  const copyOrigHtml = copy.innerHTML;
   copy.addEventListener('click', async () => {
     try {
       await navigator.clipboard.writeText(codes.join('\n'));
-      copy.textContent = '✅ Kopyalandı';
+      const checkIco = window.CroshyIcons ? window.CroshyIcons.svg('check', 14) + ' ' : '';
+      copy.innerHTML = checkIco + 'Kopyalandı';
     } catch {
       copy.textContent = 'Kopyalanamadı — elle seç';
     }
-    setTimeout(() => (copy.textContent = '📋 Kopyala'), 2000);
+    setTimeout(() => (copy.innerHTML = copyOrigHtml), 2000);
   });
 
   document.getElementById('downloadCodes').addEventListener('click', () => {
@@ -29,8 +31,7 @@
   const check = document.getElementById('savedCheck');
   const go = document.getElementById('continueBtn');
   check.addEventListener('change', () => {
-    go.style.opacity = check.checked ? '1' : '.45';
-    go.style.pointerEvents = check.checked ? 'auto' : 'none';
+    go.classList.toggle('is-ready', check.checked);
     go.setAttribute('aria-disabled', check.checked ? 'false' : 'true');
   });
 })();

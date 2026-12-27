@@ -99,6 +99,81 @@ class SupabaseSessionStore extends session.Store {
     if (cb) cb(null);
   }
 
+  // Bir kullanıcının aktif oturumlarını listeler (bellek önbelleği + Supabase birleşimi)
+  async listForUser(userId, currentSid) {
+    if (!userId) return [];
+    const now = Date.now();
+    const map = new Map();
+    for (const [sid, v] of this.cache) {
+      if (v && v.sess && v.sess.userId === userId && this.expireOf(v.sess) > now) {
+        map.set(sid, {
+          sid,
+          device: v.sess.device || 'Bilinmeyen Cihaz',
+          lastActiveAt: Number(v.sess.lastActiveAt || v.at || now),
+          isCurrent: sid === currentSid,
+          kind: 'session',
+        });
+      }
+    }
+    try {
+      const { data, error } = await supabase
+        .from('sessions')
+        .select('sid, sess, expire')
+        .gt('expire', now)
+        .limit(200);
+      if (!error && Array.isArray(data)) {
+        for (const r of data) {
+          if (r && r.sess && r.sess.userId === userId) {
+            if (!map.has(r.sid) || r.sid === currentSid) {
+              map.set(r.sid, {
+                sid: r.sid,
+                device: r.sess.device || 'Bilinmeyen Cihaz',
+                lastActiveAt: Number(r.sess.lastActiveAt || now),
+                isCurrent: r.sid === currentSid,
+                kind: 'session',
+              });
+            }
+          }
+        }
+      }
+    } catch (e) {
+      this.logErr('listForUser', e);
+    }
+    return [...map.values()].sort((a, b) => (b.isCurrent ? 1 : 0) - (a.isCurrent ? 1 : 0) || b.lastActiveAt - a.lastActiveAt);
+  }
+
+  async destroyOthersForUser(userId, currentSid) {
+    if (!userId) return 0;
+    const toDelete = new Set();
+    for (const [sid, v] of this.cache) {
+      if (v && v.sess && v.sess.userId === userId && sid !== currentSid) {
+        this.cache.delete(sid);
+        toDelete.add(sid);
+      }
+    }
+    try {
+      const { data, error } = await supabase
+        .from('sessions')
+        .select('sid, sess')
+        .gt('expire', Date.now())
+        .limit(200);
+      if (!error && Array.isArray(data)) {
+        for (const r of data) {
+          if (r && r.sess && r.sess.userId === userId && r.sid !== currentSid) {
+            toDelete.add(r.sid);
+            this.cache.delete(r.sid);
+          }
+        }
+      }
+      if (toDelete.size > 0) {
+        await supabase.from('sessions').delete().in('sid', [...toDelete]);
+      }
+    } catch (e) {
+      this.logErr('destroyOthersForUser', e);
+    }
+    return toDelete.size;
+  }
+
   // Süresi dolmuş oturumları veritabanından temizle (saatlik iş)
   async purgeExpired() {
     try {

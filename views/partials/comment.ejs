@@ -14,21 +14,38 @@
       <% if (c.byOwner) { %><span class="comment-owner-tag">anı sahibi</span><% } %>
       <time datetime="<%= new Date(c.createdAt).toISOString() %>" title="<%= _full(c.createdAt) %>" data-ts="<%= c.createdAt %>"><%= _rel(c.createdAt) %></time>
       <% if (c.editedAt) { %><span class="comment-edited" title="Düzenlenme: <%= _full(c.editedAt) %>">(düzenlendi)</span><% } %>
-      <% if (loggedIn && !c.isMine) { %><button type="button" class="comment-report" data-report-comment="<%= c.id %>" aria-label="Yorumu şikayet et">🚩</button><% } %>
-      <% if (c.canDelete) { %><button type="button" class="comment-del" data-del="<%= c.id %>" aria-label="Yorumu sil">🗑️</button><% } %>
+      <% if (loggedIn && !c.isMine) { %><button type="button" class="comment-report" data-report-comment="<%= c.id %>" aria-label="Yorumu şikayet et"><svg class="ui-ico" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1zM4 22v-7"/></svg></button><% } %>
+      <% if (c.canDelete) { %><button type="button" class="comment-del" data-del="<%= c.id %>" aria-label="Yorumu sil"><svg class="ui-ico" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg></button><% } %>
     </div>
-    <div class="comment-body"><%- c.bodyHtml %></div>
+    <% if (c.body || c.bodyHtml) { %><div class="comment-body"><%- c.bodyHtml %></div><% } %>
+    <% if (c.audioUrl) {
+      var _vdur = Math.max(1, Math.round(Number(c.audioDurationSec || 0)));
+      var _vfmt = Math.floor(_vdur / 60) + ':' + String(_vdur % 60).padStart(2, '0');
+    %>
+      <div class="voice-player" data-voice-src="<%= c.audioUrl %>" data-voice-dur="<%= _vdur %>">
+        <button type="button" class="voice-play-btn" aria-label="Sesli yorumu oynat">
+          <svg class="ui-ico voice-ico-play" viewBox="0 0 24 24" width="14" height="14" fill="currentColor" stroke="none" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+          <svg class="ui-ico voice-ico-pause" viewBox="0 0 24 24" width="14" height="14" fill="currentColor" stroke="none" aria-hidden="true" hidden><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
+        </button>
+        <div class="voice-wave" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <div class="voice-wave-fill"></div>
+          <span class="voice-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+        </div>
+        <span class="voice-dur"><%= _vfmt %></span>
+        <audio preload="metadata" src="<%= c.audioUrl %>"></audio>
+      </div>
+    <% } %>
     <div class="comment-actions">
       <% if (canInteract) { %><button type="button" class="comment-act" data-reply="<%= c.id %>" data-name="<%= c.username %>">↩ Yanıtla</button><% } %>
-      <% if (c.canEdit) { %><button type="button" class="comment-act" data-edit-comment="<%= c.id %>" data-body="<%= c.body || '' %>">✏️ Düzenle</button><% } %>
-      <% if (c.canPin) { %><button type="button" class="comment-act" data-pin-comment="<%= c.id %>" data-pinned="<%= pinned ? '1' : '0' %>"><%= pinned ? '📌 Sabitlemeyi kaldır' : '📌 Sabitle' %></button><% } %>
+      <% if (c.canEdit) { %><button type="button" class="comment-act" data-edit-comment="<%= c.id %>" data-body="<%= c.body || '' %>">Düzenle</button><% } %>
+      <% if (c.canPin) { %><button type="button" class="comment-act" data-pin-comment="<%= c.id %>" data-pinned="<%= pinned ? '1' : '0' %>"><%= pinned ? 'Sabitlemeyi kaldır' : 'Sabitle' %></button><% } %>
     </div>
-    <% if (!isReply) { %>
-      <% if (collapse) { %><button type="button" class="replies-toggle" data-toggle-replies="<%= c.id %>" data-count="<%= replies.length %>" aria-expanded="false">── <%= replies.length %> yanıtı gör</button><% } %>
-      <ul class="replies" data-replies-of="<%= c.id %>"<%= collapse ? ' hidden' : '' %>>
-        <% replies.forEach(function(r) { %><%- include('comment', { c: r, isReply: true, loggedIn: loggedIn, canInteract: canInteract }) %><% }) %>
-      </ul>
-    <% } %>
   </div>
   <button type="button" class="comment-like<%= c.likedByMe ? ' liked' : '' %>" data-like-comment="<%= c.id %>" aria-pressed="<%= c.likedByMe ? 'true' : 'false' %>" aria-label="Yorumu beğen"><span class="heart"><%= c.likedByMe ? '❤️' : '🤍' %></span><span class="clike-count"><%= c.likes || 0 %></span></button>
+  <% if (!isReply) { %>
+    <% if (collapse) { %><button type="button" class="replies-toggle" data-toggle-replies="<%= c.id %>" data-count="<%= replies.length %>" aria-expanded="false">── <%= replies.length %> yanıtı gör</button><% } %>
+    <ul class="replies" data-replies-of="<%= c.id %>"<%= collapse ? ' hidden' : '' %>>
+      <% replies.forEach(function(r) { %><%- include('comment', { c: r, isReply: true, loggedIn: loggedIn, canInteract: canInteract }) %><% }) %>
+    </ul>
+  <% } %>
 </li>

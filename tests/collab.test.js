@@ -201,7 +201,7 @@ test('yorum düzenleme: yalnızca sahibi; metin kaçışlanır, #etiket bağlant
   assert.equal(d.ok, true);
   assert.equal(d.comment.body, '<img src=x onerror=1> #yaz'); // kırpılmış ham metin
   assert.ok(!d.comment.bodyHtml.includes('<img') && d.comment.bodyHtml.includes('&lt;img'), 'HTML kaçışlanmalı');
-  assert.ok(d.comment.bodyHtml.includes('href="/?tag=yaz"'));
+  assert.ok(d.comment.bodyHtml.includes('href="/tag/yaz"'));
   assert.equal(d.comment.editedAt, 777000);
   assert.equal(mem.comments.get(1).body, '<img src=x onerror=1> #yaz');
 });

@@ -1,7 +1,7 @@
 // @kullanıcı ve #etiket otomatik tamamlama: yorum / yanıt / düzenleme kutularında ve anı açıklamasında.
 // Olay yetkilendirme (delegation) ile çalışır: sonradan açılan yanıt/düzenleme kutuları da otomatik desteklenir.
 (function () {
-  const SELECTOR = '#commentBody, #caption, .reply-form textarea, .comment-edit-form textarea';
+  const SELECTOR = '#commentBody, #caption, #editMemoryCaption, .reply-form textarea, .comment-edit-form textarea';
   const TOKEN = /(^|[\s(])([@#])([\p{L}\p{N}_.\-]{0,24})$/u; // imlecin hemen önündeki "@ab" / "#ya" (e-posta ve kelime ortası sayılmaz)
   const DEBOUNCE_MS = 120;
   const CACHE_MS = 60 * 1000;

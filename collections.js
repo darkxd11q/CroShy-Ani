@@ -9,10 +9,14 @@ const lc = (s) => String(s).toLocaleLowerCase('tr');
 const cleanName = (n) => String(n || '').trim().replace(/\s+/g, ' ').slice(0, NAME_MAX);
 const httpErr = (status, message) => Object.assign(new Error(message), { status });
 
+function fromRow(r) {
+  return { id: r.id, userId: r.user_id, name: r.name, isPublic: !!r.is_public, createdAt: Number(r.created_at) };
+}
+
 async function lists(userId) {
   const { data, error } = await supabase.from('collections').select('*').eq('user_id', userId).order('created_at', { ascending: true });
   if (error) throw error;
-  return (data || []).map((r) => ({ id: r.id, name: r.name, createdAt: Number(r.created_at) }));
+  return (data || []).map(fromRow);
 }
 
 // Kullanıcının tüm listelerindeki satırlar: [{ collection_id, item_id, added_at }]
@@ -24,7 +28,66 @@ async function rowsFor(collectionIds) {
 async function getOwned(userId, id) {
   const { data, error } = await supabase.from('collections').select('*').eq('id', id).eq('user_id', userId).maybeSingle();
   if (error) throw error;
-  return data ? { id: data.id, name: data.name } : null;
+  return data ? fromRow(data) : null;
+}
+
+async function getById(id) {
+  const { data, error } = await supabase.from('collections').select('*').eq('id', id).maybeSingle();
+  if (error) throw error;
+  return data ? fromRow(data) : null;
+}
+
+async function getPublicById(id) {
+  const row = await getById(id);
+  return row && row.isPublic ? row : null;
+}
+
+async function setPublic(id, userId, isPublic) {
+  const { data, error } = await supabase
+    .from('collections')
+    .update({ is_public: !!isPublic })
+    .eq('id', id)
+    .eq('user_id', userId)
+    .select('*')
+    .maybeSingle();
+  if (error) {
+    if (error.code === '42703' || error.code === 'PGRST204') {
+      throw httpErr(500, 'Veritabanı şeması güncel değil (collections.is_public eksik).');
+    }
+    throw error;
+  }
+  if (!data) throw httpErr(404, 'Liste bulunamadı.');
+  return fromRow(data);
+}
+
+async function listPublicForUser(userId) {
+  if (!userId) return [];
+  try {
+    const { data, error } = await supabase
+      .from('collections')
+      .select('*')
+      .eq('user_id', userId)
+      .eq('is_public', true)
+      .order('created_at', { ascending: false });
+    if (error) {
+      if (error.code === '42703' || error.code === 'PGRST204' || error.code === '42P01') return [];
+      throw error;
+    }
+    const cols = (data || []).map(fromRow);
+    if (!cols.length) return [];
+    const rows = await rowsFor(cols.map((c) => c.id));
+    const map = new Map();
+    for (const r of rows) {
+      if (!map.has(r.collection_id)) map.set(r.collection_id, []);
+      map.get(r.collection_id).push(r);
+    }
+    return cols.map((c) => {
+      const items = (map.get(c.id) || []).sort((a, b) => Number(b.added_at) - Number(a.added_at));
+      return { ...c, count: items.length, coverItemId: items[0] ? items[0].item_id : null, itemIds: items.map((x) => x.item_id) };
+    });
+  } catch {
+    return [];
+  }
 }
 
 async function create(userId, name) {
@@ -106,9 +169,19 @@ async function ensureDefault(userId) {
   return found || create(userId, 'Favoriler');
 }
 
+// Bir anının toplam kaç koleksiyon kaydına eklendiği (Mini İstatistikler)
+async function countSavesForItem(itemId) {
+  const { count, error } = await supabase
+    .from('collection_items')
+    .select('collection_id', { count: 'exact', head: true })
+    .eq('item_id', itemId);
+  if (error) throw error;
+  return count || 0;
+}
+
 async function deleteForUser(userId) {
   const { error } = await supabase.from('collections').delete().eq('user_id', userId);
   if (error) throw error;
 }
 
-module.exports = { MAX_LISTS, MAX_ITEMS, lists, rowsFor, getOwned, create, rename, remove, addItem, removeItem, toggleItem, membership, savedItemIds, ensureDefault, deleteForUser };
+module.exports = { MAX_LISTS, MAX_ITEMS, lists, rowsFor, getOwned, getById, getPublicById, setPublic, listPublicForUser, create, rename, remove, addItem, removeItem, toggleItem, membership, savedItemIds, ensureDefault, countSavesForItem, deleteForUser };

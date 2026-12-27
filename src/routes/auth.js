@@ -6,6 +6,7 @@ const admins = require('../../admins');
 const { computeSwitchInfo } = require('../lib/identity');
 const totp = require('../lib/totp');
 const { record: auditRecord } = require('../audit');
+const { parseUserAgent } = require('../lib/deviceUa');
 
 // ---------- Kullanıcı girişi / kaydı ----------
 
@@ -53,9 +54,11 @@ app.post(
         if (err) return res.render('login', { error: 'Bir hata oluştu, tekrar dene.' });
         req.session.userId = user.id;
         req.session.username = user.username;
+        req.session.device = parseUserAgent(req.headers['user-agent']);
+        req.session.lastActiveAt = Date.now();
         // "Beni hatırla" işaretliyse 3 aya kadar (90 gün) hatırlanır.
         if (req.body.remember) {
-          issueRememberCookie(res, { subjectType: 'user', subjectId: user.id, username: user.username });
+          issueRememberCookie(res, { subjectType: 'user', subjectId: user.id, username: user.username }, req);
         }
         await syncThemeCookie(res, user, req);
         res.redirect(resolveNext(req, res));
@@ -127,9 +130,11 @@ app.post(
         if (err) return res.render('register', { error: 'Bir hata oluştu, tekrar dene.' });
         req.session.userId = user.id;
         req.session.username = user.username;
+        req.session.device = parseUserAgent(req.headers['user-agent']);
+        req.session.lastActiveAt = Date.now();
         // "Beni hatırla" işaretliyse 3 aya kadar (90 gün) hatırlanır.
         if (req.body.remember) {
-          issueRememberCookie(res, { subjectType: 'user', subjectId: user.id, username: user.username });
+          issueRememberCookie(res, { subjectType: 'user', subjectId: user.id, username: user.username }, req);
         }
         await syncThemeCookie(res, user, req);
         const nextUrl = resolveNext(req, res);
@@ -297,10 +302,24 @@ app.get(
     const justAuto = !!(req.session && req.session.justAutoLoggedIn);
     if (req.session && justAuto) req.session.justAutoLoggedIn = false;
     const sw = await switchInfo(req);
+    let avatarUrl = null;
+    if (req.session && req.session.userId && !req.session.isAdmin) {
+      const cached = req.session._avatarCache;
+      if (cached && Date.now() - cached.at < 60 * 1000) {
+        avatarUrl = cached.url || null;
+      } else {
+        try {
+          const u = await users.findUserById(req.session.userId);
+          avatarUrl = (u && u.avatarUrl) || null;
+          req.session._avatarCache = { at: Date.now(), url: avatarUrl };
+        } catch {}
+      }
+    }
     res.json({
       loggedIn: !!(req.session && (req.session.userId || req.session.isAdmin)),
       isAdmin: !!(req.session && req.session.isAdmin),
       username: (req.session && req.session.username) || null,
+      avatarUrl,
       justAutoLoggedIn: justAuto,
       canSwitch: sw.canSwitch,
       switchNeedsTotp: sw.switchNeedsTotp,

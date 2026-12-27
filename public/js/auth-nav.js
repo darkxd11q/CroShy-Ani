@@ -17,9 +17,71 @@ window.getSessionStatus =
 
   const social = nav.querySelector('.social-dropdown');
   const greeting = nav.querySelector('#userGreeting'); // yükleme sayfasının karşılama metni
+  let moreNav = nav.querySelector('#navMoreDropdown');
   Array.from(nav.children).forEach((ch) => {
-    if (ch !== social && ch !== greeting) ch.remove();
+    if (ch !== social && ch !== greeting && ch !== moreNav) ch.remove();
   });
+
+  function isDataSaverOn() {
+    try { return localStorage.getItem('croshy_data_saver') === '1'; } catch { return false; }
+  }
+  function miniAvatarUrl(url) {
+    if (!url || typeof url !== 'string') return '';
+    if (!/^https?:\/\/|^\/(?!\/)/.test(url)) return '';
+    const m = '/upload/';
+    const i = url.indexOf(m);
+    if (i >= 0 && /\/image\/upload\//.test(url) && !/\.gif($|\?)/i.test(url)) {
+      return url.slice(0, i + m.length) + 'w_64,h_64,c_fill,g_face,f_auto,q_auto/' + url.slice(i + m.length);
+    }
+    return url;
+  }
+
+  function ensureMoreDropdown() {
+    if (!moreNav) {
+      moreNav = document.createElement('div');
+      moreNav.className = 'social-dropdown nav-more-dropdown';
+      moreNav.id = 'navMoreDropdown';
+      moreNav.innerHTML =
+        '<button type="button" class="btn nav-more-trigger" aria-label="Diğer sayfalar" aria-haspopup="menu" aria-expanded="false">' +
+        '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true">' +
+        '<circle cx="5" cy="12" r="1.4" fill="currentColor"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/><circle cx="19" cy="12" r="1.4" fill="currentColor"/>' +
+        '</svg></button>' +
+        '<div class="social-menu nav-more-menu" role="menu">' +
+        '<a href="/random" class="social-menu-item" role="menuitem">' +
+        (window.CroshyIcons ? window.CroshyIcons.svg('shuffle', 15) : '') +
+        ' Rastgele Anı</a>' +
+        '<a href="/leaderboard" class="social-menu-item" role="menuitem">' +
+        (window.CroshyIcons ? window.CroshyIcons.svg('trophy', 15) : '') +
+        ' Liderler</a>' +
+        '</div>';
+      nav.appendChild(moreNav);
+    }
+    const trigger = moreNav.querySelector('.nav-more-trigger');
+    if (trigger && !trigger.dataset.bound) {
+      trigger.dataset.bound = '1';
+      const closeMore = () => {
+        moreNav.classList.remove('open');
+        trigger.setAttribute('aria-expanded', 'false');
+      };
+      trigger.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const open = !moreNav.classList.contains('open');
+        moreNav.classList.toggle('open', open);
+        trigger.setAttribute('aria-expanded', open ? 'true' : 'false');
+      });
+      document.addEventListener('click', (e) => {
+        if (!moreNav.contains(e.target)) closeMore();
+      });
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && moreNav.classList.contains('open')) {
+          closeMore();
+          trigger.focus();
+        }
+      });
+    }
+  }
+  ensureMoreDropdown();
+
   const cluster = document.createElement('span');
   cluster.className = 'nav-cluster';
   nav.appendChild(cluster);
@@ -49,6 +111,15 @@ window.getSessionStatus =
     return f;
   }
 
+  const navIco = (name, size) => (window.CroshyIcons ? window.CroshyIcons.svg(name, size || 16) : '');
+  const navIconNode = (name, size) => {
+    const s = document.createElement('span');
+    s.className = 'nav-ico';
+    s.setAttribute('aria-hidden', 'true');
+    if (window.CroshyIcons) s.innerHTML = window.CroshyIcons.svg(name, size || 15);
+    return s;
+  };
+
   // Hesap menüsü: Profilim / Genel profilim / Kod / Çıkış tek bir tuşun arkasında
   function accountMenu(name, s) {
     const root = document.createElement('div');
@@ -62,7 +133,19 @@ window.getSessionStatus =
     btn.setAttribute('aria-label', 'Hesap menüsü: ' + name);
     const dot = document.createElement('span');
     dot.className = 'nav-user-dot';
-    dot.textContent = (name || '?').charAt(0).toUpperCase();
+    const av = s && !isDataSaverOn() ? miniAvatarUrl(s.avatarUrl) : '';
+    if (av) {
+      const img = document.createElement('img');
+      img.className = 'nav-user-avatar';
+      img.src = av;
+      img.alt = '';
+      img.addEventListener('error', () => {
+        dot.textContent = (name || '?').charAt(0).toUpperCase();
+      }, { once: true });
+      dot.appendChild(img);
+    } else {
+      dot.textContent = (name || '?').charAt(0).toUpperCase();
+    }
     const label = document.createElement('span');
     label.className = 'nav-user-name';
     label.textContent = name;
@@ -76,12 +159,13 @@ window.getSessionStatus =
     panel.hidden = true;
     panel.setAttribute('role', 'menu');
 
-    const item = (href, text) => {
+    const item = (href, iconName, text) => {
       const a = document.createElement('a');
       a.href = href;
       a.className = 'nav-menu-item';
       a.setAttribute('role', 'menuitem');
-      a.textContent = text;
+      if (iconName && window.CroshyIcons) a.appendChild(navIconNode(iconName, 15));
+      a.appendChild(document.createTextNode(text));
       return a;
     };
     const sep = () => {
@@ -97,7 +181,8 @@ window.getSessionStatus =
     lo.type = 'submit';
     lo.className = 'nav-menu-item';
     lo.setAttribute('role', 'menuitem');
-    lo.textContent = '🚪 Çıkış yap';
+    if (window.CroshyIcons) lo.appendChild(navIconNode('logout', 15));
+    lo.appendChild(document.createTextNode('Çıkış yap'));
     logout.appendChild(lo);
 
     // Bağlı bir yönetici hesabı varsa: şifresiz "Admin paneline geç" (2FA açıksa kod sorulur)
@@ -107,7 +192,8 @@ window.getSessionStatus =
       sw.type = 'button';
       sw.className = 'nav-menu-item';
       sw.setAttribute('role', 'menuitem');
-      sw.textContent = '🛡️ Admin paneline geç';
+      if (window.CroshyIcons) sw.appendChild(navIconNode('shield', 15));
+      sw.appendChild(document.createTextNode('Admin paneline geç'));
       sw.addEventListener('click', async () => {
         sw.disabled = true;
         let body = { to: 'admin' };
@@ -130,7 +216,16 @@ window.getSessionStatus =
       });
       extra.push(sw);
     }
-    panel.append(item('/profile', '👤 Profilim'), item('/koleksiyonlar', '🔖 Kaydettiklerim'), item('/u/' + encodeURIComponent(name), '🌐 Herkese açık profilim'), item('/redeem', '🎟️ Kod kullan'), item('/yilim', '🎁 Yıl özetim'), ...extra, sep(), logout);
+    panel.append(
+      item('/profile', 'user', 'Profilim'),
+      item('/koleksiyonlar', 'bookmark', 'Kaydettiklerim'),
+      item('/u/' + encodeURIComponent(name), 'externalLink', 'Herkese açık profilim'),
+      item('/redeem', 'ticket', 'Kod kullan'),
+      item('/yilim', 'gift', 'Yıl özetim'),
+      ...extra,
+      sep(),
+      logout
+    );
     root.append(btn, panel);
 
     const items = () => [...panel.querySelectorAll('[role="menuitem"]')];
@@ -172,7 +267,8 @@ window.getSessionStatus =
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'btn';
-    b.textContent = '👤 Normal hesabım';
+    if (window.CroshyIcons) b.appendChild(navIconNode('user', 15));
+    b.appendChild(document.createTextNode('Normal hesabım'));
     b.addEventListener('click', async () => {
       b.disabled = true;
       try {
@@ -229,7 +325,7 @@ window.getSessionStatus =
     bar.setAttribute('aria-label', 'Mobil gezinme');
 
     const p = location.pathname;
-    const mkLink = (href, icon, label, active) => {
+    const mkLink = (href, iconName, fallback, label, active) => {
       const a = document.createElement('a');
       a.href = href;
       a.className = 'mbn-item' + (active ? ' active' : '');
@@ -237,7 +333,8 @@ window.getSessionStatus =
       const ic = document.createElement('span');
       ic.className = 'mbn-icon';
       ic.setAttribute('aria-hidden', 'true');
-      ic.textContent = icon;
+      if (window.CroshyIcons) ic.innerHTML = navIco(iconName, 20);
+      else ic.textContent = fallback;
       const lb = document.createElement('span');
       lb.className = 'mbn-label';
       lb.textContent = label;
@@ -245,9 +342,9 @@ window.getSessionStatus =
       return a;
     };
 
-    const home = mkLink('/', '🏠', 'Ana Sayfa', p === '/');
-    const search = mkLink('/search', '🔍', 'Ara', p === '/search' || p === '/ara');
-    const upload = mkLink('/upload', '➕', 'Anı Ekle', p === '/upload');
+    const home = mkLink('/', 'home', 'Ana', 'Ana Sayfa', p === '/');
+    const search = mkLink('/search', 'search', 'Ara', 'Ara', p === '/search' || p === '/ara');
+    const upload = mkLink('/upload', 'plus', '+', 'Anı Ekle', p === '/upload');
     upload.classList.add('mbn-add');
 
     const notifBtn = document.createElement('button');
@@ -258,7 +355,8 @@ window.getSessionStatus =
     const nic = document.createElement('span');
     nic.className = 'mbn-icon';
     nic.setAttribute('aria-hidden', 'true');
-    nic.textContent = '🔔';
+    if (window.CroshyIcons) nic.innerHTML = navIco('bell', 20);
+    else nic.textContent = '•';
     const nbadge = document.createElement('span');
     nbadge.className = 'mbn-badge';
     nbadge.hidden = true;
@@ -277,7 +375,7 @@ window.getSessionStatus =
     });
 
     const profileHref = s && s.loggedIn && s.isAdmin ? '/admin' : '/profile';
-    const profile = mkLink(profileHref, '👤', 'Profil', p === '/profile' || p.startsWith('/u/'));
+    const profile = mkLink(profileHref, 'user', 'Ben', 'Profil', p === '/profile' || p.startsWith('/u/'));
 
     bar.append(home, search, upload, notifBtn, profile);
     document.body.appendChild(bar);
@@ -289,7 +387,9 @@ window.getSessionStatus =
     cluster.textContent = '';
     bellCtl = null;
     if (s.loggedIn && s.isAdmin) {
-      cluster.append(link('/admin', 'btn primary', '🛡️ Admin Paneli'), ...(s.canSwitch === 'user' ? [switchToUserButton()] : []), logoutForm('/admin/logout'));
+      const admLink = link('/admin', 'btn primary', 'Admin Paneli');
+      if (window.CroshyIcons) admLink.prepend(navIconNode('shield', 15));
+      cluster.append(admLink, ...(s.canSwitch === 'user' ? [switchToUserButton()] : []), logoutForm('/admin/logout'));
     } else if (s.loggedIn) {
       cluster.append(buildBell(), addButton(), accountMenu(s.username, s));
     } else {
@@ -366,6 +466,12 @@ window.getSessionStatus =
         card.dataset.tab = a.dataset.go;
       })
     );
+    if (!window.__croshyPasskeyReady && !document.querySelector('script[src*="/js/passkey.js"]')) {
+      const s = document.createElement('script');
+      s.src = '/js/passkey.js';
+      s.defer = true;
+      document.head.appendChild(s);
+    }
     requestAnimationFrame(() => overlay.classList.add('open'));
   }
   // ---------- Bildirim çanı ----------
@@ -383,7 +489,11 @@ window.getSessionStatus =
     btn.className = 'btn bell-btn';
     btn.setAttribute('aria-label', 'Bildirimler');
     btn.setAttribute('aria-haspopup', 'dialog');
-    btn.append(document.createTextNode('🔔'));
+    if (window.CroshyIcons) btn.appendChild(navIconNode('bell', 17));
+    const srBell = document.createElement('span');
+    srBell.className = window.CroshyIcons ? 'sr-only' : '';
+    srBell.textContent = '🔔';
+    btn.appendChild(srBell);
     const badge = document.createElement('span');
     badge.className = 'bell-badge';
     badge.hidden = true;
@@ -406,7 +516,10 @@ window.getSessionStatus =
         .then((d) => d && setBadge(d.unread))
         .catch(() => {});
     refresh();
-    setInterval(() => document.visibilityState === 'visible' && refresh(), 60 * 1000);
+    setInterval(() => document.visibilityState === 'visible' && refresh(), 45 * 1000);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') refresh();
+    });
 
     function place(anchorBtn) {
       if (window.innerWidth <= 768 && anchorBtn && anchorBtn.closest('.mobile-bottom-nav')) {
@@ -455,15 +568,55 @@ window.getSessionStatus =
           panel.appendChild(empty);
         }
         (d.items || []).forEach((n) => {
-          const a = document.createElement(n.link ? 'a' : 'div');
-          a.className = 'notif-item' + (n.read ? '' : ' unread');
-          if (n.link) a.href = n.link;
-          const t = document.createElement('span');
+          const isPendingCollab = n.type === 'collab_invite' && n.collabItemId && n.collabStatus === 'pending';
+          const wrap = document.createElement(n.link && !isPendingCollab ? 'a' : 'div');
+          wrap.className = 'notif-item' + (n.read ? '' : ' unread');
+          if (n.link && !isPendingCollab) wrap.href = n.link;
+          const t = document.createElement(n.link && isPendingCollab ? 'a' : 'span');
+          if (n.link && isPendingCollab) t.href = n.link;
           t.textContent = n.text;
           const time = document.createElement('time');
           time.textContent = timeAgo(n.createdAt);
-          a.append(t, time);
-          panel.appendChild(a);
+          wrap.append(t, time);
+
+          if (isPendingCollab) {
+            const actRow = document.createElement('div');
+            actRow.className = 'notif-collab-actions';
+            const acc = document.createElement('button');
+            acc.type = 'button';
+            acc.className = 'btn approve small';
+            acc.textContent = '✓ Kabul Et';
+            const dec = document.createElement('button');
+            dec.type = 'button';
+            dec.className = 'btn danger small';
+            dec.textContent = '✕ Reddet';
+            const handle = async (action) => {
+              acc.disabled = true;
+              dec.disabled = true;
+              try {
+                const r = await fetch('/api/memory/' + encodeURIComponent(n.collabItemId) + '/collab/respond', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ action }),
+                });
+                const rd = await r.json().catch(() => ({}));
+                if (!r.ok) throw new Error(rd.error || 'İşlem başarısız.');
+                actRow.textContent = action === 'accept' ? '✓ Ortak gönderi kabul edildi' : 'Reddedildi';
+                actRow.className = 'notif-collab-done';
+                if (window.showToast) window.showToast(action === 'accept' ? 'Ortak gönderi kabul edildi 🤝' : 'Davet reddedildi.', action === 'accept' ? 'ok' : 'info');
+              } catch (err) {
+                acc.disabled = false;
+                dec.disabled = false;
+                if (window.showToast) window.showToast(err.message || 'İşlem başarısız.', 'err');
+              }
+            };
+            acc.addEventListener('click', (e) => { e.stopPropagation(); handle('accept'); });
+            dec.addEventListener('click', (e) => { e.stopPropagation(); handle('decline'); });
+            actRow.append(acc, dec);
+            wrap.appendChild(actRow);
+          }
+
+          panel.appendChild(wrap);
         });
         if (d.unread) {
           setBadge(0);
@@ -514,7 +667,7 @@ window.getSessionStatus =
         return;
       }
       btn.hidden = false;
-      btn.textContent = state.subscribed ? '🔕 Bu cihazda bildirimleri kapat' : '📲 Bu cihazda bildirimleri aç';
+      btn.textContent = state.subscribed ? 'Bu cihazda bildirimleri kapat' : 'Bu cihazda bildirimleri aç';
       hint.textContent = errMsg || (state.permission === 'denied' ? 'Tarayıcıda bildirim izni engelli; site ayarlarından açmalısın.' : '');
     };
     P.getState().then((s) => { state = s; paint(); }).catch(() => (row.hidden = true));

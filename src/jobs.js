@@ -13,6 +13,25 @@ const dbDrafts = require('../db');
 const cloudinaryLib = require('cloudinary').v2;
 const rateState = require('../rateState');
 const notificationsDb = require('../notifications');
+const { invalidateSnapshot } = require('./snapshot');
+
+let lastScheduledCheck = Date.now();
+async function checkScheduledReleases() {
+  const now = Date.now();
+  const prev = lastScheduledCheck;
+  lastScheduledCheck = now;
+  try {
+    const { data, error } = await supabase
+      .from('items')
+      .select('id')
+      .eq('status', 'approved')
+      .is('deleted_at', null)
+      .gt('scheduled_at', prev)
+      .lte('scheduled_at', now)
+      .limit(1);
+    if (!error && data && data.length > 0) invalidateSnapshot();
+  } catch {}
+}
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -75,6 +94,7 @@ function startJobs() {
   every(24 * 60 * 60 * 1000, () => notificationsDb.purgeOld().catch((e) => console.error('Bildirim temizliği:', e.message)), 4 * 60 * 1000);
   every(60 * 60 * 1000, () => rateState.purgeExpired(), 200 * 1000);
   every(24 * 60 * 60 * 1000, purgeExpiredDrafts, 6 * 60 * 1000);
+  every(60 * 1000, checkScheduledReleases, 60 * 1000);
   // <JOBS>
 }
 

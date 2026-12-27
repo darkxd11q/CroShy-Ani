@@ -86,12 +86,23 @@ function escapeHtml(str) {
   return String(str == null ? '' : str).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
+// Veri Tasarrufu Modu (profil ayarlarından açılabilir: localStorage + çerez)
+function isDataSaverMode() {
+  try {
+    if (localStorage.getItem('croshy_data_saver') === '1') return true;
+  } catch {}
+  return /(?:^|; )croshy_data_saver=1(?:;|$)/.test(document.cookie || '');
+}
+
 // Cloudinary görsellerini sunucuda küçült + en uygun biçime çevir (GIF hariç)
 function optimizeImg(url, width) {
   const m = '/upload/';
   const i = url.indexOf(m);
   if (i < 0 || !/\/image\/upload\//.test(url) || /\.gif($|\?)/i.test(url)) return url;
-  return url.slice(0, i + m.length) + 'f_auto,q_auto,w_' + width + ',c_limit/' + url.slice(i + m.length);
+  const eco = isDataSaverMode();
+  const w = eco ? Math.max(120, Math.round(Number(width || 720) * 0.6)) : width;
+  const prefix = eco ? 'f_auto,q_auto:eco,w_' : 'f_auto,q_auto,w_';
+  return url.slice(0, i + m.length) + prefix + w + ',c_limit/' + url.slice(i + m.length);
 }
 
 const REDUCED_MOTION = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -113,7 +124,7 @@ function setVideoMutedPref(muted) {
   } catch {}
   // Ekrandaki tüm video ses düğmelerini ve oynayan videoları eşitle
   TIMELINE.querySelectorAll('.video-mute-btn').forEach((b) => {
-    b.textContent = muted ? '🔇' : '🔊';
+    b.innerHTML = muted ? uiIco('volumeX', 15, '🔇') : uiIco('volume2', 15, '🔊');
     b.setAttribute('aria-pressed', muted ? 'false' : 'true');
     b.setAttribute('aria-label', muted ? 'Sesi aç' : 'Sesi kapat');
   });
@@ -127,18 +138,44 @@ function getMediaList(item) {
   return [{ url: item.url, type: item.type }];
 }
 
+function videoPosterUrl(url, width) {
+  const m = '/upload/';
+  const s = String(url || '');
+  const i = s.indexOf(m);
+  if (i < 0 || !/\/video\/upload\//.test(s)) return '';
+  let rest = s.slice(i + m.length);
+  let start = 0;
+  const t = rest.match(/^so_(\d+),du_\d+\//);
+  if (t) {
+    start = Number(t[1]);
+    rest = rest.slice(t[0].length);
+  }
+  rest = rest.replace(/\.[a-z0-9]+($|\?)/i, '.jpg$1');
+  return s.slice(0, i + m.length) + 'so_' + start + ',f_jpg,q_auto,w_' + width + ',c_limit/' + rest;
+}
+
+function uiIco(name, size, fallback) {
+  return window.CroshyIcons ? window.CroshyIcons.svg(name, size || 14) : fallback || '';
+}
 function renderSingleMediaEl(media, label) {
   const muted = isVideoMuted();
+  const fx = Number.isFinite(Number(media.focalX)) ? Math.min(100, Math.max(0, Number(media.focalX))) : 50;
+  const fy = Number.isFinite(Number(media.focalY)) ? Math.min(100, Math.max(0, Number(media.focalY))) : 50;
+  const posStyle = fx !== 50 || fy !== 50 ? ` style="object-position:${fx}% ${fy}%;"` : '';
+  const alt = escapeHtml(media.altText || '') || label;
   if (media.type === 'video') {
+    const poster = videoPosterUrl(media.url, 720);
+    const posterAttr = poster ? ` poster="${escapeHtml(poster)}"` : '';
+    const dsCls = isDataSaverMode() ? ' data-saver-video' : '';
     return `
-      <div class="video-wrap">
-        <video data-src="${escapeHtml(media.url)}" muted loop playsinline preload="none" aria-label="${label}"></video>
+      <div class="video-wrap${dsCls}">
+        <video data-src="${escapeHtml(media.url)}"${posterAttr}${posStyle} muted loop playsinline preload="none" aria-label="${alt}"></video>
         <div class="play-icon">▶</div>
-        <button type="button" class="video-mute-btn" aria-pressed="${muted ? 'false' : 'true'}" aria-label="${muted ? 'Sesi aç' : 'Sesi kapat'}" title="Ses aç/kapat">${muted ? '🔇' : '🔊'}</button>
+        <button type="button" class="video-mute-btn" aria-pressed="${muted ? 'false' : 'true'}" aria-label="${muted ? 'Sesi aç' : 'Sesi kapat'}" title="Ses aç/kapat">${muted ? uiIco('volumeX', 15, '🔇') : uiIco('volume2', 15, '🔊')}</button>
       </div>
     `;
   }
-  return `<img data-src="${escapeHtml(optimizeImg(media.url, 720))}" alt="${label}" decoding="async" />`;
+  return `<img data-src="${escapeHtml(optimizeImg(media.url, 720))}" alt="${alt}"${posStyle} decoding="async" />`;
 }
 
 function renderMedia(item) {
@@ -188,7 +225,7 @@ function styledName(name, style) {
 // #etiket ve @kullanıcı bağlantıları (önce kaçış, sonra bağlantı)
 function richCaption(text) {
   return escapeHtml(text)
-    .replace(/(^|[\s(])#([\p{L}\p{N}_]{2,24})/gu, (m, pre, tag) => `${pre}<a class="tag-link" href="/?tag=${encodeURIComponent(tag.toLowerCase())}">#${tag}</a>`)
+    .replace(/(^|[\s(])#([\p{L}\p{N}_]{2,24})/gu, (m, pre, tag) => `${pre}<a class="tag-link" href="/tag/${encodeURIComponent(tag.toLowerCase())}">#${tag}</a>`)
     .replace(/(^|[\s(])@([\p{L}\p{N}_.\-]{3,10})/gu, (m, pre, name) => {
       const clean = name.replace(/[.\-]+$/, '');
       return `${pre}<a class="mention-link" href="/u/${encodeURIComponent(clean)}">@${clean}</a>${name.slice(clean.length)}`;
@@ -203,31 +240,57 @@ function renderTop(tops) {
 
 function renderRow(item, index) {
   const side = index % 2 === 0 ? 'left' : 'right';
-  const avatarHtml = item.uploaderAvatar
-    ? '<img class="card-avatar" src="' + escapeHtml(item.uploaderAvatar) + '" alt="" />'
-    : '';
+  const collab = item.collaborator && item.collaborator.username ? item.collaborator : null;
+  let uploaderHtml;
+  if (collab) {
+    const av1 = item.uploaderAvatar
+      ? '<img class="card-avatar" src="' + escapeHtml(item.uploaderAvatar) + '" alt="" />'
+      : '<span class="card-avatar card-avatar-fb">' + escapeHtml(String(item.uploaderName || '?').charAt(0).toUpperCase()) + '</span>';
+    const av2 = collab.avatarUrl
+      ? '<img class="card-avatar collab-second" src="' + escapeHtml(collab.avatarUrl) + '" alt="" />'
+      : '<span class="card-avatar card-avatar-fb collab-second">' + escapeHtml(String(collab.username || '?').charAt(0).toUpperCase()) + '</span>';
+    uploaderHtml =
+      '<span class="card-avatars-collab">' + av1 + av2 + '</span>' +
+      '<a href="/u/' + encodeURIComponent(item.uploaderName) + '" class="uploader-link">' + styledName(item.uploaderName, item.uploaderStyle) + '</a>' +
+      '<span class="collab-and">ve</span>' +
+      '<a href="/u/' + encodeURIComponent(collab.username) + '" class="uploader-link">' + styledName(collab.username, collab.nameStyle) + '</a>';
+  } else {
+    const avatarHtml = item.uploaderAvatar
+      ? '<img class="card-avatar" src="' + escapeHtml(item.uploaderAvatar) + '" alt="" />'
+      : '';
+    uploaderHtml = avatarHtml + '<a href="/u/' + encodeURIComponent(item.uploaderName) + '" class="uploader-link">' + styledName(item.uploaderName, item.uploaderStyle) + '</a>';
+  }
   const mediaList = getMediaList(item);
-  const badgeText = mediaList.length > 1 ? `🖼️ ${mediaList.length} Medya` : item.type === 'video' ? '🎬 Video' : '📷 Fotoğraf';
+  const isCarousel = mediaList.length > 1;
+  const badgeHtml = isCarousel
+    ? ''
+    : item.type === 'video'
+      ? `<span class="badge">${uiIco('video', 13, '')} Video</span>`
+      : `<span class="badge">${uiIco('image', 13, '')} Fotoğraf</span>`;
   return `
     <div class="memory-row ${side}">
       <span class="dot-marker"></span>
       <div class="memory-card" data-index="${index}" data-id="${escapeHtml(item.id)}" tabindex="0" role="button" aria-label="${escapeHtml(item.uploaderName)} anısını büyüt">
-        ${renderMedia(item)}
-        <span class="badge">${badgeText}</span>
-        ${renderTop(item.topReactions)}
-        <div class="card-tools">
-          <button type="button" class="card-tool react-open" aria-haspopup="true" aria-label="Tepki ver" title="Tepki ver">😊</button>
-          <button type="button" class="card-tool save-open ${item.savedByMe ? 'saved' : ''}" aria-haspopup="true" aria-label="Listeye kaydet" title="Listeye kaydet">🔖</button>
+        <div class="card-media">
+          ${renderMedia(item)}
+          ${badgeHtml}
+          ${renderTop(item.topReactions)}
         </div>
-        <button type="button" class="like-btn ${item.likedByMe ? 'liked' : ''}" data-id="${escapeHtml(item.id)}" aria-pressed="${item.likedByMe ? 'true' : 'false'}" aria-label="Beğen">
-          <span class="heart">${item.likedByMe ? '❤️' : '🤍'}</span>
-          <span class="like-count">${item.likes || 0}</span>
-        </button>
-        <div class="overlay">
+        <div class="overlay card-footer">
           <div class="meta">
-            <div class="name card-uploader">${avatarHtml}<a href="/u/${encodeURIComponent(item.uploaderName)}" class="uploader-link">${styledName(item.uploaderName, item.uploaderStyle)}</a>${renderTime(item.createdAt)}</div>
+            <div class="name card-uploader">${uploaderHtml}${renderTime(item.createdAt)}</div>
             ${item.caption ? `<div class="caption">${richCaption(item.caption)}</div>` : ''}
-            <a class="comment-chip" href="/m/${encodeURIComponent(item.id)}#comments" aria-label="Yorumlar">💬 ${item.commentCount || 0}</a>
+            <a class="comment-chip" href="/m/${encodeURIComponent(item.id)}#comments" aria-label="Yorumlar">${uiIco('messageCircle', 12, '💬')} ${item.commentCount || 0}</a>
+          </div>
+          <div class="card-footer-actions">
+            <div class="card-tools">
+              <button type="button" class="card-tool react-open" aria-haspopup="true" aria-label="Tepki ver" title="Tepki ver">${uiIco('smilePlus', 15, '😊')}</button>
+              <button type="button" class="card-tool save-open ${item.savedByMe ? 'saved' : ''}" aria-haspopup="true" aria-label="Listeye kaydet" title="Listeye kaydet">${uiIco('bookmark', 15, '🔖')}</button>
+            </div>
+            <button type="button" class="like-btn ${item.likedByMe ? 'liked' : ''}" data-id="${escapeHtml(item.id)}" aria-pressed="${item.likedByMe ? 'true' : 'false'}" aria-label="Beğen">
+              <span class="heart">${item.likedByMe ? '❤️' : '🤍'}</span>
+              <span class="like-count">${item.likes || 0}</span>
+            </button>
           </div>
         </div>
       </div>
@@ -358,7 +421,7 @@ function cardTap(card, e) {
   }, DOUBLE_TAP_MS);
 }
 function doubleTapLike(card, item) {
-  showHeart(card);
+  showHeart(card.querySelector('.card-media') || card);
   if (item.likedByMe) return; // zaten beğenilmiş: beğeniyi KALDIRMA, yalnızca animasyon
   const btn = card.querySelector('.like-btn');
   if (btn) handleLike(btn);
@@ -422,8 +485,12 @@ TIMELINE.addEventListener('click', (e) => {
   }
   const tagLink = e.target.closest('a.tag-link');
   if (tagLink) {
-    e.preventDefault();
-    return setTag(normalizeTag(new URL(tagLink.href).searchParams.get('tag')), true);
+    const tagParam = new URL(tagLink.href).searchParams.get('tag');
+    if (tagParam) {
+      e.preventDefault();
+      return setTag(normalizeTag(tagParam), true);
+    }
+    return;
   }
   if (e.target.closest('a')) return; // gönderen profili / yorumlar: normal gezinme
   const card = e.target.closest('.memory-card');
@@ -441,7 +508,11 @@ function paintTop(card, tops) {
   const old = card.querySelector('.top-reactions');
   if (old) old.remove();
   const html = renderTop(tops);
-  if (html) card.querySelector('.badge').insertAdjacentHTML('afterend', html);
+  if (!html) return;
+  const mediaBox = card.querySelector('.card-media') || card;
+  const badge = mediaBox.querySelector('.badge');
+  if (badge) badge.insertAdjacentHTML('afterend', html);
+  else mediaBox.insertAdjacentHTML('beforeend', html);
 }
 function cardItem(btn) {
   const card = btn.closest('.memory-card');
@@ -551,17 +622,25 @@ function isActiveCarouselSlide(videoEl) {
   return Number(slide.dataset.slide) === (Number(car.dataset.current) || 0);
 }
 
-function tryPlayVideo(v) {
+function tryPlayVideo(v, forceManual) {
   if (!v || REDUCED_MOTION || SAVE_DATA) return;
+  if (isDataSaverMode() && !forceManual) return;
   if (!isActiveCarouselSlide(v)) return;
   if (!v.getAttribute('src') && v.dataset.src) v.src = v.dataset.src + '#t=0.1';
   v.muted = isVideoMuted();
   const p = v.play();
   if (p && p.catch) {
     p.catch(() => {
-      // Tarayıcı sesli otomatik oynatmayı engellerse sessize alıp tekrar başlat
+      // Tarayıcı sesli otomatik oynatmayı engellerse sessize alıp tekrar başlat ve ses ikonunu güncelle
       if (!v.muted) {
         v.muted = true;
+        const wrap = v.closest('.video-wrap');
+        const mbtn = wrap && wrap.querySelector('.video-mute-btn');
+        if (mbtn) {
+          mbtn.innerHTML = uiIco('volumeX', 15, '🔇');
+          mbtn.setAttribute('aria-pressed', 'false');
+          mbtn.setAttribute('aria-label', 'Sesi aç');
+        }
         const p2 = v.play();
         if (p2 && p2.catch) p2.catch(() => {});
       }
@@ -574,7 +653,7 @@ const videoIO = new IntersectionObserver(
     entries.forEach((entry) => {
       const v = entry.target;
       if (entry.isIntersecting && entry.intersectionRatio >= 0.5) {
-        tryPlayVideo(v);
+        tryPlayVideo(v, false);
       } else {
         v.pause();
       }
@@ -583,13 +662,31 @@ const videoIO = new IntersectionObserver(
   { threshold: [0, 0.5] }
 );
 
+// Veri Tasarrufu Modu açıkken video üzerine tıklayınca manuel oynat
+TIMELINE.addEventListener('click', (e) => {
+  const wrap = e.target && e.target.closest ? e.target.closest('.video-wrap.data-saver-video') : null;
+  if (!wrap || e.target.closest('.video-mute-btn')) return;
+  const v = wrap.querySelector('video');
+  if (!v) return;
+  e.preventDefault();
+  e.stopPropagation();
+  if (v.paused) {
+    wrap.classList.add('playing-manual');
+    tryPlayVideo(v, true);
+  } else {
+    wrap.classList.remove('playing-manual');
+    v.pause();
+  }
+});
+
 // ---- Yükleme ----
 function updateHeader() {
   if (total === 0 && !loading) COUNT_EL.textContent = currentTag ? `#${currentTag} etiketli anı yok` : 'Henüz anı eklenmedi';
   else COUNT_EL.textContent = `${total} anı ${currentTag ? 'bulundu' : 'paylaşıldı'}`;
 
   TAG_FILTER.textContent = '';
-  TAG_FILTER.hidden = !currentTag;
+  const hasAnyFilter = !!(currentTag || (currentMedia && currentMedia !== 'all'));
+  TAG_FILTER.hidden = !hasAnyFilter;
   if (currentTag) {
     const chip = document.createElement('span');
     chip.className = 'tag-chip';
@@ -597,10 +694,29 @@ function updateHeader() {
     const clear = document.createElement('button');
     clear.type = 'button';
     clear.setAttribute('aria-label', 'Etiket filtresini temizle');
-    clear.textContent = '✕';
+    if (window.CroshyIcons) clear.innerHTML = window.CroshyIcons.svg('x', 12);
+    else clear.textContent = '×';
     clear.addEventListener('click', () => setTag('', true));
     chip.appendChild(clear);
     TAG_FILTER.appendChild(chip);
+  }
+  if (hasAnyFilter) {
+    const resetBtn = document.createElement('button');
+    resetBtn.type = 'button';
+    resetBtn.className = 'filter-reset-btn';
+    resetBtn.textContent = 'Filtreleri temizle';
+    resetBtn.addEventListener('click', () => {
+      currentMedia = 'all';
+      if (MEDIA_FILTER) {
+        MEDIA_FILTER.querySelectorAll('.media-pill').forEach((b) => {
+          const on = b.dataset.media === 'all';
+          b.classList.toggle('active', on);
+          b.setAttribute('aria-pressed', on ? 'true' : 'false');
+        });
+      }
+      setTag('', true);
+    });
+    TAG_FILTER.appendChild(resetBtn);
   }
 }
 
@@ -690,14 +806,13 @@ function appendItems(newItems) {
 }
 
 function skeletonTimelineHtml() {
-  return (
-    '<div class="memory-skeleton-grid" aria-busy="true" aria-label="Anılar yükleniyor…">' +
-    '<div class="memory-skeleton-card"><div class="sk-media"></div><div class="sk-line sk-w60"></div><div class="sk-line sk-w40"></div></div>' +
-    '<div class="memory-skeleton-card"><div class="sk-media"></div><div class="sk-line sk-w70"></div><div class="sk-line sk-w40"></div></div>' +
-    '<div class="memory-skeleton-card"><div class="sk-media"></div><div class="sk-line sk-w60"></div><div class="sk-line sk-w40"></div></div>' +
-    '<div class="memory-skeleton-card"><div class="sk-media"></div><div class="sk-line sk-w70"></div><div class="sk-line sk-w40"></div></div>' +
-    '</div>'
-  );
+  const count = TIMELINE.classList.contains('is-grid') ? 6 : 4;
+  let cards = '';
+  for (let i = 0; i < count; i++) {
+    const w = i % 2 === 0 ? 'sk-w60' : 'sk-w70';
+    cards += `<div class="memory-skeleton-card"><div class="sk-media"></div><div class="sk-line ${w}"></div><div class="sk-line sk-w40"></div></div>`;
+  }
+  return '<div class="memory-skeleton-grid" aria-busy="true" aria-label="Anılar yükleniyor…">' + cards + '</div>';
 }
 
 async function loadGallery() {
@@ -714,13 +829,15 @@ async function loadGallery() {
     if (myLoad !== loadId) return;
     token = data.token;
     total = data.total;
-    hasMore = data.hasMore;
+    hasMore = !!data.hasMore && data.items.length < total;
     TIMELINE.innerHTML = '';
     if (data.items.length === 0) {
       TIMELINE.innerHTML = currentTag
         ? '<div class="empty-state">Bu etikete ait onaylı anı yok.</div>'
-        : '<div class="empty-state">Henüz onaylanmış bir anı yok. İlk anıyı sen ekle! 🌱</div>';
+        : '<div class="empty-state">Henüz onaylanmış bir anı yok. İlk anıyı sen ekle!</div>';
     } else {
+      trackLatestTs(data.items);
+      if (NEW_FEED_BANNER) NEW_FEED_BANNER.hidden = true;
       appendItems(data.items);
     }
   } catch (e) {
@@ -745,8 +862,8 @@ async function loadMore() {
     if (myLoad !== loadId) return;
     token = data.token;
     total = data.total;
-    hasMore = data.hasMore;
     appendItems(data.items);
+    hasMore = !!data.hasMore && items.length < total;
   } catch (e) {
     // bir sonraki kaydırmada tekrar denenir
   } finally {
@@ -801,6 +918,33 @@ if (MEDIA_FILTER) {
   });
 }
 
+// ---- Görünüm modu: Zaman Tüneli / Kompakt Izgara ----
+(function initViewToggle() {
+  const vt = document.getElementById('viewToggle');
+  if (!vt || !TIMELINE) return;
+  const KEY = 'croshy_feed_view';
+  const apply = (mode) => {
+    const grid = mode === 'grid';
+    TIMELINE.classList.toggle('is-grid', grid);
+    vt.querySelectorAll('.view-btn').forEach((b) => {
+      const on = (b.dataset.view === 'grid') === grid;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    scheduleMedia();
+  };
+  let saved = 'timeline';
+  try { saved = localStorage.getItem(KEY) || 'timeline'; } catch {}
+  apply(saved);
+  vt.addEventListener('click', (e) => {
+    const btn = e.target.closest('.view-btn');
+    if (!btn) return;
+    const mode = btn.dataset.view === 'grid' ? 'grid' : 'timeline';
+    try { localStorage.setItem(KEY, mode); } catch {}
+    apply(mode);
+  });
+})();
+
 // ---- Topluluk canlı istatistik şeridi (ana akıştan sonra yüklenir: LCP önceliği) ----
 function loadCommunityPulse() {
   const box = document.getElementById('communityPulse');
@@ -812,15 +956,15 @@ function loadCommunityPulse() {
       const fmt = (n) => Number(n || 0).toLocaleString('tr-TR');
       box.textContent = '';
       const chips = [
-        `📸 ${fmt(s.totalMemories)} anı`,
-        `👥 ${fmt(s.totalContributors)} paylaşımcı`,
-        `❤️ ${fmt(s.totalLikes)} beğeni`,
+        ['users', `${fmt(s.totalContributors)} paylaşımcı`],
+        ['heart', `${fmt(s.totalLikes)} beğeni`],
       ];
-      if (s.thisWeekMemories > 0) chips.push(`🔥 ${fmt(s.thisWeekMemories)} bu hafta`);
-      chips.forEach((txt) => {
+      if (s.thisWeekMemories > 0) chips.push(['flame', `${fmt(s.thisWeekMemories)} bu hafta`]);
+      chips.forEach(([iconName, txt]) => {
         const span = document.createElement('span');
         span.className = 'pulse-chip';
-        span.textContent = txt;
+        if (window.CroshyIcons) span.innerHTML = window.CroshyIcons.svg(iconName, 13) + ' ';
+        span.appendChild(document.createTextNode(txt));
         box.appendChild(span);
       });
       box.hidden = false;
@@ -839,5 +983,43 @@ function loadCommunityPulse() {
   btn.addEventListener('click', () => window.scrollTo({ top: 0, behavior: REDUCED_MOTION ? 'auto' : 'smooth' }));
   sync();
 })();
+
+// ---- Canlı akış kontrolü (45 sn, sekme görünürken yeni onaylanmış anı bildirimi) ----
+let latestFeedTs = 0;
+const NEW_FEED_BANNER = document.getElementById('newFeedBanner');
+function trackLatestTs(list) {
+  for (const it of list || []) {
+    const t = Number(it && it.createdAt) || 0;
+    if (t > latestFeedTs) latestFeedTs = t;
+  }
+}
+if (NEW_FEED_BANNER) {
+  NEW_FEED_BANNER.addEventListener('click', () => {
+    NEW_FEED_BANNER.hidden = true;
+    loadGallery().then(() => {
+      const g = document.getElementById('galeri');
+      if (g) g.scrollIntoView({ behavior: REDUCED_MOTION ? 'auto' : 'smooth' });
+    });
+  });
+}
+function checkNewFeedItems() {
+  if (document.visibilityState !== 'visible' || !latestFeedTs || !NEW_FEED_BANNER) return;
+  if (currentSort !== 'newest' && currentSort !== 'algorithm') return;
+  const params = new URLSearchParams({ since: String(latestFeedTs), media: currentMedia || 'all' });
+  if (currentTag) params.set('tag', currentTag);
+  fetch('/api/feed/check?' + params.toString(), { credentials: 'same-origin' })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((d) => {
+      if (d && d.count > 0) {
+        NEW_FEED_BANNER.textContent = `↑ ${d.count} yeni anı`;
+        NEW_FEED_BANNER.hidden = false;
+      }
+    })
+    .catch(() => {});
+}
+setInterval(checkNewFeedItems, 45 * 1000);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') checkNewFeedItems();
+});
 
 loadGallery().finally(loadCommunityPulse);

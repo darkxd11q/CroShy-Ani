@@ -553,3 +553,139 @@ create table if not exists user_blocks (
   primary key (blocker_id, blocked_id)
 );
 create index if not exists idx_user_blocks_blocker on user_blocks (blocker_id);
+
+
+-- ===== 014_collab_insights_comments.sql =====
+-- 014: Ortak gönderi (Collab), anı yorum kapatma/açma ve paylaşım sayacı (Mini İstatistikler).
+alter table items add column if not exists collaborator_id text;
+alter table items add column if not exists collab_status text check (collab_status in ('pending', 'accepted', 'declined'));
+alter table items add column if not exists comments_disabled boolean not null default false;
+alter table items add column if not exists share_count integer not null default 0;
+create index if not exists idx_items_collaborator on items (collaborator_id) where collaborator_id is not null;
+
+
+-- ===== 015_stories.sql =====
+-- 015: 24 saatlik "Anlık" şeridi (Stories) ve izlenme kayıtları (herkese açık).
+create table if not exists stories (
+  id text primary key,
+  user_id text not null,
+  username text not null,
+  url text not null,
+  public_id text,
+  type text not null check (type in ('image', 'video')),
+  caption text not null default '',
+  created_at bigint not null,
+  expires_at bigint not null
+);
+create index if not exists idx_stories_active on stories (expires_at desc, created_at desc);
+create index if not exists idx_stories_user on stories (user_id, created_at desc);
+
+create table if not exists story_views (
+  story_id text not null references stories (id) on delete cascade,
+  viewer_id text not null,
+  viewed_at bigint not null,
+  primary key (story_id, viewer_id)
+);
+create index if not exists idx_story_views_story on story_views (story_id, viewed_at desc);
+
+
+-- ===== 016_profile_socials_song.sql =====
+-- 016: Profil sosyal medya bağlantıları ve favori şarkı kartı.
+alter table app_users add column if not exists social_links jsonb not null default '{}'::jsonb;
+alter table app_users add column if not exists favorite_song jsonb;
+
+
+-- ===== 017_profile_customization.sql =====
+-- 017: Discord Nitro tarzı profil özelleştirme (afiş, avatar dekorasyonu, profil efekti, çift renkli tema, isim plakası, yazı tipi/efekt, özel durum).
+alter table app_users add column if not exists profile_customization jsonb not null default '{}'::jsonb;
+
+
+-- ===== 018_follows_story_highlights.sql =====
+-- 018: Kullanıcı takip sistemi (user_follows), Anlık (Story) tepkileri ve Öne Çıkanlar (Highlights).
+create table if not exists user_follows (
+  follower_id text not null,
+  following_id text not null,
+  created_at bigint not null,
+  primary key (follower_id, following_id)
+);
+create index if not exists idx_user_follows_following on user_follows (following_id, created_at desc);
+create index if not exists idx_user_follows_follower on user_follows (follower_id);
+
+alter table stories add column if not exists archived boolean not null default false;
+
+create table if not exists story_reactions (
+  story_id text not null references stories (id) on delete cascade,
+  user_id text not null,
+  emoji text not null,
+  created_at bigint not null,
+  primary key (story_id, user_id)
+);
+create index if not exists idx_story_reactions_story on story_reactions (story_id);
+
+create table if not exists story_highlights (
+  id text primary key,
+  user_id text not null,
+  title text not null,
+  cover_url text,
+  created_at bigint not null
+);
+create index if not exists idx_story_highlights_user on story_highlights (user_id, created_at desc);
+
+create table if not exists story_highlight_items (
+  highlight_id text not null references story_highlights (id) on delete cascade,
+  story_id text not null references stories (id) on delete cascade,
+  added_at bigint not null,
+  primary key (highlight_id, story_id)
+);
+create index if not exists idx_story_highlight_items_story on story_highlight_items (story_id);
+
+
+-- ===== 019_collections_tags_schedule.sql =====
+-- 019: Herkese açık koleksiyonlar, fotoğraf üzerinde kişi etiketleme, odak noktası, alt metni ve zamanlanmış paylaşım.
+alter table collections add column if not exists is_public boolean not null default false;
+
+create table if not exists memory_photo_tags (
+  id text primary key,
+  memory_id text not null,
+  media_index int not null default 0,
+  tagged_user_id text not null,
+  x_pct real not null,
+  y_pct real not null,
+  created_at bigint not null
+);
+create index if not exists idx_memory_photo_tags_memory on memory_photo_tags (memory_id, media_index);
+create index if not exists idx_memory_photo_tags_user on memory_photo_tags (tagged_user_id);
+
+alter table items add column if not exists focal_x real not null default 50;
+alter table items add column if not exists focal_y real not null default 50;
+alter table items add column if not exists alt_text text not null default '';
+alter table items add column if not exists scheduled_at bigint;
+create index if not exists idx_items_scheduled_at on items (scheduled_at) where scheduled_at is not null;
+
+
+-- ===== 020_session_devices.sql =====
+-- 020: Hatırla belirteçlerinde cihaz bilgisi ve son kullanım zamanı (Aktif Oturumlar & Cihaz Yönetimi).
+alter table remember_tokens add column if not exists device_info text not null default '';
+alter table remember_tokens add column if not exists last_used_at bigint;
+
+-- 021: Anı arşivleme (silmeden gizleme: beğeni, yorum, tepki ve istatistikler korunur).
+alter table items add column if not exists archived_at timestamptz;
+create index if not exists idx_items_archived_at on items (archived_at) where archived_at is not null;
+
+-- 022: Passkey (WebAuthn: Face ID / Touch ID / Windows Hello) kimlik bilgileri.
+create table if not exists user_passkeys (
+  id text primary key,
+  user_id text not null,
+  credential_id text not null unique,
+  public_key text not null,
+  counter bigint not null default 0,
+  transports jsonb not null default '[]'::jsonb,
+  device_name text not null default '',
+  created_at bigint not null,
+  last_used_at bigint
+);
+create index if not exists idx_user_passkeys_user on user_passkeys (user_id, created_at desc);
+
+-- 023: Kısa sesli yorumlar (en fazla 15 sn).
+alter table comments add column if not exists audio_url text;
+alter table comments add column if not exists audio_duration_sec real;

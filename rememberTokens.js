@@ -1,5 +1,9 @@
 const supabase = require('./supabaseClient');
 
+function isMissingCol(err) {
+  return !!(err && (err.code === '42703' || err.code === 'PGRST204'));
+}
+
 function fromRow(row) {
   return {
     tokenHash: row.token_hash,
@@ -7,13 +11,15 @@ function fromRow(row) {
     subjectId: row.subject_id,
     username: row.username,
     role: row.role || null,
-    createdAt: row.created_at,
-    expiresAt: row.expires_at,
+    createdAt: Number(row.created_at),
+    expiresAt: Number(row.expires_at),
+    deviceInfo: row.device_info || '',
+    lastUsedAt: row.last_used_at ? Number(row.last_used_at) : Number(row.created_at),
   };
 }
 
-async function create({ tokenHash, subjectType, subjectId, username, role, createdAt, expiresAt }) {
-  const { error } = await supabase.from('remember_tokens').insert({
+async function create({ tokenHash, subjectType, subjectId, username, role, createdAt, expiresAt, deviceInfo = '' }) {
+  const row = {
     token_hash: tokenHash,
     subject_type: subjectType,
     subject_id: subjectId,
@@ -21,8 +27,25 @@ async function create({ tokenHash, subjectType, subjectId, username, role, creat
     role: role || null,
     created_at: createdAt,
     expires_at: expiresAt,
-  });
+    device_info: String(deviceInfo || '').slice(0, 60),
+    last_used_at: createdAt,
+  };
+  let { error } = await supabase.from('remember_tokens').insert(row);
+  if (error && isMissingCol(error)) {
+    delete row.device_info;
+    delete row.last_used_at;
+    ({ error } = await supabase.from('remember_tokens').insert(row));
+  }
   if (error) throw error;
+}
+
+async function touch(tokenHash, deviceInfo) {
+  const patch = { last_used_at: Date.now() };
+  if (deviceInfo) patch.device_info = String(deviceInfo).slice(0, 60);
+  try {
+    const { error } = await supabase.from('remember_tokens').update(patch).eq('token_hash', tokenHash);
+    if (error && !isMissingCol(error)) throw error;
+  } catch {}
 }
 
 // Süresi geçmemiş bir token bulur; yoksa/süresi geçmişse null döner.
@@ -35,7 +58,6 @@ async function findValid(tokenHash) {
   if (error) throw error;
   if (!data) return null;
   if (data.expires_at < Date.now()) {
-    // Süresi geçmiş kaydı temizle
     remove(tokenHash).catch(() => {});
     return null;
   }
@@ -47,8 +69,6 @@ async function remove(tokenHash) {
   if (error) throw error;
 }
 
-// Belirteç döndürülürken eskisini hemen silmek yerine kısa bir süre (ms) daha geçerli bırakır:
-// aynı anda gelen paralel istekler başarısız olup kullanıcıyı çıkış yapmış göstermesin.
 async function expireSoon(tokenHash, ms) {
   const limit = Date.now() + ms;
   const { error } = await supabase.from('remember_tokens').update({ expires_at: limit }).eq('token_hash', tokenHash).gt('expires_at', limit);
@@ -60,9 +80,6 @@ async function purgeExpired() {
   if (error) throw error;
 }
 
-// Bir kullanıcının/adminin tüm cihazlardaki "beni hatırla" token'larını
-// iptal eder (örn. şifre değişince kullanılabilir — şu an çağrılmıyor ama
-// ileride kullanılabilir diye hazır).
 async function removeAllForSubject(subjectType, subjectId) {
   const { error } = await supabase
     .from('remember_tokens')
@@ -72,4 +89,60 @@ async function removeAllForSubject(subjectType, subjectId) {
   if (error) throw error;
 }
 
-module.exports = { create, findValid, remove, removeAllForSubject, expireSoon, purgeExpired };
+async function listForSubject(subjectType, subjectId, currentTokenHash) {
+  if (!subjectId) return [];
+  try {
+    const { data, error } = await supabase
+      .from('remember_tokens')
+      .select('*')
+      .eq('subject_type', subjectType)
+      .eq('subject_id', subjectId)
+      .gt('expires_at', Date.now())
+      .order('created_at', { ascending: false });
+    if (error) return [];
+    return (data || []).map((r) => {
+      const rec = fromRow(r);
+      return {
+        id: rec.tokenHash.slice(0, 12),
+        device: rec.deviceInfo || 'Bilinmeyen Cihaz',
+        lastActiveAt: rec.lastUsedAt || rec.createdAt,
+        isCurrent: !!(currentTokenHash && rec.tokenHash === currentTokenHash),
+        kind: 'remember',
+      };
+    });
+  } catch {
+    return [];
+  }
+}
+
+async function removeOthersForSubject(subjectType, subjectId, currentTokenHash) {
+  if (!subjectId) return 0;
+  try {
+    let q = supabase
+      .from('remember_tokens')
+      .select('token_hash')
+      .eq('subject_type', subjectType)
+      .eq('subject_id', subjectId);
+    if (currentTokenHash) q = q.neq('token_hash', currentTokenHash);
+    const { data, error } = await q;
+    if (error || !Array.isArray(data) || data.length === 0) return 0;
+    const hashes = data.map((r) => r.token_hash);
+    const { error: delErr } = await supabase.from('remember_tokens').delete().in('token_hash', hashes);
+    if (delErr) throw delErr;
+    return hashes.length;
+  } catch {
+    return 0;
+  }
+}
+
+module.exports = {
+  create,
+  touch,
+  findValid,
+  remove,
+  removeAllForSubject,
+  listForSubject,
+  removeOthersForSubject,
+  expireSoon,
+  purgeExpired,
+};
