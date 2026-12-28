@@ -98,24 +98,29 @@
     renderPreview();
   }
 
-  function renderPreview() {
-    preview.textContent = '';
+  function renderInto(el) {
+    if (!el) return;
+    el.textContent = '';
     if (mode === 'preset' && PRESETS[presetId]) {
       const sp = document.createElement('span');
       sp.className = 'name-grad';
       sp.style.backgroundImage = PRESETS[presetId];
       sp.textContent = name;
-      preview.appendChild(sp);
+      el.appendChild(sp);
     } else if (mode === 'letters') {
       chars.forEach((ch, i) => {
         const sp = document.createElement('span');
         sp.style.color = colors[i];
         sp.textContent = ch;
-        preview.appendChild(sp);
+        el.appendChild(sp);
       });
     } else {
-      preview.textContent = name;
+      el.textContent = name;
     }
+  }
+
+  function renderPreview() {
+    renderInto(preview);
     root.querySelectorAll('.name-preset').forEach((b) => {
       const id = b.dataset.preset;
       b.classList.toggle('active', (mode === 'preset' && id === presetId) || (mode === 'none' && id === 'none'));
@@ -198,6 +203,7 @@
 
   window.CroshyNameStyle = {
     getState: serializeState,
+    renderInto,
     isDirty: () => JSON.stringify(serializeState()) !== savedSnapshot,
     markSaved: (nextStyle) => {
       if (nextStyle !== undefined) applyState(nextStyle || { type: 'none' });

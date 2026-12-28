@@ -169,8 +169,8 @@ const RELEASES = [
         title: 'PROFİL STÜDYOSU, TEK ÇATI KAYIT & KOLEKSİYONLAR',
         text: 'Sabit canlı önizleme, dinamik kategori kaydırma/vurgulama ve kendi profil kartında anında görünümle afiş, avatar dekorasyonu, isim plakası, efekt ve temanı tasarla. Bio, isim rengi ve stüdyo değişikliklerini tek çubuktan kaydet; çıkmadan önce kaydedilmemiş değişiklik uyarısı seni korur.',
         bullets: [
-          'Tek çatı profil kaydetme çubuğu, çıkış onay uyarısı ve kendi profil kartında anında canlı yansıma',
-          'Sabit canlı önizleme, kategori atlama/vurgulama, geniş profil düzeni ve Anılarım yanında Taslaklarım sekmesi',
+          'Tek çatı Discord tarzı alt kaydetme/sıfırlama çubuğu, çıkış onay penceresi ve kendi profil kartında anında canlı yansıma',
+          'Sol sabit canlı önizleme, büyük görsel önizleme kartları, GIF uyumlu afiş yakınlaştırma/konumlandırma ve Taslaklarım sekmesi',
           'Herkese açık koleksiyonlar (/c/:id), Discord/Twitch/Kick/Instagram rozetleri ve Favori Şarkı kartı',
         ],
       },

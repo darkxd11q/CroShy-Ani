@@ -98,10 +98,15 @@
   <%
     var _pc = locals.profileCustomization || {
       displayName: '', pronouns: '', bannerUrl: '', bannerPublicId: '', bannerColor: '',
+      bannerZoom: 100, bannerPosX: 50, bannerPosY: 50,
       themePrimary: '', themeAccent: '', avatarDecoration: 'none', profileEffect: 'none',
       nameplate: 'none', cardFrame: 'none', nameFont: 'default', nameEffect: 'none',
       statusState: 'none', statusText: '',
     };
+    var _bZoom = Math.max(100, Math.min(250, Math.round(Number(_pc.bannerZoom) || 100)));
+    var _bPosX = Math.max(0, Math.min(100, Math.round(_pc.bannerPosX == null || _pc.bannerPosX === '' ? 50 : Number(_pc.bannerPosX))));
+    var _bPosY = Math.max(0, Math.min(100, Math.round(_pc.bannerPosY == null || _pc.bannerPosY === '' ? 50 : Number(_pc.bannerPosY))));
+    var _bannerImgStyle = 'object-position:' + _bPosX + '% ' + _bPosY + '%;transform:scale(' + Number((_bZoom / 100).toFixed(3)) + ');transform-origin:' + _bPosX + '% ' + _bPosY + '%;';
     var _cat = locals.PROFILE_STUDIO_CATALOG || {
       decorations: [{ id: 'none', label: 'Yok' }],
       effects: [{ id: 'none', label: 'Yok' }],
@@ -134,7 +139,7 @@
     <div class="upload-card profile-custom-card <%= _hasCustomTheme ? 'has-custom-theme' : '' %>" id="ownProfileCard" data-effect="<%= _pc.profileEffect %>" data-frame="<%= _pc.cardFrame %>" style="margin: 18px 0 20px; <%= _cardStyle %>">
       <div class="profile-effect-layer" aria-hidden="true"></div>
       <div class="profile-banner" id="ownProfileBanner" style="<%= _pc.bannerUrl ? '' : _bannerBg %>" <%= _showBanner ? '' : 'hidden' %>>
-        <% if (_pc.bannerUrl) { %><img src="<%= _pc.bannerUrl %>" alt="" /><% } %>
+        <% if (_pc.bannerUrl) { %><img src="<%= _pc.bannerUrl %>" alt="" style="<%= _bannerImgStyle %>" /><% } %>
       </div>
       <div class="profile-custom-body">
       <div class="profile-eyebrow-wrap"><span class="eyebrow">Hesabım</span></div>
@@ -379,161 +384,291 @@
       <div class="acc-body">
 
       <div class="studio-wrap" id="profileStudio" data-username="<%= username %>" data-initial="<%= JSON.stringify(_pc) %>">
-        <h3 class="profile-section-title acc-sub"><svg class="ui-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3l1.5 5.5L19 10l-5.5 1.5L12 17l-1.5-5.5L5 10l5.5-1.5L12 3z"/></svg> Profil Stüdyosu (Canlı Önizleme)</h3>
-        <p class="profile-section-sub">Afiş, avatar dekorasyonu, profil efekti, isim plakası, çift renkli profil teması, yazı tipi ve özel durumunu herkese açık profiline özgürce uygula.</p>
+        <div class="studio-head-row">
+          <div>
+            <h3 class="profile-section-title acc-sub" style="margin-top:0;"><svg class="ui-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3l1.5 5.5L19 10l-5.5 1.5L12 17l-1.5-5.5L5 10l5.5-1.5L12 3z"/></svg> Profil Stüdyosu (Canlı Önizleme)</h3>
+            <p class="profile-section-sub" style="margin-bottom:0;">Afiş, avatar dekorasyonu, profil efekti, isim plakası, çift renkli profil teması, yazı tipi ve özel durumunu herkese açık profiline özgürce uygula.</p>
+          </div>
+        </div>
 
-        <div class="studio-sticky-preview" id="studioStickyPreview">
-          <div class="studio-preview-shell">
-            <div class="profile-custom-card studio-preview-card <%= (_pc.themePrimary || _pc.themeAccent) ? 'has-custom-theme' : '' %>" id="studioPreviewCard" data-effect="<%= _pc.profileEffect %>" data-frame="<%= _pc.cardFrame %>" style="<%= _pc.themePrimary ? '--pc-primary:' + _pc.themePrimary + ';' : '' %><%= _pc.themeAccent ? '--pc-accent:' + _pc.themeAccent + ';' : '' %>">
-              <div class="profile-effect-layer" aria-hidden="true"></div>
-              <div class="profile-banner" id="studioPreviewBanner"><% if (_pc.bannerUrl) { %><img src="<%= _pc.bannerUrl %>" alt="" /><% } %></div>
-              <div class="profile-custom-body">
-                <div class="studio-prev-hero">
-                  <div class="avatar-deco-wrap" id="studioPreviewDeco" data-deco="<%= _pc.avatarDecoration %>">
-                    <div class="profile-avatar studio-prev-avatar"><% if (locals.avatarUrl) { %><img src="<%= avatarUrl %>" alt="" /><% } else { %><%= username.charAt(0).toUpperCase() %><% } %></div>
-                    <span class="status-dot" id="studioPreviewStatusDot" data-status="<%= _pc.statusState %>" <%= _pc.statusState && _pc.statusState !== 'none' ? '' : 'hidden' %>></span>
+        <div class="studio-split">
+          <aside class="studio-sticky-preview studio-left-col" id="studioStickyPreview" aria-label="Profilde Nasıl Görünür">
+            <div class="studio-preview-kicker">
+              <span>Profilde Nasıl Görünür</span>
+              <button type="button" class="btn ghost small" id="studioResetBtn">Varsayılana Sıfırla</button>
+            </div>
+            <div class="studio-preview-shell">
+              <div class="profile-custom-card studio-preview-card <%= _hasCustomTheme ? 'has-custom-theme' : '' %>" id="studioPreviewCard" data-effect="<%= _pc.profileEffect %>" data-frame="<%= _pc.cardFrame %>" style="<%= _cardStyle %>">
+                <div class="profile-effect-layer" aria-hidden="true"></div>
+                <div class="profile-banner" id="studioPreviewBanner" style="<%= _pc.bannerUrl ? '' : _bannerBg %>"><% if (_pc.bannerUrl) { %><img src="<%= _pc.bannerUrl %>" alt="" style="<%= _bannerImgStyle %>" /><% } %></div>
+                <div class="profile-custom-body">
+                  <div class="studio-prev-hero">
+                    <div class="avatar-deco-wrap" id="studioPreviewDeco" data-deco="<%= _pc.avatarDecoration %>">
+                      <div class="profile-avatar studio-prev-avatar"><% if (locals.avatarUrl) { %><img src="<%= avatarUrl %>" alt="" /><% } else { %><%= username.charAt(0).toUpperCase() %><% } %></div>
+                      <span class="status-dot" id="studioPreviewStatusDot" data-status="<%= _pc.statusState %>" <%= _pc.statusState && _pc.statusState !== 'none' ? '' : 'hidden' %>></span>
+                    </div>
+                    <div class="studio-prev-id">
+                      <div class="nameplate-wrap" id="studioPreviewNameplate" data-nameplate="<%= _pc.nameplate %>">
+                        <span class="custom-display-name" id="studioPreviewName" data-font="<%= _pc.nameFont %>" data-neffect="<%= _pc.nameEffect %>"><% if (_pc.displayName) { %><%= _pc.displayName %><% } else { %><%- renderName(username, locals.nameStyle) %><% } %></span>
+                      </div>
+                      <div class="studio-prev-meta">
+                        <span class="custom-handle" id="studioPreviewHandle" <%= _pc.displayName ? '' : 'hidden' %>>@<%= username %></span>
+                        <span class="profile-pronouns" id="studioPreviewPronouns" <%= _pc.pronouns ? '' : 'hidden' %>><%= _pc.pronouns %></span>
+                      </div>
+                      <div class="profile-status-pill" id="studioPreviewStatusPill" hidden></div>
+                    </div>
                   </div>
-                  <div class="studio-prev-id">
-                    <div class="nameplate-wrap" id="studioPreviewNameplate" data-nameplate="<%= _pc.nameplate %>">
-                      <span class="custom-display-name" id="studioPreviewName" data-font="<%= _pc.nameFont %>" data-neffect="<%= _pc.nameEffect %>"><%= _pc.displayName || username %></span>
-                    </div>
-                    <div class="studio-prev-meta">
-                      <span class="custom-handle" id="studioPreviewHandle" <%= _pc.displayName ? '' : 'hidden' %>>@<%= username %></span>
-                      <span class="profile-pronouns" id="studioPreviewPronouns" <%= _pc.pronouns ? '' : 'hidden' %>><%= _pc.pronouns %></span>
-                    </div>
-                    <div class="profile-status-pill" id="studioPreviewStatusPill" hidden></div>
+                  <p class="studio-prev-bio" id="studioPreviewBio" <%= bio ? '' : 'hidden' %>><%= bio %></p>
+                  <div class="studio-prev-stats" aria-hidden="true">
+                    <span><strong><%= approvedCount %></strong> anı</span>
+                    <span><strong><%= totalLikes %></strong> beğeni</span>
                   </div>
                 </div>
               </div>
             </div>
-          </div>
 
-          <div class="studio-sticky-bar">
-            <div class="studio-jump-chips" role="navigation" aria-label="Stüdyo kategorileri">
-              <button type="button" class="studio-jump-chip active" data-studio-jump="st-sec-afis">Afiş</button>
-              <button type="button" class="studio-jump-chip" data-studio-jump="st-sec-tema">Tema</button>
-              <button type="button" class="studio-jump-chip" data-studio-jump="st-sec-durum">Durum</button>
-              <button type="button" class="studio-jump-chip" data-studio-jump="st-sec-yazi">Yazı &amp; İsim</button>
-              <button type="button" class="studio-jump-chip" data-studio-jump="st-sec-deko">Dekorasyon</button>
-              <button type="button" class="studio-jump-chip" data-studio-jump="st-sec-efekt">Efekt</button>
-              <button type="button" class="studio-jump-chip" data-studio-jump="st-sec-plaka">İsim Plakası</button>
-              <button type="button" class="studio-jump-chip" data-studio-jump="st-sec-cerceve">Çerçeve</button>
+            <div class="studio-sticky-bar">
+              <div class="studio-jump-chips" role="navigation" aria-label="Stüdyo kategorileri">
+                <button type="button" class="studio-jump-chip active" data-studio-jump="st-sec-afis" data-target="st-sec-afis">Afiş</button>
+                <button type="button" class="studio-jump-chip" data-studio-jump="st-sec-tema" data-target="st-sec-tema">Tema</button>
+                <button type="button" class="studio-jump-chip" data-studio-jump="st-sec-deko" data-target="st-sec-deko">Dekorasyon</button>
+                <button type="button" class="studio-jump-chip" data-studio-jump="st-sec-efekt" data-target="st-sec-efekt">Efekt</button>
+                <button type="button" class="studio-jump-chip" data-studio-jump="st-sec-plaka" data-target="st-sec-plaka">İsim Plakası</button>
+                <button type="button" class="studio-jump-chip" data-studio-jump="st-sec-cerceve" data-target="st-sec-cerceve">Çerçeve</button>
+                <button type="button" class="studio-jump-chip" data-studio-jump="st-sec-yazi" data-target="st-sec-yazi">Yazı &amp; İsim</button>
+                <button type="button" class="studio-jump-chip" data-studio-jump="st-sec-isim-rengi" data-target="st-sec-isim-rengi">İsim Rengi</button>
+                <button type="button" class="studio-jump-chip" data-studio-jump="st-sec-durum" data-target="st-sec-durum">Durum</button>
+              </div>
             </div>
-            <div class="studio-actions studio-sticky-actions">
-              <button type="button" class="btn ghost small" id="studioResetBtn">Sıfırla</button>
+          </aside>
+
+          <div class="studio-options-col" id="studioOptionsCol">
+            <div class="studio-section" id="st-sec-afis" data-studio-cat="afis">
+              <div class="studio-label">Afiş (Banner — görsel / GIF veya düz renk)</div>
+              <div class="studio-banner-row">
+                <label class="btn small" for="stBannerFile"><svg class="ui-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg> Afiş Yükle</label>
+                <input type="file" id="stBannerFile" accept="image/*" hidden />
+                <button type="button" class="btn danger small" id="stBannerRemove" <%= _pc.bannerUrl ? '' : 'hidden' %>>Afişi Kaldır</button>
+                <label class="studio-color-chip"><span>Düz renk</span><input type="color" id="stBannerColor" value="<%= _pc.bannerColor || '#1b1438' %>" /></label>
+                <button type="button" class="btn ghost small" id="stBannerColorClear">Rengi Sıfırla</button>
+              </div>
+
+              <div class="banner-editor" id="stBannerEditor" <%= _pc.bannerUrl ? '' : 'hidden' %>>
+                <div class="banner-editor-head">
+                  <span class="banner-editor-hint">Afişi sürükleyerek konumlandır veya yakınlaştır (GIF hareketi korunur)</span>
+                  <button type="button" class="btn ghost small" id="stBannerCenterBtn">Konumu Ortala</button>
+                </div>
+                <div class="banner-stage" id="stBannerStage" role="application" aria-label="Afiş konumlandırma alanı">
+                  <img id="stBannerStageImg" src="<%= _pc.bannerUrl || '' %>" alt="" draggable="false" style="<%= _bannerImgStyle %>" />
+                  <div class="banner-stage-guides" aria-hidden="true"></div>
+                  <span class="banner-stage-badge" aria-hidden="true">Sürükle</span>
+                </div>
+                <div class="banner-sliders">
+                  <label class="banner-slider-row">
+                    <span>Yakınlaştır</span>
+                    <input type="range" id="stBannerZoom" min="100" max="250" step="1" value="<%= _bZoom %>" />
+                    <output id="stBannerZoomVal">%<%= _bZoom %></output>
+                  </label>
+                  <label class="banner-slider-row">
+                    <span>Yatay (X)</span>
+                    <input type="range" id="stBannerPosX" min="0" max="100" step="1" value="<%= _bPosX %>" />
+                    <output id="stBannerPosXVal">%<%= _bPosX %></output>
+                  </label>
+                  <label class="banner-slider-row">
+                    <span>Dikey (Y)</span>
+                    <input type="range" id="stBannerPosY" min="0" max="100" step="1" value="<%= _bPosY %>" />
+                    <output id="stBannerPosYVal">%<%= _bPosY %></output>
+                  </label>
+                </div>
+              </div>
+              <div class="avatar-status" id="stBannerStatus"></div>
             </div>
-          </div>
-        </div>
 
-        <div class="studio-section" id="st-sec-afis" data-studio-cat="afis">
-          <div class="studio-label">Afiş (Banner — görsel / GIF veya düz renk)</div>
-          <div class="studio-banner-row">
-            <label class="btn small" for="stBannerFile"><svg class="ui-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg> Afiş Yükle</label>
-            <input type="file" id="stBannerFile" accept="image/*" hidden />
-            <button type="button" class="btn danger small" id="stBannerRemove" <%= _pc.bannerUrl ? '' : 'hidden' %>>Afişi Kaldır</button>
-            <label class="studio-color-chip"><span>Düz renk</span><input type="color" id="stBannerColor" value="<%= _pc.bannerColor || '#1b1438' %>" /></label>
-            <button type="button" class="btn ghost small" id="stBannerColorClear">Rengi Sıfırla</button>
-          </div>
-          <div class="avatar-status" id="stBannerStatus"></div>
-        </div>
+            <div class="studio-section" id="st-sec-tema" data-studio-cat="tema">
+              <div class="studio-label">Çift Renkli Profil Teması</div>
+              <div class="studio-visual-grid studio-theme-cards">
+                <% _cat.themePresets.forEach(function(p) {
+                  var _tAct = (_pc.themePrimary || '').toLowerCase() === p.primary.toLowerCase() && (_pc.themeAccent || '').toLowerCase() === p.accent.toLowerCase();
+                %>
+                  <button type="button" class="studio-visual-card studio-preset-chip <%= _tAct ? 'active' : '' %>" data-theme-preset="<%= p.id %>" data-primary="<%= p.primary %>" data-accent="<%= p.accent %>" aria-pressed="<%= _tAct ? 'true' : 'false' %>">
+                    <span class="studio-vc-check" aria-hidden="true"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4L19 7"/></svg></span>
+                    <div class="studio-mini-card profile-custom-card has-custom-theme" style="--pc-primary:<%= p.primary %>;--pc-accent:<%= p.accent %>;">
+                      <div class="mini-prof-banner" style="background:linear-gradient(130deg, <%= p.primary %>, <%= p.accent %>);"></div>
+                      <div class="mini-prof-body">
+                        <span class="mini-prof-avatar"></span>
+                        <div class="mini-prof-lines">
+                          <span class="mini-bar mini-bar-name"></span>
+                          <span class="mini-bar mini-bar-sub"></span>
+                          <span class="mini-bar mini-bar-bio"></span>
+                        </div>
+                      </div>
+                    </div>
+                    <span class="studio-vc-label"><%= p.label %></span>
+                  </button>
+                <% }) %>
+              </div>
+              <div class="studio-colors-row" style="margin-top:10px;">
+                <label class="studio-color-chip"><span>Ana Renk</span><input type="color" id="stThemePrimary" value="<%= _pc.themePrimary || '#1b1438' %>" /></label>
+                <label class="studio-color-chip"><span>Vurgu Rengi</span><input type="color" id="stThemeAccent" value="<%= _pc.themeAccent || '#7c3aed' %>" /></label>
+                <button type="button" class="btn ghost small" id="stThemeClear">Temayı Sıfırla</button>
+              </div>
+            </div>
 
-        <div class="studio-section" id="st-sec-tema" data-studio-cat="tema">
-          <div class="studio-label">Çift Renkli Profil Teması</div>
-          <div class="studio-presets">
-            <% _cat.themePresets.forEach(function(p) { %>
-              <button type="button" class="studio-preset-chip" data-theme-preset="<%= p.id %>" data-primary="<%= p.primary %>" data-accent="<%= p.accent %>">
-                <span class="studio-preset-sw" style="background:linear-gradient(135deg, <%= p.primary %> 45%, <%= p.accent %> 100%)"></span>
-                <span><%= p.label %></span>
-              </button>
-            <% }) %>
-          </div>
-          <div class="studio-colors-row">
-            <label class="studio-color-chip"><span>Ana Renk</span><input type="color" id="stThemePrimary" value="<%= _pc.themePrimary || '#1b1438' %>" /></label>
-            <label class="studio-color-chip"><span>Vurgu Rengi</span><input type="color" id="stThemeAccent" value="<%= _pc.themeAccent || '#7c3aed' %>" /></label>
-            <button type="button" class="btn ghost small" id="stThemeClear">Temayı Sıfırla</button>
-          </div>
-        </div>
+            <div class="studio-section" id="st-sec-deko" data-studio-cat="deko">
+              <div class="studio-label">Avatar Dekorasyonu</div>
+              <div class="studio-visual-grid">
+                <% _cat.decorations.forEach(function(d) { var _on = _pc.avatarDecoration === d.id; %>
+                  <button type="button" class="studio-visual-card studio-opt <%= _on ? 'active' : '' %>" data-studio-field="avatarDecoration" data-studio-val="<%= d.id %>" aria-pressed="<%= _on ? 'true' : 'false' %>">
+                    <span class="studio-vc-check" aria-hidden="true"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4L19 7"/></svg></span>
+                    <div class="studio-mini-card">
+                      <div class="mini-prof-banner"></div>
+                      <div class="mini-prof-body">
+                        <span class="avatar-deco-wrap mini-prof-deco" data-deco="<%= d.id %>"><span class="mini-prof-avatar"></span></span>
+                        <div class="mini-prof-lines">
+                          <span class="mini-bar mini-bar-name"></span>
+                          <span class="mini-bar mini-bar-sub"></span>
+                          <span class="mini-bar mini-bar-bio"></span>
+                        </div>
+                      </div>
+                    </div>
+                    <span class="studio-vc-label"><%= d.label %></span>
+                  </button>
+                <% }) %>
+              </div>
+            </div>
 
-        <div class="studio-section socials-form-grid" id="st-sec-kimlik" data-studio-cat="durum">
-          <div class="field" style="margin:0;">
-            <label for="stDisplayName">Görünen İsim (maks. 24)</label>
-            <input type="text" id="stDisplayName" maxlength="24" value="<%= _pc.displayName %>" placeholder="<%= username %>" autocomplete="off" />
-          </div>
-          <div class="field" style="margin:0;">
-            <label for="stPronouns">Etiket / Zamir (isteğe bağlı)</label>
-            <input type="text" id="stPronouns" maxlength="24" value="<%= _pc.pronouns %>" placeholder="ör. he/him, oyuncu, editör" autocomplete="off" />
-          </div>
-        </div>
+            <div class="studio-section" id="st-sec-efekt" data-studio-cat="efekt">
+              <div class="studio-label">Profil Efekti</div>
+              <div class="studio-visual-grid">
+                <% _cat.effects.forEach(function(ef) { var _on = _pc.profileEffect === ef.id; %>
+                  <button type="button" class="studio-visual-card studio-opt <%= _on ? 'active' : '' %>" data-studio-field="profileEffect" data-studio-val="<%= ef.id %>" aria-pressed="<%= _on ? 'true' : 'false' %>">
+                    <span class="studio-vc-check" aria-hidden="true"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4L19 7"/></svg></span>
+                    <div class="studio-mini-card profile-custom-card" data-effect="<%= ef.id %>">
+                      <div class="profile-effect-layer" aria-hidden="true"></div>
+                      <div class="mini-prof-banner"></div>
+                      <div class="mini-prof-body">
+                        <span class="mini-prof-avatar"></span>
+                        <div class="mini-prof-lines">
+                          <span class="mini-bar mini-bar-name"></span>
+                          <span class="mini-bar mini-bar-sub"></span>
+                          <span class="mini-bar mini-bar-bio"></span>
+                        </div>
+                      </div>
+                    </div>
+                    <span class="studio-vc-label"><%= ef.label %></span>
+                  </button>
+                <% }) %>
+              </div>
+            </div>
 
-        <div class="studio-section" id="st-sec-durum" data-studio-cat="durum">
-          <div class="studio-label">Özel Durum &amp; Gösterge</div>
-          <div class="studio-opt-grid">
-            <% _cat.statuses.forEach(function(s) { %>
-              <button type="button" class="studio-opt <%= _pc.statusState === s.id ? 'active' : '' %>" data-studio-field="statusState" data-studio-val="<%= s.id %>" aria-pressed="<%= _pc.statusState === s.id ? 'true' : 'false' %>">
-                <% if (s.id !== 'none') { %><span class="status-mini-dot" data-status="<%= s.id %>"></span><% } %>
-                <span><%= s.label %></span>
-              </button>
-            <% }) %>
-          </div>
-          <input type="text" id="stStatusText" class="studio-status-input" maxlength="60" value="<%= _pc.statusText %>" placeholder="Kısa durum notu… (ör. Yeni klip hazırlanıyor)" autocomplete="off" />
-        </div>
+            <div class="studio-section" id="st-sec-plaka" data-studio-cat="plaka">
+              <div class="studio-label">İsim Plakası (Nameplate)</div>
+              <div class="studio-visual-grid">
+                <% _cat.nameplates.forEach(function(np) { var _on = _pc.nameplate === np.id; %>
+                  <button type="button" class="studio-visual-card studio-opt <%= _on ? 'active' : '' %>" data-studio-field="nameplate" data-studio-val="<%= np.id %>" aria-pressed="<%= _on ? 'true' : 'false' %>">
+                    <span class="studio-vc-check" aria-hidden="true"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4L19 7"/></svg></span>
+                    <div class="studio-mini-card">
+                      <div class="mini-prof-banner"></div>
+                      <div class="mini-prof-body">
+                        <span class="mini-prof-avatar"></span>
+                        <div class="mini-prof-lines">
+                          <span class="nameplate-wrap mini-prof-nameplate" data-nameplate="<%= np.id %>"><span class="mini-bar mini-bar-name"></span></span>
+                          <span class="mini-bar mini-bar-sub"></span>
+                          <span class="mini-bar mini-bar-bio"></span>
+                        </div>
+                      </div>
+                    </div>
+                    <span class="studio-vc-label"><%= np.label %></span>
+                  </button>
+                <% }) %>
+              </div>
+            </div>
 
-        <div class="studio-section" id="st-sec-yazi" data-studio-cat="yazi">
-          <div class="studio-label">İsim Yazı Tipi</div>
-          <div class="studio-opt-grid">
-            <% _cat.fonts.forEach(function(f) { %>
-              <button type="button" class="studio-opt <%= _pc.nameFont === f.id ? 'active' : '' %>" data-studio-field="nameFont" data-studio-val="<%= f.id %>" aria-pressed="<%= _pc.nameFont === f.id ? 'true' : 'false' %>"><span class="studio-font-sample" data-font="<%= f.id %>"><%= f.label %></span></button>
-            <% }) %>
-          </div>
-        </div>
+            <div class="studio-section" id="st-sec-cerceve" data-studio-cat="cerceve">
+              <div class="studio-label">Profil Kartı Çerçevesi</div>
+              <div class="studio-visual-grid">
+                <% _cat.frames.forEach(function(fr) { var _on = _pc.cardFrame === fr.id; %>
+                  <button type="button" class="studio-visual-card studio-opt <%= _on ? 'active' : '' %>" data-studio-field="cardFrame" data-studio-val="<%= fr.id %>" aria-pressed="<%= _on ? 'true' : 'false' %>">
+                    <span class="studio-vc-check" aria-hidden="true"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4L19 7"/></svg></span>
+                    <div class="studio-mini-card profile-custom-card" data-frame="<%= fr.id %>">
+                      <div class="mini-prof-banner"></div>
+                      <div class="mini-prof-body">
+                        <span class="mini-prof-avatar"></span>
+                        <div class="mini-prof-lines">
+                          <span class="mini-bar mini-bar-name"></span>
+                          <span class="mini-bar mini-bar-sub"></span>
+                          <span class="mini-bar mini-bar-bio"></span>
+                        </div>
+                      </div>
+                    </div>
+                    <span class="studio-vc-label"><%= fr.label %></span>
+                  </button>
+                <% }) %>
+              </div>
+            </div>
 
-        <div class="studio-section" data-studio-cat="yazi">
-          <div class="studio-label">İsim Efekti</div>
-          <div class="studio-opt-grid">
-            <% _cat.nameEffects.forEach(function(ne) { %>
-              <button type="button" class="studio-opt <%= _pc.nameEffect === ne.id ? 'active' : '' %>" data-studio-field="nameEffect" data-studio-val="<%= ne.id %>" aria-pressed="<%= _pc.nameEffect === ne.id ? 'true' : 'false' %>"><%= ne.label %></button>
-            <% }) %>
-          </div>
-        </div>
+            <div class="studio-section" id="st-sec-yazi" data-studio-cat="yazi">
+              <div class="studio-label">Yazı &amp; İsim Stili</div>
+              <div class="socials-form-grid" style="margin-bottom:12px;">
+                <div class="field" style="margin:0;">
+                  <label for="stDisplayName">Görünen İsim (maks. 24)</label>
+                  <input type="text" id="stDisplayName" maxlength="24" value="<%= _pc.displayName %>" placeholder="<%= username %>" autocomplete="off" />
+                </div>
+                <div class="field" style="margin:0;">
+                  <label for="stPronouns">Etiket / Zamir (isteğe bağlı)</label>
+                  <input type="text" id="stPronouns" maxlength="24" value="<%= _pc.pronouns %>" placeholder="ör. he/him, oyuncu, editör" autocomplete="off" />
+                </div>
+              </div>
+              <div class="studio-sublabel">İsim Yazı Tipi</div>
+              <div class="studio-opt-grid" style="margin-bottom:12px;">
+                <% _cat.fonts.forEach(function(f) { %>
+                  <button type="button" class="studio-opt <%= _pc.nameFont === f.id ? 'active' : '' %>" data-studio-field="nameFont" data-studio-val="<%= f.id %>" aria-pressed="<%= _pc.nameFont === f.id ? 'true' : 'false' %>"><span class="studio-font-sample" data-font="<%= f.id %>"><%= f.label %></span></button>
+                <% }) %>
+              </div>
+              <div class="studio-sublabel">İsim Efekti</div>
+              <div class="studio-opt-grid">
+                <% _cat.nameEffects.forEach(function(ne) { %>
+                  <button type="button" class="studio-opt <%= _pc.nameEffect === ne.id ? 'active' : '' %>" data-studio-field="nameEffect" data-studio-val="<%= ne.id %>" aria-pressed="<%= _pc.nameEffect === ne.id ? 'true' : 'false' %>"><span class="custom-display-name" data-neffect="<%= ne.id %>"><%= ne.label %></span></button>
+                <% }) %>
+              </div>
+            </div>
 
-        <div class="studio-section" id="st-sec-deko" data-studio-cat="deko">
-          <div class="studio-label">Avatar Dekorasyonu</div>
-          <div class="studio-opt-grid">
-            <% _cat.decorations.forEach(function(d) { %>
-              <button type="button" class="studio-opt <%= _pc.avatarDecoration === d.id ? 'active' : '' %>" data-studio-field="avatarDecoration" data-studio-val="<%= d.id %>" aria-pressed="<%= _pc.avatarDecoration === d.id ? 'true' : 'false' %>">
-                <span class="studio-deco-swatch" data-deco="<%= d.id %>"></span>
-                <span><%= d.label %></span>
-              </button>
-            <% }) %>
-          </div>
-        </div>
+            <div class="studio-section" id="st-sec-isim-rengi" data-studio-cat="isim-rengi">
+              <div class="studio-label">İsim Rengi</div>
+              <% if (locals.canStyleName) { %>
+                <p class="profile-section-sub" style="margin-top:0;">Adını harf harf istediğin renge boyayabilir ya da hazır bir gradyan seçebilirsin.</p>
+                <div id="nameStyleEditor" data-name="<%= username %>" data-style="<%= JSON.stringify(locals.nameStyle || null) %>">
+                  <div class="name-preview" id="namePreview"><%- renderName(username, locals.nameStyle) %></div>
+                  <div class="name-presets">
+                    <button type="button" class="name-preset" data-preset="sunrise" style="background-image:linear-gradient(90deg,#f97316,#ec4899,#a855f7)">Gün Doğumu</button>
+                    <button type="button" class="name-preset" data-preset="ocean" style="background-image:linear-gradient(90deg,#22d3ee,#3b82f6,#8b5cf6)">Okyanus</button>
+                    <button type="button" class="name-preset" data-preset="mint" style="background-image:linear-gradient(90deg,#34d399,#a3e635,#fde047)">Nane</button>
+                    <button type="button" class="name-preset clear" data-preset="none">Düz</button>
+                  </div>
+                  <div class="name-letters-label">Ya da harf harf kendi renklerini seç:</div>
+                  <div class="name-letters" id="nameLetters"></div>
+                  <span class="avatar-status" id="nameStyleStatus"></span>
+                </div>
+              <% } else { %>
+                <div class="theme-teaser">
+                  <span>🔒 İsim rengi <strong>ÖZEL</strong>, <strong>Plus</strong> ve haftalık rozet sahiplerine özel.</span>
+                  <a href="/redeem" class="btn small">🎟️ Kodum Var</a>
+                </div>
+              <% } %>
+            </div>
 
-        <div class="studio-section" id="st-sec-efekt" data-studio-cat="deko">
-          <div class="studio-label">Profil Efekti</div>
-          <div class="studio-opt-grid">
-            <% _cat.effects.forEach(function(ef) { %>
-              <button type="button" class="studio-opt <%= _pc.profileEffect === ef.id ? 'active' : '' %>" data-studio-field="profileEffect" data-studio-val="<%= ef.id %>" aria-pressed="<%= _pc.profileEffect === ef.id ? 'true' : 'false' %>"><%= ef.label %></button>
-            <% }) %>
-          </div>
-        </div>
-
-        <div class="studio-section" id="st-sec-plaka" data-studio-cat="plaka">
-          <div class="studio-label">İsim Plakası (Nameplate)</div>
-          <div class="studio-opt-grid">
-            <% _cat.nameplates.forEach(function(np) { %>
-              <button type="button" class="studio-opt studio-np-opt <%= _pc.nameplate === np.id ? 'active' : '' %>" data-studio-field="nameplate" data-studio-val="<%= np.id %>" aria-pressed="<%= _pc.nameplate === np.id ? 'true' : 'false' %>">
-                <span class="nameplate-swatch" data-nameplate="<%= np.id %>"><%= np.label %></span>
-              </button>
-            <% }) %>
-          </div>
-        </div>
-
-        <div class="studio-section" id="st-sec-cerceve" data-studio-cat="plaka">
-          <div class="studio-label">Profil Kartı Çerçevesi</div>
-          <div class="studio-opt-grid">
-            <% _cat.frames.forEach(function(fr) { %>
-              <button type="button" class="studio-opt <%= _pc.cardFrame === fr.id ? 'active' : '' %>" data-studio-field="cardFrame" data-studio-val="<%= fr.id %>" aria-pressed="<%= _pc.cardFrame === fr.id ? 'true' : 'false' %>"><%= fr.label %></button>
-            <% }) %>
+            <div class="studio-section" id="st-sec-durum" data-studio-cat="durum">
+              <div class="studio-label">Özel Durum &amp; Gösterge</div>
+              <div class="studio-opt-grid">
+                <% _cat.statuses.forEach(function(s) { %>
+                  <button type="button" class="studio-opt <%= _pc.statusState === s.id ? 'active' : '' %>" data-studio-field="statusState" data-studio-val="<%= s.id %>" aria-pressed="<%= _pc.statusState === s.id ? 'true' : 'false' %>">
+                    <% if (s.id !== 'none') { %><span class="status-mini-dot" data-status="<%= s.id %>"></span><% } %>
+                    <span><%= s.label %></span>
+                  </button>
+                <% }) %>
+              </div>
+              <input type="text" id="stStatusText" class="studio-status-input" maxlength="60" value="<%= _pc.statusText %>" placeholder="Kısa durum notu… (ör. Yeni klip hazırlanıyor)" autocomplete="off" />
+            </div>
           </div>
         </div>
       </div>
@@ -567,29 +702,6 @@
       <% if (!locals.canThemes) { %>
         <div class="theme-teaser" style="margin-top:14px;">
           <span>🔒 Diğer temalar <strong>ÖZEL</strong> ve <strong>Plus</strong> üyelere özel.</span>
-          <a href="/redeem" class="btn small">🎟️ Kodum Var</a>
-        </div>
-      <% } %>
-    
-
-      <h3 class="profile-section-title acc-sub"><svg class="ui-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3l1.5 5.5L19 10l-5.5 1.5L12 17l-1.5-5.5L5 10l5.5-1.5L12 3z"/></svg> İsim Rengi</h3>
-      <% if (locals.canStyleName) { %>
-        <p class="profile-section-sub">Adını harf harf istediğin renge boyayabilir ya da hazır bir gradyan seçebilirsin.</p>
-        <div id="nameStyleEditor" data-name="<%= username %>" data-style="<%= JSON.stringify(locals.nameStyle || null) %>">
-          <div class="name-preview" id="namePreview"><%- renderName(username, locals.nameStyle) %></div>
-          <div class="name-presets">
-            <button type="button" class="name-preset" data-preset="sunrise" style="background-image:linear-gradient(90deg,#f97316,#ec4899,#a855f7)">Gün Doğumu</button>
-            <button type="button" class="name-preset" data-preset="ocean" style="background-image:linear-gradient(90deg,#22d3ee,#3b82f6,#8b5cf6)">Okyanus</button>
-            <button type="button" class="name-preset" data-preset="mint" style="background-image:linear-gradient(90deg,#34d399,#a3e635,#fde047)">Nane</button>
-            <button type="button" class="name-preset clear" data-preset="none">Düz</button>
-          </div>
-          <div class="name-letters-label">Ya da harf harf kendi renklerini seç:</div>
-          <div class="name-letters" id="nameLetters"></div>
-          <span class="avatar-status" id="nameStyleStatus"></span>
-        </div>
-      <% } else { %>
-        <div class="theme-teaser">
-          <span>🔒 İsim rengi <strong>ÖZEL</strong>, <strong>Plus</strong> ve haftalık rozet sahiplerine özel.</span>
           <a href="/redeem" class="btn small">🎟️ Kodum Var</a>
         </div>
       <% } %>
@@ -735,21 +847,21 @@
   <div class="unsaved-bar" id="profileUnsavedBar" role="region" aria-label="Kaydedilmemiş değişiklikler" aria-live="polite" hidden>
     <div class="unsaved-bar-text">
       <span class="unsaved-dot" aria-hidden="true"></span>
-      <span><strong>Kaydedilmemiş değişikliklerin var</strong><small id="profileUnsavedSummary"></small></span>
+      <span><strong>Dikkat — kaydedilmemiş değişikliklerin var!</strong><small id="profileUnsavedSummary"></small></span>
     </div>
     <div class="unsaved-bar-actions">
-      <button type="button" class="btn ghost small" id="profileDiscardBtn">Vazgeç</button>
-      <button type="button" class="btn primary small" id="profileSaveAllBtn">Değişiklikleri Kaydet</button>
+      <button type="button" class="btn ghost small" id="profileDiscardBtn">Sıfırla</button>
+      <button type="button" class="btn primary small" id="profileSaveAllBtn">Kaydet</button>
     </div>
   </div>
 
   <div class="report-modal unsaved-modal" id="unsavedLeaveModal" hidden role="dialog" aria-modal="true" aria-labelledby="unsavedLeaveTitle">
     <div class="report-card unsaved-modal-card">
-      <h3 id="unsavedLeaveTitle">Kaydedilmemiş değişikliklerin var</h3>
+      <h3 id="unsavedLeaveTitle">Dikkat — kaydedilmemiş değişikliklerin var!</h3>
       <p class="profile-section-sub" style="margin:6px 0 16px;">Sayfadan ayrılmadan önce yaptığın profil değişikliklerini kaydetmek ister misin?</p>
       <div class="unsaved-modal-actions">
         <button type="button" class="btn primary small" id="unsavedSaveLeaveBtn">Kaydet ve Çık</button>
-        <button type="button" class="btn danger small" id="unsavedDiscardLeaveBtn">Kaydetmeden Çık</button>
+        <button type="button" class="btn danger small" id="unsavedDiscardLeaveBtn">Sıfırla ve Çık</button>
         <button type="button" class="btn ghost small" id="unsavedCancelLeaveBtn">İptal</button>
       </div>
     </div>

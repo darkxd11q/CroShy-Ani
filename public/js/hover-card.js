@@ -85,11 +85,15 @@
     const effStatus = pc.statusText || d.statusLabel || '';
     const deco = esc(pc.avatarDecoration || 'none');
     const nameplate = esc(pc.nameplate || 'none');
+    const bZoom = Math.max(100, Math.min(250, Math.round(Number(pc.bannerZoom) || 100)));
+    const bPosX = Math.max(0, Math.min(100, Math.round(pc.bannerPosX == null || pc.bannerPosX === '' ? 50 : Number(pc.bannerPosX))));
+    const bPosY = Math.max(0, Math.min(100, Math.round(pc.bannerPosY == null || pc.bannerPosY === '' ? 50 : Number(pc.bannerPosY))));
+    const bannerImgStyle = 'object-position:' + bPosX + '% ' + bPosY + '%;transform:scale(' + Number((bZoom / 100).toFixed(3)) + ');transform-origin:' + bPosX + '% ' + bPosY + '%;';
 
     el.setAttribute('style', (el.style.left ? `left:${el.style.left};top:${el.style.top};` : '') + cardVars);
     el.innerHTML =
       '<div class="hc-banner" style="' + bannerStyle + '">' +
-      (safeUrl(pc.bannerUrl) ? '<img src="' + esc(pc.bannerUrl) + '" alt="" />' : '') +
+      (safeUrl(pc.bannerUrl) ? '<img src="' + esc(pc.bannerUrl) + '" alt="" style="' + bannerImgStyle + '" />' : '') +
       '</div>' +
       '<div class="hc-body">' +
       '<div class="hc-top">' +

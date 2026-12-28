@@ -96,8 +96,9 @@ test('5 & 6. views/profile.ejs ilk açılışta üst profil kartında tüm Profi
   assert.ok(html.includes('data-profile-tab="drafts"') && html.includes('id="profileTabDrafts"') && html.includes('id="draftList"'));
 
   // Birleşik kaydetme çubuğu & çıkış onay modalı mevcut; dağınık kaydetme butonları yok
-  assert.ok(html.includes('id="profileUnsavedBar"') && html.includes('id="profileSaveAllBtn"') && html.includes('id="profileDiscardBtn"'));
-  assert.ok(html.includes('id="unsavedLeaveModal"') && html.includes('Kaydet ve Çık') && html.includes('Kaydetmeden Çık'));
+  assert.ok(html.includes('id="profileUnsavedBar"') && html.includes('Dikkat — kaydedilmemiş değişikliklerin var!'));
+  assert.ok(html.includes('id="profileSaveAllBtn"') && html.includes('id="profileDiscardBtn"'));
+  assert.ok(html.includes('id="unsavedLeaveModal"') && html.includes('Kaydet ve Çık') && html.includes('Sıfırla ve Çık') && html.includes('İptal'));
   assert.ok(!html.includes('id="nameStyleSave"') && !html.includes('id="studioSaveBtn"'));
 });
 

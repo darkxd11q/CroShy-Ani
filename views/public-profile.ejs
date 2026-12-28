@@ -102,10 +102,15 @@
   <%
     var _pc = locals.profileCustomization || {
       displayName: '', pronouns: '', bannerUrl: '', bannerColor: '',
+      bannerZoom: 100, bannerPosX: 50, bannerPosY: 50,
       themePrimary: '', themeAccent: '', avatarDecoration: 'none', profileEffect: 'none',
       nameplate: 'none', cardFrame: 'none', nameFont: 'default', nameEffect: 'none',
       statusState: 'none', statusText: '',
     };
+    var _bZoom = Math.max(100, Math.min(250, Math.round(Number(_pc.bannerZoom) || 100)));
+    var _bPosX = Math.max(0, Math.min(100, Math.round(_pc.bannerPosX == null || _pc.bannerPosX === '' ? 50 : Number(_pc.bannerPosX))));
+    var _bPosY = Math.max(0, Math.min(100, Math.round(_pc.bannerPosY == null || _pc.bannerPosY === '' ? 50 : Number(_pc.bannerPosY))));
+    var _bannerImgStyle = 'object-position:' + _bPosX + '% ' + _bPosY + '%;transform:scale(' + Number((_bZoom / 100).toFixed(3)) + ');transform-origin:' + _bPosX + '% ' + _bPosY + '%;';
     var _stLbl = typeof locals.statusLabelFor === 'function' ? locals.statusLabelFor(_pc.statusState) : '';
     var _effectiveStatus = _pc.statusText || _stLbl;
     var _hasCustomTheme = !!(_pc.themePrimary || _pc.themeAccent);
@@ -121,7 +126,7 @@
       <div class="profile-effect-layer" aria-hidden="true"></div>
       <% if (_pc.bannerUrl || _bannerBg || _pc.profileEffect !== 'none') { %>
         <div class="profile-banner" style="<%= _pc.bannerUrl ? '' : _bannerBg %>">
-          <% if (_pc.bannerUrl) { %><img src="<%= _pc.bannerUrl %>" alt="" /><% } %>
+          <% if (_pc.bannerUrl) { %><img src="<%= _pc.bannerUrl %>" alt="" style="<%= _bannerImgStyle %>" /><% } %>
         </div>
       <% } %>
       <div class="profile-custom-body">

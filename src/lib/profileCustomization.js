@@ -112,6 +112,30 @@ function pickEnum(val, allowed, fallback) {
   return allowed.includes(s) ? s : fallback;
 }
 
+function clampInt(raw, min, max, fallback) {
+  if (raw === undefined || raw === null || raw === '') return fallback;
+  if (typeof raw === 'boolean') return fallback;
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(min, Math.min(max, Math.round(n)));
+}
+
+function parseBoundedInt(raw, min, max, fallback, label) {
+  if (raw === undefined || raw === null || raw === '') return { ok: true, value: fallback };
+  if (typeof raw === 'boolean') return { ok: false, error: `${label} geçerli bir sayı olmalı.` };
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return { ok: false, error: `${label} geçerli bir sayı olmalı.` };
+  return { ok: true, value: Math.max(min, Math.min(max, Math.round(n))) };
+}
+
+function bannerImgStyle(pc) {
+  const zoom = clampInt(pc && pc.bannerZoom, 100, 250, 100);
+  const posX = clampInt(pc && pc.bannerPosX, 0, 100, 50);
+  const posY = clampInt(pc && pc.bannerPosY, 0, 100, 50);
+  const scale = Number((zoom / 100).toFixed(3));
+  return `object-position:${posX}% ${posY}%;transform:scale(${scale});transform-origin:${posX}% ${posY}%;`;
+}
+
 function normalizeCustomization(raw) {
   const obj = raw && typeof raw === 'object' ? raw : {};
   const bannerUrl = typeof obj.bannerUrl === 'string' && SAFE_BANNER_URL_RE.test(obj.bannerUrl) ? obj.bannerUrl : '';
@@ -121,6 +145,9 @@ function normalizeCustomization(raw) {
     bannerUrl,
     bannerPublicId: bannerUrl ? cleanText(obj.bannerPublicId, 200) : '',
     bannerColor: typeof obj.bannerColor === 'string' && HEX_COLOR_RE.test(obj.bannerColor) ? obj.bannerColor.toLowerCase() : '',
+    bannerZoom: clampInt(obj.bannerZoom, 100, 250, 100),
+    bannerPosX: clampInt(obj.bannerPosX, 0, 100, 50),
+    bannerPosY: clampInt(obj.bannerPosY, 0, 100, 50),
     themePrimary: typeof obj.themePrimary === 'string' && HEX_COLOR_RE.test(obj.themePrimary) ? obj.themePrimary.toLowerCase() : '',
     themeAccent: typeof obj.themeAccent === 'string' && HEX_COLOR_RE.test(obj.themeAccent) ? obj.themeAccent.toLowerCase() : '',
     avatarDecoration: pickEnum(obj.avatarDecoration, AVATAR_DECORATIONS, 'none'),
@@ -164,6 +191,12 @@ function sanitizeProfileCustomization(input, { cloudName = '' } = {}) {
 
   const bCol = checkHex(input.bannerColor, 'Afiş rengi');
   if (!bCol.ok) return bCol;
+  const bZoom = parseBoundedInt(input.bannerZoom, 100, 250, 100, 'Afiş yakınlaştırma');
+  if (!bZoom.ok) return bZoom;
+  const bPosX = parseBoundedInt(input.bannerPosX, 0, 100, 50, 'Afiş yatay konumu');
+  if (!bPosX.ok) return bPosX;
+  const bPosY = parseBoundedInt(input.bannerPosY, 0, 100, 50, 'Afiş dikey konumu');
+  if (!bPosY.ok) return bPosY;
   const tPri = checkHex(input.themePrimary, 'Ana tema rengi');
   if (!tPri.ok) return tPri;
   const tAcc = checkHex(input.themeAccent, 'Vurgu tema rengi');
@@ -177,6 +210,9 @@ function sanitizeProfileCustomization(input, { cloudName = '' } = {}) {
       bannerUrl,
       bannerPublicId,
       bannerColor: bCol.value,
+      bannerZoom: bZoom.value,
+      bannerPosX: bPosX.value,
+      bannerPosY: bPosY.value,
       themePrimary: tPri.value,
       themeAccent: tAcc.value,
       avatarDecoration: pickEnum(input.avatarDecoration, AVATAR_DECORATIONS, 'none'),
@@ -216,4 +252,6 @@ module.exports = {
   sanitizeProfileCustomization,
   normalizeCustomization,
   statusLabelFor,
+  bannerImgStyle,
+  clampInt,
 };
