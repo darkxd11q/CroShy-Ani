@@ -142,7 +142,7 @@ const RELEASES = [
   {
     id: '2026-12-v2.0',
     title: 'v2.0 DEV GÜNCELLEME YAYINDA',
-    subtitle: 'Profil Stüdyosu, Anlıklar & Öne Çıkanlar, Hover Kartları, Herkese Açık Koleksiyonlar, Fotoğraf Etiketleme, Renk Filtreleri, Zamanlanmış Paylaşım ve çok daha fazlası.',
+    subtitle: 'Profil Stüdyosu, tek çatı profil kaydetme, Anlıklar & Öne Çıkanlar, Hover Kartları, hızlı sesli yorum, Passkey, zamanlanmış paylaşım ve çok daha fazlası.',
     slides: [
       {
         id: 'anlik-stories', short: 'Anlıklar', icon: 'zap', emoji: '✦', aura: 'spark', particles: ['✦', '·', '○', '◇'],
@@ -156,50 +156,50 @@ const RELEASES = [
       },
       {
         id: 'sosyal-kart', short: 'Sosyal & Ses', icon: 'users', emoji: '◈', aura: 'chat', particles: ['◈', '·', '○', '✦'],
-        title: 'HOVER PROFİL KARTI, SESLİ YORUM & CANLI YAZIYOR',
-        text: 'Kullanıcı linklerinin üzerine geldiğinde açılan mini profil kartından tek tıkla takip et. Artık anılara 15 saniyeye kadar kısa sesli yorum bırakabilir ve biri yorum yazarken canlı "yorum yazıyor…" göstergesini görebilirsin.',
+        title: 'HOVER PROFİL KARTI, HIZLI SESLİ YORUM & CANLI YAZIYOR',
+        text: 'Kullanıcı linklerinin üzerine geldiğinde açılan mini profil kartından tek tıkla takip et. Düşük gecikmeli 15 saniyelik sesli yorum kaydı ve canlı "yorum yazıyor…" göstergesi sohbeti canlandırır.',
         bullets: [
-          'Kısa sesli yorumlar (15 sn): mikrofon kaydı, önizleme ve tek aktif oynatıcı',
+          'Hızlı sesli yorumlar (15 sn): anında başlayan mikrofon kaydı, önizleme ve tek aktif oynatıcı',
           'Canlı "yorum yazıyor…" göstergesi ve masaüstünde 350ms hover mini profil kartı',
           'Ortak gönderi (Collab) daveti ve canlı akış / bildirim sayacı senkronizasyonu',
         ],
       },
       {
         id: 'profil-studyo', short: 'Profil Stüdyosu', icon: 'palette', emoji: '◇', aura: 'bookmark', particles: ['◇', '✦', '·', '○'],
-        title: 'PROFİL STÜDYOSU & HERKESE AÇIK KOLEKSİYONLAR',
-        text: 'Afiş (görsel/GIF/renk), 8 avatar dekorasyonu, 6 profil efekti, 7 isim plakası, çift renkli özel tema, yazı tipleri ve özel durumunla profilini özelleştir. Artık koleksiyonlarını herkese açıp /c/ linkiyle paylaşabilirsin.',
+        title: 'PROFİL STÜDYOSU, TEK ÇATI KAYIT & KOLEKSİYONLAR',
+        text: 'Sabit canlı önizleme, dinamik kategori kaydırma/vurgulama ve kendi profil kartında anında görünümle afiş, avatar dekorasyonu, isim plakası, efekt ve temanı tasarla. Bio, isim rengi ve stüdyo değişikliklerini tek çubuktan kaydet; çıkmadan önce kaydedilmemiş değişiklik uyarısı seni korur.',
         bullets: [
-          'Özel profil afişi, çift renkli tema paletleri, 5 kart çerçevesi, dekorasyon ve isim plakaları',
-          'Discord/Twitch/Kick/Instagram rozetleri ve Spotify & YouTube Favori Şarkı kartı',
-          'Herkese açık koleksiyonlar (/c/:id) ve profilde Koleksiyonlar sekmesi',
+          'Tek çatı profil kaydetme çubuğu, çıkış onay uyarısı ve kendi profil kartında anında canlı yansıma',
+          'Sabit canlı önizleme, kategori atlama/vurgulama, geniş profil düzeni ve Anılarım yanında Taslaklarım sekmesi',
+          'Herkese açık koleksiyonlar (/c/:id), Discord/Twitch/Kick/Instagram rozetleri ve Favori Şarkı kartı',
         ],
       },
       {
-        id: 'arama-etiket', short: 'Ara & Etiket', icon: 'search', emoji: '⌕', aura: 'search', particles: ['⌕', '·', '◇', '○'],
-        title: 'ANLIK ARAMA, ÖZEL #ETİKET SAYFALARI & BENZER ANILAR',
-        text: 'Sol üstte marka başlığının hemen altında kalıcı arama çubuğu ve Ctrl+K komut paletiyle aradığın her şeye anında ulaş. #Etiket bağlantıları artık kendine özel 3 sütunlu etiket sayfalarını açıyor; anı sayfalarının altında ise ilgili anılar listeleniyor.',
+        id: 'arama-etiket', short: 'Ara & Arayüz', icon: 'search', emoji: '⌕', aura: 'search', particles: ['⌕', '·', '◇', '○'],
+        title: 'ANLIK ARAMA, #ETİKET SAYFALARI & ARAYÜZ İYİLEŞTİRMELERİ',
+        text: 'Hizalanmış Ctrl+K arama çubuğu ve komut paletiyle her şeye anında ulaş. #Etiket sayfaları, Benzer Anılar, açılır Bağlantılar alt menüleri ve akıcı buton geçişleriyle gezinti artık çok daha pürüzsüz.',
         bullets: [
           'Kalıcı canlı arama (kullanıcı, etiket, görselli anı önizlemesi), son aramalar ve Ctrl+K komut paleti',
           'Özel /tag/:tag sayfaları (En Yeni / En Çok Beğenilen, 3 sütunlu ızgara) ve anı altında Benzer Anılar bölümü',
-          'Sağ üstte ••• hızlı erişim menüsü (Rastgele Anı & Liderler) ve sadeleştirilmiş üst bar',
+          'Sağ üstte ••• hızlı erişim menüsü, açılır YouTube/Instagram bağlantıları ve canlı arayüz/hizalama iyileştirmeleri',
         ],
       },
       {
         id: 'yukleme-studyo', short: 'Yükleme', icon: 'clipboard', emoji: '⊞', aura: 'draft', particles: ['⊞', '·', '◇', '✦'],
-        title: 'RENK FİLTRELERİ, ODAK NOKTASI, ETİKETLEME & ZAMANLAMA',
-        text: 'Yüklerken fotoğraflarına 6 hazır renk filtresi uygula, odak noktasını seç, üzerine tıklayarak kişi etiketle ve istersen 30 güne kadar ileri bir tarihte yayınlanmasını zamanla.',
+        title: 'RENK FİLTRELERİ, GENİŞ ODAK SEÇİCİ & ZAMANLAMA',
+        text: 'Yüklerken fotoğraflarına 6 hazır renk filtresi uygula, geniş sahnede tıklayıp sürükleyerek odak noktasını seç, üzerine tıklayarak kişi etiketle ve 30 güne kadar ileri tarihte yayınlanmasını zamanla.',
         bullets: [
           'Yükleme öncesi 6 Canvas renk filtresi (Doğal, Sıcak, Retro, Siyah-Beyaz, Neon, Film)',
-          'Görsel odak noktası (focal point) seçici ve fotoğraf üzerinde en fazla 5 kişi etiketleme',
-          'Zamanlanmış paylaşım, alt metni desteği, Ctrl+V yapıştırma ve otomatik form kurtarma',
+          'Geniş önizlemede görsel odak noktası seçici ve fotoğraf üzerinde en fazla 5 kişi etiketleme',
+          'Güvenli zamanlanmış paylaşım (yayın saatine kadar tam gizlilik), alt metni desteği ve Ctrl+V yapıştırma',
         ],
       },
       {
         id: 'oturum-tasarruf', short: 'Güvenlik & Yedek', icon: 'video', emoji: '▶', aura: 'bell', particles: ['▶', '·', '○', '◇'],
-        title: 'PASSKEY, ARŞİVLEME, .ZİP YEDEK & VERİ TASARRUFU',
-        text: 'Face ID / Touch ID / Windows Hello ile şifresiz Passkey girişi yap, anılarını silmeden arşivle, tüm anılarını tek tıkla .zip olarak yedekle ve açık cihaz oturumlarını profilinden yönet.',
+        title: 'PASSKEY, TEKİL CİHAZ KAPATMA, ARŞİV & .ZİP YEDEK',
+        text: 'Face ID / Touch ID / Windows Hello ile şifresiz Passkey girişi yap, açık cihazlarını tek tek veya topluca kapat, anılarını silmeden arşivle ve tek tıkla .zip olarak yedekle.',
         bullets: [
-          'Passkey (WebAuthn) ile şifresiz giriş + aktif oturumlar ve diğer cihazları kapatma',
+          'Passkey (WebAuthn) ile şifresiz giriş + aktif oturumlar ve cihazları tek tek kapatma',
           'Anı arşivleme (silmeden gizleme, profilde Arşivlenenler sekmesi) ve tek tıkla .zip anı yedeği',
           'Veri Tasarrufu Modu, profil fotoğraflı üst bar ve kusursuz video sığma iyileştirmesi',
         ],
