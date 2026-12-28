@@ -55,15 +55,17 @@
     });
   }
 
-  // ---- Kendi profilim: "Anılarım" / "Beğendiklerim" sekmeleri ----
+  // ---- Kendi profilim: "Anılarım" / "Beğendiklerim" / "Taslaklarım" / "Arşivlenenler" sekmeleri ----
   const tabBtns = document.querySelectorAll('[data-profile-tab]');
   if (tabBtns.length > 0) {
     const panels = {
       mine: document.getElementById('profileTabMine'),
       liked: document.getElementById('profileTabLiked'),
+      drafts: document.getElementById('profileTabDrafts'),
       archived: document.getElementById('profileTabArchived'),
     };
     const activateTab = (name) => {
+      if (!panels[name]) return;
       tabBtns.forEach((b) => {
         const active = b.dataset.profileTab === name;
         b.classList.toggle('active', active);
@@ -74,8 +76,25 @@
       });
     };
     tabBtns.forEach((b) => b.addEventListener('click', () => activateTab(b.dataset.profileTab)));
-    if (location.hash === '#begendiklerim') activateTab('liked');
-    else if (location.hash === '#arsiv') activateTab('archived');
+    const openFromHash = () => {
+      const h = location.hash;
+      const animAcc = document.getElementById('acc-animlar');
+      if (h === '#begendiklerim') {
+        if (animAcc) animAcc.open = true;
+        activateTab('liked');
+      } else if (h === '#taslaklar' || h === '#acc-taslaklar') {
+        if (animAcc) {
+          animAcc.open = true;
+          animAcc.scrollIntoView({ block: 'start' });
+        }
+        activateTab('drafts');
+      } else if (h === '#arsiv') {
+        if (animAcc) animAcc.open = true;
+        activateTab('archived');
+      }
+    };
+    openFromHash();
+    window.addEventListener('hashchange', openFromHash);
   }
 
   // ---- Kendi profilim: Arşivden çıkar düğmesi ----

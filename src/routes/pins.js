@@ -7,8 +7,8 @@ app.post(
   requireUserApi,
   asyncRoute(async (req, res) => {
     const item = await db.getItemById(String(req.body.itemId || ''));
-    if (!item || item.userId !== req.session.userId || item.status !== 'approved' || item.deletedAt) {
-      return res.status(400).json({ error: 'Yalnızca kendi onaylı anılarını sabitleyebilirsin.' });
+    if (!item || item.userId !== req.session.userId || !db.isPubliclyVisible(item)) {
+      return res.status(400).json({ error: 'Yalnızca kendi onaylı ve yayındaki anılarını sabitleyebilirsin.' });
     }
     await users.setPinnedItem(req.session.userId, item.id);
     res.json({ ok: true, pinnedItemId: item.id });

@@ -69,7 +69,8 @@ test('1. Anı arşivleme: db.isArchived, snapshot filtresi, /profile 5 akordeon 
 
   const profileEjs = read('views/profile.ejs');
   const accCount = (profileEjs.match(/<details class="acc"/g) || []).length;
-  assert.equal(accCount, 5, 'profile.ejs tam olarak 5 <details class="acc"> içermeli');
+  assert.equal(accCount, 4, 'profile.ejs 4 <details class="acc"> içermeli (Taslaklarım sekmeye taşındı)');
+  assert.ok(profileEjs.includes('data-profile-tab="drafts"') && profileEjs.includes('id="profileTabDrafts"'));
   assert.ok(profileEjs.includes('data-profile-tab="archived"') && profileEjs.includes('id="profileTabArchived"'));
   assert.ok(profileEjs.includes('id="passkeysList"') && profileEjs.includes('id="addPasskeyBtn"'));
   assert.ok(profileEjs.includes('id="exportMemoriesZipBtn"'));

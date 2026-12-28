@@ -35,13 +35,21 @@
           </svg>
         </button>
         <div class="social-menu">
-          <a href="https://youtube.com/CroShy" target="_blank" rel="noopener" class="social-menu-item">
-            <svg class="social-icon" viewBox="0 0 28 28" xmlns="http://www.w3.org/2000/svg">
-              <rect width="28" height="28" rx="7" fill="#FF0000"/>
-              <path d="M11.5 9.4L19.6 14L11.5 18.6V9.4Z" fill="white"/>
-            </svg>
-            YouTube
-          </a>
+          <div class="social-group" data-social-group="youtube">
+            <button type="button" class="social-menu-item social-group-toggle" aria-expanded="false">
+              <svg class="social-icon" viewBox="0 0 28 28" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                <rect width="28" height="28" rx="7" fill="#FF0000"/>
+                <path d="M11.5 9.4L19.6 14L11.5 18.6V9.4Z" fill="white"/>
+              </svg>
+              <span class="social-group-label">YouTube</span>
+              <svg class="social-chevron" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+            <div class="social-submenu" hidden>
+              <a href="https://youtube.com/CroShy" target="_blank" rel="noopener" class="social-menu-item social-sub-item">CroShy (Ana Kanal)</a>
+              <a href="https://www.youtube.com/@croshy2" target="_blank" rel="noopener" class="social-menu-item social-sub-item">CroShy 2</a>
+              <a href="https://www.youtube.com/@croshyy" target="_blank" rel="noopener" class="social-menu-item social-sub-item">CroShy Kesitleri</a>
+            </div>
+          </div>
           <a href="https://discord.gg/Vp8JcCynZF" target="_blank" rel="noopener" class="social-menu-item">
             <img class="social-icon" src="/img/social-discord.png" alt="" />
             Discord
@@ -54,26 +62,23 @@
             <img class="social-icon" src="/img/social-twitch.png" alt="" />
             Twitch
           </a>
-          <a href="https://www.instagram.com/croshymc/" target="_blank" rel="noopener" class="social-menu-item">
-            <svg class="social-icon" viewBox="0 0 28 28" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-              <defs><linearGradient id="ig-grad-1" x1="0" y1="28" x2="28" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#feda75"/><stop offset="25%" stop-color="#fa7e1e"/><stop offset="55%" stop-color="#d62976"/><stop offset="80%" stop-color="#962fbf"/><stop offset="100%" stop-color="#4f5bd5"/></linearGradient></defs>
-              <rect width="28" height="28" rx="7" fill="url(#ig-grad-1)"/>
-              <rect x="6.5" y="6.5" width="15" height="15" rx="4.2" fill="none" stroke="white" stroke-width="1.8"/>
-              <circle cx="14" cy="14" r="3.6" fill="none" stroke="white" stroke-width="1.8"/>
-              <circle cx="18.3" cy="9.7" r="1.1" fill="white"/>
-            </svg>
-            Instagram (@croshymc)
-          </a>
-          <a href="https://www.instagram.com/crofasulye/" target="_blank" rel="noopener" class="social-menu-item">
-            <svg class="social-icon" viewBox="0 0 28 28" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-              <defs><linearGradient id="ig-grad-2" x1="0" y1="28" x2="28" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#feda75"/><stop offset="25%" stop-color="#fa7e1e"/><stop offset="55%" stop-color="#d62976"/><stop offset="80%" stop-color="#962fbf"/><stop offset="100%" stop-color="#4f5bd5"/></linearGradient></defs>
-              <rect width="28" height="28" rx="7" fill="url(#ig-grad-2)"/>
-              <rect x="6.5" y="6.5" width="15" height="15" rx="4.2" fill="none" stroke="white" stroke-width="1.8"/>
-              <circle cx="14" cy="14" r="3.6" fill="none" stroke="white" stroke-width="1.8"/>
-              <circle cx="18.3" cy="9.7" r="1.1" fill="white"/>
-            </svg>
-            Instagram (@crofasulye)
-          </a>
+          <div class="social-group" data-social-group="instagram">
+            <button type="button" class="social-menu-item social-group-toggle" aria-expanded="false">
+              <svg class="social-icon" viewBox="0 0 28 28" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                <defs><linearGradient id="ig-grad-1" x1="0" y1="28" x2="28" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#feda75"/><stop offset="25%" stop-color="#fa7e1e"/><stop offset="55%" stop-color="#d62976"/><stop offset="80%" stop-color="#962fbf"/><stop offset="100%" stop-color="#4f5bd5"/></linearGradient></defs>
+                <rect width="28" height="28" rx="7" fill="url(#ig-grad-1)"/>
+                <rect x="6.5" y="6.5" width="15" height="15" rx="4.2" fill="none" stroke="white" stroke-width="1.8"/>
+                <circle cx="14" cy="14" r="3.6" fill="none" stroke="white" stroke-width="1.8"/>
+                <circle cx="18.3" cy="9.7" r="1.1" fill="white"/>
+              </svg>
+              <span class="social-group-label">Instagram</span>
+              <svg class="social-chevron" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+            <div class="social-submenu" hidden>
+              <a href="https://www.instagram.com/croshymc/" target="_blank" rel="noopener" class="social-menu-item social-sub-item">Instagram (@croshymc)</a>
+              <a href="https://www.instagram.com/crofasulye/" target="_blank" rel="noopener" class="social-menu-item social-sub-item">Instagram (@crofasulye)</a>
+            </div>
+          </div>
           <a href="https://bynogame.com/destekle/croshy" target="_blank" rel="noopener" class="social-menu-item">
             <svg class="social-icon" viewBox="0 0 28 28" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
               <rect width="28" height="28" rx="7" fill="#1f1a33" stroke="rgba(255,255,255,0.16)" stroke-width="1"/>

@@ -4,8 +4,18 @@ const { app, asyncRoute, requireUserApi, requireUserPage, createRateLimiter, ROO
 const path = require('path');
 const collections = require('../../collections');
 const blocks = require('../../blocks');
-const { users } = core;
+const { users, db } = core;
 const { getSnapshot } = require('../snapshot');
+
+async function assertPublicItem(itemId) {
+  const item = await db.getItemById(String(itemId || ''));
+  if (!item || !db.isPubliclyVisible(item)) {
+    const err = new Error('Anı bulunamadı.');
+    err.status = 404;
+    throw err;
+  }
+  return item;
+}
 
 const limiter = createRateLimiter({ name: 'collectionsLimiter', windowMs: 10 * 60 * 1000, max: 200, message: 'Çok hızlı işlem yapıyorsun. Biraz bekle.' });
 
@@ -43,6 +53,7 @@ app.post(
   requireUserApi,
   limiter,
   api(async (req, res) => {
+    if (req.body.itemId) await assertPublicItem(req.body.itemId);
     const c = await collections.create(req.session.userId, req.body.name);
     if (req.body.itemId) await collections.addItem(req.session.userId, c.id, String(req.body.itemId));
     res.json({ ok: true, collection: { id: c.id, name: c.name, hasItem: !!req.body.itemId } });
@@ -58,7 +69,9 @@ app.post('/api/collections/:id/delete', requireUserApi, limiter, api(async (req,
   res.json({ ok: true });
 }));
 app.post('/api/collections/:id/toggle', requireUserApi, limiter, api(async (req, res) => {
-  const r = await collections.toggleItem(req.session.userId, Number(req.params.id), String(req.body.itemId || ''));
+  const itemId = String(req.body.itemId || '');
+  await assertPublicItem(itemId);
+  const r = await collections.toggleItem(req.session.userId, Number(req.params.id), itemId);
   res.json({ ok: true, ...r });
 }));
 app.post('/api/collections/:id/items/:itemId/remove', requireUserApi, limiter, api(async (req, res) => {
@@ -74,6 +87,7 @@ app.post('/api/collections/:id/visibility', requireUserApi, limiter, api(async (
 
 // Hızlı kaydet: ilk tıkta "Favoriler" listesi otomatik oluşturulur
 app.post('/api/memory/:id/quick-save', requireUserApi, limiter, api(async (req, res) => {
+  await assertPublicItem(req.params.id);
   const def = await collections.ensureDefault(req.session.userId);
   await collections.addItem(req.session.userId, def.id, String(req.params.id));
   res.json({ ok: true, collection: def });

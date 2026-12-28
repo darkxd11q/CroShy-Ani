@@ -39,13 +39,21 @@
           </svg>
         </button>
         <div class="social-menu">
-          <a href="https://youtube.com/CroShy" target="_blank" rel="noopener" class="social-menu-item">
-            <svg class="social-icon" viewBox="0 0 28 28" xmlns="http://www.w3.org/2000/svg">
-              <rect width="28" height="28" rx="7" fill="#FF0000"/>
-              <path d="M11.5 9.4L19.6 14L11.5 18.6V9.4Z" fill="white"/>
-            </svg>
-            YouTube
-          </a>
+          <div class="social-group" data-social-group="youtube">
+            <button type="button" class="social-menu-item social-group-toggle" aria-expanded="false">
+              <svg class="social-icon" viewBox="0 0 28 28" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                <rect width="28" height="28" rx="7" fill="#FF0000"/>
+                <path d="M11.5 9.4L19.6 14L11.5 18.6V9.4Z" fill="white"/>
+              </svg>
+              <span class="social-group-label">YouTube</span>
+              <svg class="social-chevron" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+            <div class="social-submenu" hidden>
+              <a href="https://youtube.com/CroShy" target="_blank" rel="noopener" class="social-menu-item social-sub-item">CroShy (Ana Kanal)</a>
+              <a href="https://www.youtube.com/@croshy2" target="_blank" rel="noopener" class="social-menu-item social-sub-item">CroShy 2</a>
+              <a href="https://www.youtube.com/@croshyy" target="_blank" rel="noopener" class="social-menu-item social-sub-item">CroShy Kesitleri</a>
+            </div>
+          </div>
           <a href="https://discord.gg/Vp8JcCynZF" target="_blank" rel="noopener" class="social-menu-item">
             <img class="social-icon" src="/img/social-discord.png" alt="" />
             Discord
@@ -58,26 +66,23 @@
             <img class="social-icon" src="/img/social-twitch.png" alt="" />
             Twitch
           </a>
-          <a href="https://www.instagram.com/croshymc/" target="_blank" rel="noopener" class="social-menu-item">
-            <svg class="social-icon" viewBox="0 0 28 28" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-              <defs><linearGradient id="ig-grad-1" x1="0" y1="28" x2="28" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#feda75"/><stop offset="25%" stop-color="#fa7e1e"/><stop offset="55%" stop-color="#d62976"/><stop offset="80%" stop-color="#962fbf"/><stop offset="100%" stop-color="#4f5bd5"/></linearGradient></defs>
-              <rect width="28" height="28" rx="7" fill="url(#ig-grad-1)"/>
-              <rect x="6.5" y="6.5" width="15" height="15" rx="4.2" fill="none" stroke="white" stroke-width="1.8"/>
-              <circle cx="14" cy="14" r="3.6" fill="none" stroke="white" stroke-width="1.8"/>
-              <circle cx="18.3" cy="9.7" r="1.1" fill="white"/>
-            </svg>
-            Instagram (@croshymc)
-          </a>
-          <a href="https://www.instagram.com/crofasulye/" target="_blank" rel="noopener" class="social-menu-item">
-            <svg class="social-icon" viewBox="0 0 28 28" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-              <defs><linearGradient id="ig-grad-2" x1="0" y1="28" x2="28" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#feda75"/><stop offset="25%" stop-color="#fa7e1e"/><stop offset="55%" stop-color="#d62976"/><stop offset="80%" stop-color="#962fbf"/><stop offset="100%" stop-color="#4f5bd5"/></linearGradient></defs>
-              <rect width="28" height="28" rx="7" fill="url(#ig-grad-2)"/>
-              <rect x="6.5" y="6.5" width="15" height="15" rx="4.2" fill="none" stroke="white" stroke-width="1.8"/>
-              <circle cx="14" cy="14" r="3.6" fill="none" stroke="white" stroke-width="1.8"/>
-              <circle cx="18.3" cy="9.7" r="1.1" fill="white"/>
-            </svg>
-            Instagram (@crofasulye)
-          </a>
+          <div class="social-group" data-social-group="instagram">
+            <button type="button" class="social-menu-item social-group-toggle" aria-expanded="false">
+              <svg class="social-icon" viewBox="0 0 28 28" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                <defs><linearGradient id="ig-grad-1" x1="0" y1="28" x2="28" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#feda75"/><stop offset="25%" stop-color="#fa7e1e"/><stop offset="55%" stop-color="#d62976"/><stop offset="80%" stop-color="#962fbf"/><stop offset="100%" stop-color="#4f5bd5"/></linearGradient></defs>
+                <rect width="28" height="28" rx="7" fill="url(#ig-grad-1)"/>
+                <rect x="6.5" y="6.5" width="15" height="15" rx="4.2" fill="none" stroke="white" stroke-width="1.8"/>
+                <circle cx="14" cy="14" r="3.6" fill="none" stroke="white" stroke-width="1.8"/>
+                <circle cx="18.3" cy="9.7" r="1.1" fill="white"/>
+              </svg>
+              <span class="social-group-label">Instagram</span>
+              <svg class="social-chevron" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+            <div class="social-submenu" hidden>
+              <a href="https://www.instagram.com/croshymc/" target="_blank" rel="noopener" class="social-menu-item social-sub-item">Instagram (@croshymc)</a>
+              <a href="https://www.instagram.com/crofasulye/" target="_blank" rel="noopener" class="social-menu-item social-sub-item">Instagram (@crofasulye)</a>
+            </div>
+          </div>
           <a href="https://bynogame.com/destekle/croshy" target="_blank" rel="noopener" class="social-menu-item">
             <svg class="social-icon" viewBox="0 0 28 28" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
               <rect width="28" height="28" rx="7" fill="#1f1a33" stroke="rgba(255,255,255,0.16)" stroke-width="1"/>
@@ -90,7 +95,35 @@
     </nav>
   </header>
 
-  <div class="upload-wrap" style="max-width: 720px;">
+  <%
+    var _pc = locals.profileCustomization || {
+      displayName: '', pronouns: '', bannerUrl: '', bannerPublicId: '', bannerColor: '',
+      themePrimary: '', themeAccent: '', avatarDecoration: 'none', profileEffect: 'none',
+      nameplate: 'none', cardFrame: 'none', nameFont: 'default', nameEffect: 'none',
+      statusState: 'none', statusText: '',
+    };
+    var _cat = locals.PROFILE_STUDIO_CATALOG || {
+      decorations: [{ id: 'none', label: 'Yok' }],
+      effects: [{ id: 'none', label: 'Yok' }],
+      nameplates: [{ id: 'none', label: 'Yok' }],
+      frames: [{ id: 'none', label: 'Standart' }],
+      fonts: [{ id: 'default', label: 'Varsayılan' }],
+      nameEffects: [{ id: 'none', label: 'Yok' }],
+      statuses: [{ id: 'none', label: 'Gizli' }],
+      themePresets: [],
+    };
+    var _stLbl = typeof locals.statusLabelFor === 'function' ? locals.statusLabelFor(_pc.statusState) : '';
+    var _effectiveStatus = _pc.statusText || _stLbl;
+    var _hasCustomTheme = !!(_pc.themePrimary || _pc.themeAccent);
+    var _cardStyle = (_pc.themePrimary ? '--pc-primary:' + _pc.themePrimary + ';' : '') + (_pc.themeAccent ? '--pc-accent:' + _pc.themeAccent + ';' : '');
+    var _bannerBg = _pc.bannerColor
+      ? 'background:' + _pc.bannerColor + ';'
+      : _hasCustomTheme
+        ? 'background:linear-gradient(125deg,' + (_pc.themePrimary || '#18142c') + ',' + (_pc.themeAccent || '#7c3aed') + ');'
+        : '';
+    var _showBanner = !!(_pc.bannerUrl || _bannerBg || _pc.profileEffect !== 'none');
+  %>
+  <div class="upload-wrap profile-page-wrap">
     <% if (error) { %>
       <div class="login-error" style="margin: 14px 0;"><%= error %></div>
     <% } %>
@@ -98,16 +131,30 @@
       <div class="status-msg show ok" style="margin: 14px 0;"><%= success %></div>
     <% } %>
 
-    <div class="upload-card" style="margin: 18px 0 20px;">
+    <div class="upload-card profile-custom-card <%= _hasCustomTheme ? 'has-custom-theme' : '' %>" id="ownProfileCard" data-effect="<%= _pc.profileEffect %>" data-frame="<%= _pc.cardFrame %>" style="margin: 18px 0 20px; <%= _cardStyle %>">
+      <div class="profile-effect-layer" aria-hidden="true"></div>
+      <div class="profile-banner" id="ownProfileBanner" style="<%= _pc.bannerUrl ? '' : _bannerBg %>" <%= _showBanner ? '' : 'hidden' %>>
+        <% if (_pc.bannerUrl) { %><img src="<%= _pc.bannerUrl %>" alt="" /><% } %>
+      </div>
+      <div class="profile-custom-body">
       <div class="profile-eyebrow-wrap"><span class="eyebrow">Hesabım</span></div>
       <div class="profile-hero">
-        <div class="avatar-wrap">
+        <div class="avatar-wrap avatar-deco-wrap" id="ownProfileDeco" data-deco="<%= _pc.avatarDecoration %>">
           <div class="profile-avatar <%= badges.includes('special') ? 'avatar-special' : (badges.includes('plus') ? 'avatar-plus' : '') %>" id="profileAvatar"><% if (locals.avatarUrl) { %><img src="<%= avatarUrl %>" alt="" /><% } else { %><%= username.charAt(0).toUpperCase() %><% } %></div>
+          <span class="status-dot" id="ownProfileStatusDot" data-status="<%= _pc.statusState %>" title="<%= _stLbl %>" <%= (_pc.statusState && _pc.statusState !== 'none') ? '' : 'hidden' %>></span>
           <button type="button" class="avatar-edit-btn" id="avatarEditBtn" data-avatar-open aria-label="Profil fotoğrafını değiştir"><svg class="ui-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2z"/><circle cx="12" cy="14" r="3.5"/></svg></button>
         </div>
         <div class="profile-identity">
           <div class="profile-name-row">
-            <span class="profile-name"><%- renderName(username, locals.nameStyle) %></span>
+            <span class="nameplate-wrap" id="ownProfileNameplate" data-nameplate="<%= _pc.nameplate %>">
+              <span class="profile-name custom-display-name" id="ownProfileName" data-font="<%= _pc.nameFont %>" data-neffect="<%= _pc.nameEffect %>" data-rendered-username="<%- encodeURIComponent(renderName(username, locals.nameStyle)) %>"><% if (_pc.displayName) { %><%= _pc.displayName %><% } else { %><%- renderName(username, locals.nameStyle) %><% } %></span>
+            </span>
+            <span class="custom-handle" id="ownProfileHandle" <%= _pc.displayName ? '' : 'hidden' %>>@<%= username %></span>
+            <span class="profile-pronouns" id="ownProfilePronouns" <%= _pc.pronouns ? '' : 'hidden' %>><%= _pc.pronouns %></span>
+          </div>
+          <div class="profile-status-pill" id="ownProfileStatusPill" <%= _effectiveStatus ? '' : 'hidden' %>>
+            <% if (_pc.statusState && _pc.statusState !== 'none') { %><span class="status-mini-dot" data-status="<%= _pc.statusState %>"></span><% } %>
+            <span><%= _effectiveStatus %></span>
           </div>
           <% if (badges && badges.length > 0) { %>
             <div class="badge-row">
@@ -130,12 +177,11 @@
         </div>
       </div>
 
-      <form method="POST" action="/profile/update-bio" style="margin-top: 18px;">
+      <form method="POST" action="/profile/update-bio" id="bioForm" data-unified-form="bio" style="margin-top: 18px;">
         <div class="field" style="margin:0;">
           <label for="bio">Hakkımda (herkese açık profilinde görünür)</label>
           <textarea id="bio" name="bio" maxlength="160" placeholder="Kendinle ilgili birkaç kelime…" style="min-height:60px;"><%= bio %></textarea>
         </div>
-        <button type="submit" class="btn small" style="margin-top:10px;">Kaydet</button>
       </form>
 
       <div class="profile-stats-grid" style="margin-top: 20px;">
@@ -174,6 +220,7 @@
           </div>
         </div>
       <% } %>
+      </div>
     </div>
 
     <% if (locals.premium) { %>
@@ -222,11 +269,12 @@
       };
     %>
     <details class="acc" id="acc-animlar" open>
-      <summary class="acc-summary"><span><svg class="ui-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="9" r="1.5"/><path d="m21 16-5-5-8 9"/></svg> Anılarım &amp; Beğendiklerim</span><span class="acc-hint">Gönderdiklerin ve beğendiğin anılar</span></summary>
+      <summary class="acc-summary"><span><svg class="ui-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="9" r="1.5"/><path d="m21 16-5-5-8 9"/></svg> Anılarım, Beğendiklerim &amp; Taslaklarım</span><span class="acc-hint">Gönderdiklerin, beğendiklerin, taslakların ve arşivin</span></summary>
       <div class="acc-body">
         <div class="profile-tabs" role="tablist" aria-label="Anı sekmeleri">
           <button type="button" class="profile-tab active" role="tab" aria-selected="true" data-profile-tab="mine"><svg class="ui-ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="9" r="1.5"/><path d="m21 16-5-5-8 9"/></svg> Anılarım (<%= items.length %>)</button>
           <button type="button" class="profile-tab" role="tab" aria-selected="false" data-profile-tab="liked"><svg class="ui-ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 20.4s-7.2-4.5-9.6-9.1C.8 8.1 2.7 4.8 6.1 4.8c2 0 3.4 1 4.1 2.2.7-1.2 2.1-2.2 4.1-2.2 3.4 0 5.3 3.3 3.7 6.5-2.4 4.6-9.6 9.1-9.6 9.1z"/></svg> Beğendiklerim (<%= likedItems.length %>)</button>
+          <button type="button" class="profile-tab" role="tab" aria-selected="false" data-profile-tab="drafts"><svg class="ui-ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h6"/></svg> Taslaklarım <span id="draftCount"></span></button>
           <button type="button" class="profile-tab" role="tab" aria-selected="false" data-profile-tab="archived"><svg class="ui-ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="2" y="4" width="20" height="5" rx="1"/><path d="M4 9v9a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9"/><path d="M10 13h4"/></svg> Arşivlenenler (<span id="archivedTabCount"><%= archivedItems.length %></span>)</button>
         </div>
 
@@ -284,6 +332,12 @@
             </div>
           <% } %>
         </div>
+        <div id="profileTabDrafts" role="tabpanel" hidden>
+          <p class="profile-section-sub">Henüz yayınlamadığın anılar burada bekler (en fazla 10; 30 gün sonra silinir). Bir taslağı paylaşmak günlük hakkından düşer — hakkın dolmuşsa yarın paylaşabilirsin.</p>
+          <div id="draftList" class="draft-list" aria-live="polite"></div>
+          <a class="btn small" href="/upload" style="margin-top:10px;">+ Yeni anı / taslak</a>
+        </div>
+
         <div id="profileTabArchived" role="tabpanel" hidden>
           <% if (archivedItems.length === 0) { %>
             <div class="empty-state">Arşivlediğin bir anı yok. Anı sayfasındaki ••• menüsünden silmeden gizleyebilirsin.</div>
@@ -320,33 +374,6 @@
       </div>
     </details>
 
-    <details class="acc" id="acc-taslaklar">
-      <summary class="acc-summary"><span><svg class="ui-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h6"/></svg> Taslaklarım <span id="draftCount"></span></span><span class="acc-hint">Kaydet, sonra paylaş</span></summary>
-      <div class="acc-body">
-        <p class="profile-section-sub">Henüz yayınlamadığın anılar burada bekler (en fazla 10; 30 gün sonra silinir). Bir taslağı paylaşmak günlük hakkından düşer — hakkın dolmuşsa yarın paylaşabilirsin.</p>
-        <div id="draftList" class="draft-list" aria-live="polite"></div>
-        <a class="btn small" href="/upload">+ Yeni anı / taslak</a>
-      </div>
-    </details>
-
-    <%
-      var _pc = locals.profileCustomization || {
-        displayName: '', pronouns: '', bannerUrl: '', bannerPublicId: '', bannerColor: '',
-        themePrimary: '', themeAccent: '', avatarDecoration: 'none', profileEffect: 'none',
-        nameplate: 'none', cardFrame: 'none', nameFont: 'default', nameEffect: 'none',
-        statusState: 'none', statusText: '',
-      };
-      var _cat = locals.PROFILE_STUDIO_CATALOG || {
-        decorations: [{ id: 'none', label: 'Yok' }],
-        effects: [{ id: 'none', label: 'Yok' }],
-        nameplates: [{ id: 'none', label: 'Yok' }],
-        frames: [{ id: 'none', label: 'Standart' }],
-        fonts: [{ id: 'default', label: 'Varsayılan' }],
-        nameEffects: [{ id: 'none', label: 'Yok' }],
-        statuses: [{ id: 'none', label: 'Gizli' }],
-        themePresets: [],
-      };
-    %>
     <details class="acc" id="acc-gorunum">
       <summary class="acc-summary"><span><svg class="ui-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="8" cy="10" r="1"/><circle cx="12" cy="7" r="1"/><circle cx="16" cy="10" r="1"/><path d="M14.5 15a2 2 0 0 0-2 2c0 1.2.8 2 2 2h1a4 4 0 0 0 0-8"/></svg> Görünüm &amp; Profil Stüdyosu</span><span class="acc-hint">Afiş, dekorasyon, efekt, tema, sosyal hesaplar</span></summary>
       <div class="acc-body">
@@ -355,32 +382,50 @@
         <h3 class="profile-section-title acc-sub"><svg class="ui-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3l1.5 5.5L19 10l-5.5 1.5L12 17l-1.5-5.5L5 10l5.5-1.5L12 3z"/></svg> Profil Stüdyosu (Canlı Önizleme)</h3>
         <p class="profile-section-sub">Afiş, avatar dekorasyonu, profil efekti, isim plakası, çift renkli profil teması, yazı tipi ve özel durumunu herkese açık profiline özgürce uygula.</p>
 
-        <div class="studio-preview-shell">
-          <div class="profile-custom-card studio-preview-card <%= (_pc.themePrimary || _pc.themeAccent) ? 'has-custom-theme' : '' %>" id="studioPreviewCard" data-effect="<%= _pc.profileEffect %>" data-frame="<%= _pc.cardFrame %>" style="<%= _pc.themePrimary ? '--pc-primary:' + _pc.themePrimary + ';' : '' %><%= _pc.themeAccent ? '--pc-accent:' + _pc.themeAccent + ';' : '' %>">
-            <div class="profile-effect-layer" aria-hidden="true"></div>
-            <div class="profile-banner" id="studioPreviewBanner"><% if (_pc.bannerUrl) { %><img src="<%= _pc.bannerUrl %>" alt="" /><% } %></div>
-            <div class="profile-custom-body">
-              <div class="studio-prev-hero">
-                <div class="avatar-deco-wrap" id="studioPreviewDeco" data-deco="<%= _pc.avatarDecoration %>">
-                  <div class="profile-avatar studio-prev-avatar"><% if (locals.avatarUrl) { %><img src="<%= avatarUrl %>" alt="" /><% } else { %><%= username.charAt(0).toUpperCase() %><% } %></div>
-                  <span class="status-dot" id="studioPreviewStatusDot" data-status="<%= _pc.statusState %>" <%= _pc.statusState && _pc.statusState !== 'none' ? '' : 'hidden' %>></span>
-                </div>
-                <div class="studio-prev-id">
-                  <div class="nameplate-wrap" id="studioPreviewNameplate" data-nameplate="<%= _pc.nameplate %>">
-                    <span class="custom-display-name" id="studioPreviewName" data-font="<%= _pc.nameFont %>" data-neffect="<%= _pc.nameEffect %>"><%= _pc.displayName || username %></span>
+        <div class="studio-sticky-preview" id="studioStickyPreview">
+          <div class="studio-preview-shell">
+            <div class="profile-custom-card studio-preview-card <%= (_pc.themePrimary || _pc.themeAccent) ? 'has-custom-theme' : '' %>" id="studioPreviewCard" data-effect="<%= _pc.profileEffect %>" data-frame="<%= _pc.cardFrame %>" style="<%= _pc.themePrimary ? '--pc-primary:' + _pc.themePrimary + ';' : '' %><%= _pc.themeAccent ? '--pc-accent:' + _pc.themeAccent + ';' : '' %>">
+              <div class="profile-effect-layer" aria-hidden="true"></div>
+              <div class="profile-banner" id="studioPreviewBanner"><% if (_pc.bannerUrl) { %><img src="<%= _pc.bannerUrl %>" alt="" /><% } %></div>
+              <div class="profile-custom-body">
+                <div class="studio-prev-hero">
+                  <div class="avatar-deco-wrap" id="studioPreviewDeco" data-deco="<%= _pc.avatarDecoration %>">
+                    <div class="profile-avatar studio-prev-avatar"><% if (locals.avatarUrl) { %><img src="<%= avatarUrl %>" alt="" /><% } else { %><%= username.charAt(0).toUpperCase() %><% } %></div>
+                    <span class="status-dot" id="studioPreviewStatusDot" data-status="<%= _pc.statusState %>" <%= _pc.statusState && _pc.statusState !== 'none' ? '' : 'hidden' %>></span>
                   </div>
-                  <div class="studio-prev-meta">
-                    <span class="custom-handle" id="studioPreviewHandle" <%= _pc.displayName ? '' : 'hidden' %>>@<%= username %></span>
-                    <span class="profile-pronouns" id="studioPreviewPronouns" <%= _pc.pronouns ? '' : 'hidden' %>><%= _pc.pronouns %></span>
+                  <div class="studio-prev-id">
+                    <div class="nameplate-wrap" id="studioPreviewNameplate" data-nameplate="<%= _pc.nameplate %>">
+                      <span class="custom-display-name" id="studioPreviewName" data-font="<%= _pc.nameFont %>" data-neffect="<%= _pc.nameEffect %>"><%= _pc.displayName || username %></span>
+                    </div>
+                    <div class="studio-prev-meta">
+                      <span class="custom-handle" id="studioPreviewHandle" <%= _pc.displayName ? '' : 'hidden' %>>@<%= username %></span>
+                      <span class="profile-pronouns" id="studioPreviewPronouns" <%= _pc.pronouns ? '' : 'hidden' %>><%= _pc.pronouns %></span>
+                    </div>
+                    <div class="profile-status-pill" id="studioPreviewStatusPill" hidden></div>
                   </div>
-                  <div class="profile-status-pill" id="studioPreviewStatusPill" hidden></div>
                 </div>
               </div>
             </div>
           </div>
+
+          <div class="studio-sticky-bar">
+            <div class="studio-jump-chips" role="navigation" aria-label="Stüdyo kategorileri">
+              <button type="button" class="studio-jump-chip active" data-studio-jump="st-sec-afis">Afiş</button>
+              <button type="button" class="studio-jump-chip" data-studio-jump="st-sec-tema">Tema</button>
+              <button type="button" class="studio-jump-chip" data-studio-jump="st-sec-durum">Durum</button>
+              <button type="button" class="studio-jump-chip" data-studio-jump="st-sec-yazi">Yazı &amp; İsim</button>
+              <button type="button" class="studio-jump-chip" data-studio-jump="st-sec-deko">Dekorasyon</button>
+              <button type="button" class="studio-jump-chip" data-studio-jump="st-sec-efekt">Efekt</button>
+              <button type="button" class="studio-jump-chip" data-studio-jump="st-sec-plaka">İsim Plakası</button>
+              <button type="button" class="studio-jump-chip" data-studio-jump="st-sec-cerceve">Çerçeve</button>
+            </div>
+            <div class="studio-actions studio-sticky-actions">
+              <button type="button" class="btn ghost small" id="studioResetBtn">Sıfırla</button>
+            </div>
+          </div>
         </div>
 
-        <div class="studio-section">
+        <div class="studio-section" id="st-sec-afis" data-studio-cat="afis">
           <div class="studio-label">Afiş (Banner — görsel / GIF veya düz renk)</div>
           <div class="studio-banner-row">
             <label class="btn small" for="stBannerFile"><svg class="ui-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg> Afiş Yükle</label>
@@ -392,7 +437,7 @@
           <div class="avatar-status" id="stBannerStatus"></div>
         </div>
 
-        <div class="studio-section">
+        <div class="studio-section" id="st-sec-tema" data-studio-cat="tema">
           <div class="studio-label">Çift Renkli Profil Teması</div>
           <div class="studio-presets">
             <% _cat.themePresets.forEach(function(p) { %>
@@ -409,7 +454,7 @@
           </div>
         </div>
 
-        <div class="studio-section socials-form-grid">
+        <div class="studio-section socials-form-grid" id="st-sec-kimlik" data-studio-cat="durum">
           <div class="field" style="margin:0;">
             <label for="stDisplayName">Görünen İsim (maks. 24)</label>
             <input type="text" id="stDisplayName" maxlength="24" value="<%= _pc.displayName %>" placeholder="<%= username %>" autocomplete="off" />
@@ -420,7 +465,7 @@
           </div>
         </div>
 
-        <div class="studio-section">
+        <div class="studio-section" id="st-sec-durum" data-studio-cat="durum">
           <div class="studio-label">Özel Durum &amp; Gösterge</div>
           <div class="studio-opt-grid">
             <% _cat.statuses.forEach(function(s) { %>
@@ -433,7 +478,7 @@
           <input type="text" id="stStatusText" class="studio-status-input" maxlength="60" value="<%= _pc.statusText %>" placeholder="Kısa durum notu… (ör. Yeni klip hazırlanıyor)" autocomplete="off" />
         </div>
 
-        <div class="studio-section">
+        <div class="studio-section" id="st-sec-yazi" data-studio-cat="yazi">
           <div class="studio-label">İsim Yazı Tipi</div>
           <div class="studio-opt-grid">
             <% _cat.fonts.forEach(function(f) { %>
@@ -442,7 +487,7 @@
           </div>
         </div>
 
-        <div class="studio-section">
+        <div class="studio-section" data-studio-cat="yazi">
           <div class="studio-label">İsim Efekti</div>
           <div class="studio-opt-grid">
             <% _cat.nameEffects.forEach(function(ne) { %>
@@ -451,7 +496,7 @@
           </div>
         </div>
 
-        <div class="studio-section">
+        <div class="studio-section" id="st-sec-deko" data-studio-cat="deko">
           <div class="studio-label">Avatar Dekorasyonu</div>
           <div class="studio-opt-grid">
             <% _cat.decorations.forEach(function(d) { %>
@@ -463,7 +508,7 @@
           </div>
         </div>
 
-        <div class="studio-section">
+        <div class="studio-section" id="st-sec-efekt" data-studio-cat="deko">
           <div class="studio-label">Profil Efekti</div>
           <div class="studio-opt-grid">
             <% _cat.effects.forEach(function(ef) { %>
@@ -472,7 +517,7 @@
           </div>
         </div>
 
-        <div class="studio-section">
+        <div class="studio-section" id="st-sec-plaka" data-studio-cat="plaka">
           <div class="studio-label">İsim Plakası (Nameplate)</div>
           <div class="studio-opt-grid">
             <% _cat.nameplates.forEach(function(np) { %>
@@ -483,18 +528,13 @@
           </div>
         </div>
 
-        <div class="studio-section">
+        <div class="studio-section" id="st-sec-cerceve" data-studio-cat="plaka">
           <div class="studio-label">Profil Kartı Çerçevesi</div>
           <div class="studio-opt-grid">
             <% _cat.frames.forEach(function(fr) { %>
               <button type="button" class="studio-opt <%= _pc.cardFrame === fr.id ? 'active' : '' %>" data-studio-field="cardFrame" data-studio-val="<%= fr.id %>" aria-pressed="<%= _pc.cardFrame === fr.id ? 'true' : 'false' %>"><%= fr.label %></button>
             <% }) %>
           </div>
-        </div>
-
-        <div class="studio-actions">
-          <button type="button" class="btn primary small" id="studioSaveBtn">Profil Görünümünü Kaydet</button>
-          <button type="button" class="btn ghost small" id="studioResetBtn">Varsayılana Sıfırla</button>
         </div>
       </div>
 
@@ -545,10 +585,7 @@
           </div>
           <div class="name-letters-label">Ya da harf harf kendi renklerini seç:</div>
           <div class="name-letters" id="nameLetters"></div>
-          <div class="name-style-actions">
-            <button type="button" class="btn primary small" id="nameStyleSave">Kaydet</button>
-            <span class="avatar-status" id="nameStyleStatus"></span>
-          </div>
+          <span class="avatar-status" id="nameStyleStatus"></span>
         </div>
       <% } else { %>
         <div class="theme-teaser">
@@ -560,7 +597,7 @@
       <% var soc = locals.socialLinks || {}; var favSong = locals.favoriteSong || null; %>
       <h3 class="profile-section-title acc-sub"><svg class="ui-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.1.1l2.8-2.8a5 5 0 0 0-7.1-7.1L11 5"/><path d="M14 11a5 5 0 0 0-7.1-.1L4.1 13.7a5 5 0 0 0 7.1 7.1L13 19"/></svg> Sosyal Hesaplar &amp; Favori Şarkı</h3>
       <p class="profile-section-sub">Herkese açık profilinde ikon rozetleri ve kompakt şarkı kartı olarak görünür. Boş bıraktığın alanlar gizlenir.</p>
-      <form method="POST" action="/profile/update-socials" class="socials-edit-form">
+      <form method="POST" action="/profile/update-socials" class="socials-edit-form" id="socialsForm" data-unified-form="socials">
         <div class="socials-form-grid">
           <div class="field" style="margin:0;">
             <label for="socDiscord">Discord kullanıcı adı</label>
@@ -589,7 +626,6 @@
             <input type="text" id="favSongTitle" name="favoriteSongTitle" maxlength="80" value="<%= favSong && favSong.title ? favSong.title : '' %>" placeholder="ör. Sanatçı — Parça Adı" autocomplete="off" />
           </div>
         </div>
-        <button type="submit" class="btn primary small" style="margin-top:12px;">Bağlantıları &amp; Şarkıyı Kaydet</button>
       </form>
 
       <h3 class="profile-section-title acc-sub">Veri Tasarrufu Modu</h3>
@@ -694,6 +730,29 @@
     
       </div>
     </details>
+  </div>
+
+  <div class="unsaved-bar" id="profileUnsavedBar" role="region" aria-label="Kaydedilmemiş değişiklikler" aria-live="polite" hidden>
+    <div class="unsaved-bar-text">
+      <span class="unsaved-dot" aria-hidden="true"></span>
+      <span><strong>Kaydedilmemiş değişikliklerin var</strong><small id="profileUnsavedSummary"></small></span>
+    </div>
+    <div class="unsaved-bar-actions">
+      <button type="button" class="btn ghost small" id="profileDiscardBtn">Vazgeç</button>
+      <button type="button" class="btn primary small" id="profileSaveAllBtn">Değişiklikleri Kaydet</button>
+    </div>
+  </div>
+
+  <div class="report-modal unsaved-modal" id="unsavedLeaveModal" hidden role="dialog" aria-modal="true" aria-labelledby="unsavedLeaveTitle">
+    <div class="report-card unsaved-modal-card">
+      <h3 id="unsavedLeaveTitle">Kaydedilmemiş değişikliklerin var</h3>
+      <p class="profile-section-sub" style="margin:6px 0 16px;">Sayfadan ayrılmadan önce yaptığın profil değişikliklerini kaydetmek ister misin?</p>
+      <div class="unsaved-modal-actions">
+        <button type="button" class="btn primary small" id="unsavedSaveLeaveBtn">Kaydet ve Çık</button>
+        <button type="button" class="btn danger small" id="unsavedDiscardLeaveBtn">Kaydetmeden Çık</button>
+        <button type="button" class="btn ghost small" id="unsavedCancelLeaveBtn">İptal</button>
+      </div>
+    </div>
   </div>
 
   <footer class="site">CroShy Anı · Bu sayfa ileride daha da geliştirilecek<span class="footer-links"> · <a href="/gizlilik">Gizlilik</a> · <a href="/kosullar">Şartlar</a> · <a href="/cerezler">Çerezler</a></span></footer>

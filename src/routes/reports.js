@@ -26,7 +26,7 @@ app.post(
   reportLimiter,
   asyncRoute(async (req, res) => {
     const item = await db.getItemById(req.params.id);
-    if (!item || item.status !== 'approved') return res.status(404).json({ error: 'Bulunamadı.' });
+    if (!item || !db.isPubliclyVisible(item)) return res.status(404).json({ error: 'Bulunamadı.' });
     await submitReport(req, res, { itemId: item.id, commentId: null, ownerId: item.userId });
   })
 );

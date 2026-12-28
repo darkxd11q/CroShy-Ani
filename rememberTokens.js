@@ -103,7 +103,7 @@ async function listForSubject(subjectType, subjectId, currentTokenHash) {
     return (data || []).map((r) => {
       const rec = fromRow(r);
       return {
-        id: rec.tokenHash.slice(0, 12),
+        id: 'r-' + rec.tokenHash.slice(0, 16),
         device: rec.deviceInfo || 'Bilinmeyen Cihaz',
         lastActiveAt: rec.lastUsedAt || rec.createdAt,
         isCurrent: !!(currentTokenHash && rec.tokenHash === currentTokenHash),
@@ -135,6 +135,30 @@ async function removeOthersForSubject(subjectType, subjectId, currentTokenHash) 
   }
 }
 
+async function removeOneForSubject(subjectType, subjectId, targetId, currentTokenHash) {
+  if (!subjectId || !targetId) return { removed: false, isCurrent: false };
+  const needle = String(targetId).trim();
+  const matches = (h) => h === needle || ('r-' + h.slice(0, 16)) === needle || h.slice(0, 12) === needle;
+  try {
+    const { data, error } = await supabase
+      .from('remember_tokens')
+      .select('token_hash')
+      .eq('subject_type', subjectType)
+      .eq('subject_id', subjectId);
+    if (error || !Array.isArray(data)) return { removed: false, isCurrent: false };
+    const hit = data.find((r) => r && r.token_hash && matches(r.token_hash));
+    if (!hit) return { removed: false, isCurrent: false };
+    if (currentTokenHash && hit.token_hash === currentTokenHash) {
+      return { removed: false, isCurrent: true };
+    }
+    const { error: delErr } = await supabase.from('remember_tokens').delete().eq('token_hash', hit.token_hash);
+    if (delErr) throw delErr;
+    return { removed: true, isCurrent: false };
+  } catch {
+    return { removed: false, isCurrent: false };
+  }
+}
+
 module.exports = {
   create,
   touch,
@@ -143,6 +167,7 @@ module.exports = {
   removeAllForSubject,
   listForSubject,
   removeOthersForSubject,
+  removeOneForSubject,
   expireSoon,
   purgeExpired,
 };

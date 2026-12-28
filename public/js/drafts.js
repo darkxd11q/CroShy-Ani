@@ -13,7 +13,7 @@
     const res = await fetch(url, body === undefined ? undefined : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     const data = await res.json().catch(() => ({}));
     if (res.status === 401) {
-      location.href = '/login?next=' + encodeURIComponent('/profile#acc-taslaklar');
+      location.href = '/login?next=' + encodeURIComponent('/profile#taslaklar');
       throw new Error('Giriş gerekli');
     }
     if (!res.ok) throw new Error(data.error || 'İşlem başarısız.');
@@ -79,7 +79,14 @@
 
     save.addEventListener('click', async () => {
       save.disabled = true;
-      try { await api('/api/drafts/' + d.id + '/update', payload()); say('Kaydedildi ✓', true); } catch (e) { say(e.message); }
+      try {
+        await api('/api/drafts/' + d.id + '/update', payload());
+        say('Kaydedildi ✓', true);
+        if (window.showToast) window.showToast('Taslak kaydedildi.', 'ok');
+      } catch (e) {
+        say(e.message);
+        if (window.showToast) window.showToast(e.message || 'Taslak kaydedilemedi.', 'err');
+      }
       save.disabled = false;
     });
     pub.addEventListener('click', async () => {
@@ -89,11 +96,13 @@
         c.remove();
         remaining -= 1;
         updateCount();
-        const ok = el('div', 'status-msg show ok', 'Taslağın onaya gönderildi 🎉 Onaylanınca ana sayfada görünecek.');
+        const ok = el('div', 'status-msg show ok', 'Taslağın onaya gönderildi. Onaylanınca ana sayfada görünecek.');
         box.prepend(ok);
+        if (window.showToast) window.showToast('Taslağın onaya gönderildi.', 'ok');
         setTimeout(() => ok.remove(), 6000);
       } catch (e) {
         say(e.message);
+        if (window.showToast) window.showToast(e.message || 'Taslak paylaşılamadı.', 'err');
         pub.disabled = false;
       }
     });
@@ -105,8 +114,10 @@
         c.remove();
         remaining -= 1;
         updateCount();
+        if (window.showToast) window.showToast('Taslak silindi.', 'info');
       } catch (e) {
         say(e.message);
+        if (window.showToast) window.showToast(e.message || 'Taslak silinemedi.', 'err');
         del.disabled = false;
       }
     });

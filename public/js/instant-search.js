@@ -56,7 +56,9 @@
     kbdHint.className = 'is-kbd-hint';
     kbdHint.title = 'Hızlı Komut Paleti (Ctrl+K)';
     kbdHint.setAttribute('aria-label', 'Komut paletini aç (Ctrl+K)');
-    kbdHint.textContent = 'Ctrl K';
+    const kbdTag = document.createElement('kbd');
+    kbdTag.textContent = 'Ctrl K';
+    kbdHint.appendChild(kbdTag);
     kbdHint.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();

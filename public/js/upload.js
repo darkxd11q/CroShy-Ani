@@ -340,10 +340,14 @@ function renderQueue() {
   selectedItems.forEach((entry, idx) => {
     const card = document.createElement('div');
     card.className = 'media-q-item';
-    card.draggable = true;
+    card.draggable = count > 1;
     card.dataset.idx = String(idx);
 
-    card.addEventListener('dragstart', () => {
+    card.addEventListener('dragstart', (e) => {
+      if (e.target && e.target.closest && e.target.closest('.media-q-thumb, input, button')) {
+        e.preventDefault();
+        return;
+      }
       dragIdx = idx;
       card.classList.add('dragging');
     });
@@ -364,6 +368,8 @@ function renderQueue() {
 
     const thumb = document.createElement('div');
     thumb.className = 'media-q-thumb';
+    const stage = document.createElement('div');
+    stage.className = 'media-q-stage';
     if (entry.focalX == null) entry.focalX = 50;
     if (entry.focalY == null) entry.focalY = 50;
     if (!entry.filter) entry.filter = 'none';
@@ -376,15 +382,17 @@ function renderQueue() {
       v.muted = true;
       v.playsInline = true;
       v.preload = 'metadata';
+      v.draggable = false;
       v.style.objectPosition = `${entry.focalX}% ${entry.focalY}%`;
-      thumb.appendChild(v);
+      stage.appendChild(v);
     } else {
       const img = document.createElement('img');
       img.src = entry.previewUrl;
       img.alt = entry.altText || entry.file.name;
+      img.draggable = false;
       img.style.filter = getFilterCss(entry.filter);
       img.style.objectPosition = `${entry.focalX}% ${entry.focalY}%`;
-      thumb.appendChild(img);
+      stage.appendChild(img);
     }
 
     const focalDot = document.createElement('span');
@@ -392,7 +400,19 @@ function renderQueue() {
     focalDot.style.left = entry.focalX + '%';
     focalDot.style.top = entry.focalY + '%';
     focalDot.title = 'Odak noktası';
-    thumb.appendChild(focalDot);
+    stage.appendChild(focalDot);
+
+    const focalBadge = document.createElement('span');
+    focalBadge.className = 'media-q-focal-readout';
+    const syncFocalBadge = () => {
+      focalBadge.textContent = `Odak: %${Math.round(entry.focalX)}, %${Math.round(entry.focalY)}`;
+    };
+    syncFocalBadge();
+
+    let tagModeBtn = null;
+    const syncTagBtnLabel = () => {
+      if (tagModeBtn) tagModeBtn.textContent = `Kişi Etiketle (${entry.photoTags.length}/5)`;
+    };
 
     const tagDotsWrap = document.createElement('div');
     tagDotsWrap.className = 'upload-tag-dots';
@@ -410,16 +430,51 @@ function renderQueue() {
           e.stopPropagation();
           entry.photoTags.splice(tIdx, 1);
           paintTagDots();
+          syncTagBtnLabel();
         });
         tagDotsWrap.appendChild(chip);
       });
     };
     paintTagDots();
-    thumb.appendChild(tagDotsWrap);
+    stage.appendChild(tagDotsWrap);
+    thumb.appendChild(stage);
 
-    thumb.addEventListener('click', (e) => {
+    const applyFocalAt = (clientX, clientY) => {
+      const r = stage.getBoundingClientRect();
+      if (!r.width || !r.height) return null;
+      const xPct = Math.round(Math.min(100, Math.max(0, ((clientX - r.left) / r.width) * 100)) * 10) / 10;
+      const yPct = Math.round(Math.min(100, Math.max(0, ((clientY - r.top) / r.height) * 100)) * 10) / 10;
+      entry.focalX = xPct;
+      entry.focalY = yPct;
+      focalDot.style.left = xPct + '%';
+      focalDot.style.top = yPct + '%';
+      const mediaEl = stage.querySelector('img, video');
+      if (mediaEl) mediaEl.style.objectPosition = `${xPct}% ${yPct}%`;
+      syncFocalBadge();
+      return { xPct, yPct };
+    };
+
+    let draggingFocal = false;
+    stage.addEventListener('pointerdown', (e) => {
       if (e.target.closest('.upload-tag-pin, .upload-tag-popover')) return;
-      const r = thumb.getBoundingClientRect();
+      if (entry.editMode === 'tag' && entry.type === 'image') return;
+      draggingFocal = true;
+      if (stage.setPointerCapture) {
+        try { stage.setPointerCapture(e.pointerId); } catch {}
+      }
+      applyFocalAt(e.clientX, e.clientY);
+    });
+    stage.addEventListener('pointermove', (e) => {
+      if (!draggingFocal) return;
+      applyFocalAt(e.clientX, e.clientY);
+    });
+    const endFocalDrag = () => { draggingFocal = false; };
+    stage.addEventListener('pointerup', endFocalDrag);
+    stage.addEventListener('pointercancel', endFocalDrag);
+
+    stage.addEventListener('click', (e) => {
+      if (e.target.closest('.upload-tag-pin, .upload-tag-popover')) return;
+      const r = stage.getBoundingClientRect();
       if (!r.width || !r.height) return;
       const xPct = Math.round(Math.min(100, Math.max(0, ((e.clientX - r.left) / r.width) * 100)) * 10) / 10;
       const yPct = Math.round(Math.min(100, Math.max(0, ((e.clientY - r.top) / r.height) * 100)) * 10) / 10;
@@ -428,12 +483,12 @@ function renderQueue() {
           toast('Bir fotoğrafta en fazla 5 kişi etiketlenebilir.', 'err');
           return;
         }
-        const oldPop = thumb.querySelector('.upload-tag-popover');
+        const oldPop = stage.querySelector('.upload-tag-popover');
         if (oldPop) oldPop.remove();
         const pop = document.createElement('div');
         pop.className = 'upload-tag-popover';
-        pop.style.left = Math.min(72, Math.max(4, xPct)) + '%';
-        pop.style.top = Math.min(72, Math.max(4, yPct)) + '%';
+        pop.style.left = Math.min(62, Math.max(4, xPct)) + '%';
+        pop.style.top = Math.min(68, Math.max(4, yPct)) + '%';
         const inp = document.createElement('input');
         inp.type = 'text';
         inp.placeholder = '@kullanıcı';
@@ -454,6 +509,7 @@ function renderQueue() {
           }
           entry.photoTags.push({ username: clean, xPct, yPct });
           paintTagDots();
+          syncTagBtnLabel();
           pop.remove();
         };
         let tmr = null;
@@ -481,15 +537,10 @@ function renderQueue() {
           if (ev.key === 'Escape') pop.remove();
         });
         pop.append(inp, closeP, sugg);
-        thumb.appendChild(pop);
+        stage.appendChild(pop);
         inp.focus();
       } else {
-        entry.focalX = xPct;
-        entry.focalY = yPct;
-        focalDot.style.left = xPct + '%';
-        focalDot.style.top = yPct + '%';
-        const mediaEl = thumb.querySelector('img, video');
-        if (mediaEl) mediaEl.style.objectPosition = `${xPct}% ${yPct}%`;
+        applyFocalAt(e.clientX, e.clientY);
       }
     });
 
@@ -500,14 +551,17 @@ function renderQueue() {
 
     const kind = document.createElement('span');
     kind.className = 'media-q-kind';
-    kind.textContent = entry.type === 'video' ? '🎬' : '📷';
+    kind.textContent = entry.type === 'video' ? 'Video' : 'Fotoğraf';
     thumb.appendChild(kind);
+
+    const bar = document.createElement('div');
+    bar.className = 'media-q-bar';
 
     const info = document.createElement('div');
     info.className = 'media-q-meta';
     info.textContent =
-      entry.file.name.slice(0, 18) +
-      (entry.file.name.length > 18 ? '…' : '') +
+      entry.file.name.slice(0, 28) +
+      (entry.file.name.length > 28 ? '…' : '') +
       ' · ' +
       formatMb(entry.file.size) +
       (entry.duration != null ? ' · ' + formatTime(entry.duration) : '');
@@ -542,9 +596,20 @@ function renderQueue() {
     delBtn.addEventListener('click', () => removeItem(idx));
 
     controls.append(leftBtn, rightBtn, delBtn);
+    bar.append(info, focalBadge, controls);
 
     const extras = document.createElement('div');
     extras.className = 'media-q-extras';
+
+    const modeHint = document.createElement('span');
+    modeHint.className = 'media-q-hint';
+    const syncHint = () => {
+      modeHint.textContent =
+        entry.editMode === 'tag' && entry.type === 'image'
+          ? 'Fotoğraf üzerinde etiketlemek istediğin yere tıkla.'
+          : 'Fotoğrafın üzerine tıklayıp veya sürükleyerek odak noktasını seç.';
+    };
+    syncHint();
 
     const modeRow = document.createElement('div');
     modeRow.className = 'media-q-modes';
@@ -556,19 +621,20 @@ function renderQueue() {
       entry.editMode = 'focal';
       focalBtn.classList.add('active');
       if (tagModeBtn) tagModeBtn.classList.remove('active');
+      syncHint();
     });
     modeRow.appendChild(focalBtn);
 
-    let tagModeBtn = null;
     if (entry.type === 'image') {
       tagModeBtn = document.createElement('button');
       tagModeBtn.type = 'button';
       tagModeBtn.className = 'media-q-pill' + (entry.editMode === 'tag' ? ' active' : '');
-      tagModeBtn.textContent = `Kişi Etiketle (${entry.photoTags.length}/5)`;
+      syncTagBtnLabel();
       tagModeBtn.addEventListener('click', () => {
         entry.editMode = 'tag';
         tagModeBtn.classList.add('active');
         focalBtn.classList.remove('active');
+        syncHint();
       });
       modeRow.appendChild(tagModeBtn);
 
@@ -584,7 +650,7 @@ function renderQueue() {
           fb.addEventListener('click', () => {
             entry.filter = f.id;
             fRow.querySelectorAll('.media-q-pill').forEach((x) => x.classList.toggle('active', x === fb));
-            const imgEl = thumb.querySelector('img');
+            const imgEl = stage.querySelector('img');
             if (imgEl) imgEl.style.filter = f.css;
           });
           fRow.appendChild(fb);
@@ -592,6 +658,7 @@ function renderQueue() {
         extras.appendChild(fRow);
       }
     }
+    modeRow.appendChild(modeHint);
     extras.prepend(modeRow);
 
     const altInp = document.createElement('input');
@@ -605,7 +672,7 @@ function renderQueue() {
     });
     extras.appendChild(altInp);
 
-    card.append(thumb, info, controls, extras);
+    card.append(thumb, bar, extras);
     mediaQueueEl.appendChild(card);
   });
 }

@@ -1,5 +1,5 @@
 // Profil: şifre, biyografi, tema, fotoğraf, isim.
-const { AVATAR_GIF_MAX_BYTES, AVATAR_MAX_BYTES, REWARD_THEMES, SAFE_CLOUD_URL, allowedThemesFor, app, asyncRoute, avatarLimiter, awards, buildOwnProfileData, canStyleName, canUseGifAvatar, cloudinary, createRateLimiter, db, hashPassword, likes, renamedUsers, requireUserApi, requireUserPage, sanitizeNameStyle, setThemeCookie, users, validateNewUsername, verifyHashedPassword } = require('../core');
+const { AVATAR_GIF_MAX_BYTES, AVATAR_MAX_BYTES, REWARD_THEMES, SAFE_CLOUD_URL, allowedThemesFor, app, asyncRoute, avatarLimiter, awards, buildOwnProfileData, canStyleName, canUseGifAvatar, cloudinary, createRateLimiter, db, hashPassword, likes, renamedUsers, renderNameHtml, requireUserApi, requireUserPage, sanitizeNameStyle, setThemeCookie, users, validateNewUsername, verifyHashedPassword } = require('../core');
 const { runInBackground } = require('../notify');
 const blocks = require('../../blocks');
 const { getSnapshot, invalidateSnapshot } = require('../snapshot');
@@ -297,6 +297,85 @@ app.post(
   })
 );
 
+// ---------- Birleşik Profil Kaydetme (Bio + Sosyal/Şarkı + İsim Rengi + Profil Stüdyosu) ----------
+app.post(
+  '/api/profile/save-all',
+  requireUserApi,
+  customLimiter,
+  asyncRoute(async (req, res) => {
+    const user = await users.findUserById(req.session.userId);
+    if (!user) return res.status(401).json({ error: 'Hesap bulunamadı.', loginRequired: true });
+    if (user.banned) return res.status(403).json({ error: 'Hesabının işlem yetkisi kaldırılmış.' });
+
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const hasBio = Object.prototype.hasOwnProperty.call(body, 'bio');
+    const hasExtras =
+      Object.prototype.hasOwnProperty.call(body, 'socialLinks') ||
+      Object.prototype.hasOwnProperty.call(body, 'favoriteSong');
+    const hasNameStyle = Object.prototype.hasOwnProperty.call(body, 'nameStyle');
+    const hasCustom = Object.prototype.hasOwnProperty.call(body, 'customization');
+
+    const cleanBio = hasBio ? String(body.bio || '').trim().slice(0, 160) : user.bio || '';
+
+    let socRes = null;
+    let songRes = null;
+    if (hasExtras) {
+      socRes = sanitizeSocialLinks(body.socialLinks || {});
+      if (!socRes.ok) return res.status(400).json({ error: socRes.error });
+      songRes = sanitizeFavoriteSong(body.favoriteSong || {});
+      if (!songRes.ok) return res.status(400).json({ error: songRes.error });
+    }
+
+    let cleanNameStyle = user.nameStyle || null;
+    if (hasNameStyle) {
+      if (!canStyleName(user)) {
+        return res.status(403).json({ error: 'İsim rengi ÖZEL, Plus ve haftalık rozet sahiplerine açık.' });
+      }
+      const parsed = sanitizeNameStyle(body.nameStyle, user.username);
+      if (parsed === undefined) return res.status(400).json({ error: 'Geçersiz isim rengi seçimi.' });
+      cleanNameStyle = parsed;
+    }
+
+    let cleanCustom = normalizeCustomization(user.profileCustomization);
+    let prevBannerId = null;
+    if (hasCustom) {
+      const check = sanitizeProfileCustomization(body.customization, { cloudName: process.env.CLOUDINARY_CLOUD_NAME || '' });
+      if (!check.ok) return res.status(400).json({ error: check.error });
+      prevBannerId = user.profileCustomization && user.profileCustomization.bannerPublicId;
+      cleanCustom = check.customization;
+    }
+
+    const tasks = [];
+    if (hasBio) tasks.push(users.updateBio(user.id, cleanBio));
+    if (hasExtras) {
+      tasks.push(users.updateProfileExtras(user.id, { socialLinks: socRes.socialLinks, favoriteSong: songRes.favoriteSong }));
+    }
+    if (hasNameStyle) tasks.push(users.setNameStyle(user.id, cleanNameStyle));
+    if (hasCustom) tasks.push(users.updateProfileCustomization(user.id, cleanCustom));
+
+    if (tasks.length > 0) {
+      await Promise.all(tasks);
+      invalidateSnapshot();
+    }
+
+    if (hasCustom && prevBannerId && prevBannerId !== cleanCustom.bannerPublicId) {
+      runInBackground('destroy-old-banner', () =>
+        cloudinary.uploader.destroy(prevBannerId, { resource_type: 'image' })
+      );
+    }
+
+    res.json({
+      ok: true,
+      bio: cleanBio,
+      socialLinks: hasExtras ? socRes.socialLinks : user.socialLinks || {},
+      favoriteSong: hasExtras ? songRes.favoriteSong : user.favoriteSong || null,
+      nameStyle: cleanNameStyle,
+      nameHtml: renderNameHtml(user.username, cleanNameStyle),
+      customization: cleanCustom,
+    });
+  })
+);
+
 // ---------- Kullanıcı engelleme / sessize alma ----------
 app.post(
   '/api/users/:username/block',
@@ -440,7 +519,7 @@ app.get(
     ]);
     const list = [
       ...activeSessions.map((s) => ({
-        id: s.sid.slice(0, 12),
+        id: s.id || ('s-' + sha256(s.sid).slice(0, 16)),
         device: s.device,
         lastActiveAt: s.lastActiveAt,
         isCurrent: s.isCurrent,
@@ -458,6 +537,37 @@ app.get(
     ];
     res.set('Cache-Control', 'no-store');
     res.json({ sessions: list });
+  })
+);
+
+app.post(
+  '/api/profile/sessions/:id/revoke',
+  requireUserApi,
+  asyncRoute(async (req, res) => {
+    const uid = req.session.userId;
+    const targetId = String(req.params.id || '').trim();
+    if (!targetId || targetId.length > 80 || !/^[a-zA-Z0-9_-]+$/.test(targetId)) {
+      return res.status(400).json({ error: 'Geçersiz oturum kimliği.' });
+    }
+    const rawRem = getCookie(req, REMEMBER_COOKIE);
+    const currentHash = rawRem ? sha256(rawRem) : null;
+
+    const sRes = await sessionStore.destroyOneForUser(uid, targetId, req.sessionID);
+    if (sRes.isCurrent) {
+      return res.status(400).json({ error: 'Bu cihaz şu an aktif; kapatmak için Çıkış Yap butonunu kullan.' });
+    }
+    if (sRes.removed) {
+      return res.json({ ok: true, id: targetId });
+    }
+
+    const rRes = await rememberTokens.removeOneForSubject('user', uid, targetId, currentHash);
+    if (rRes.isCurrent) {
+      return res.status(400).json({ error: 'Bu cihaz şu an aktif; kapatmak için Çıkış Yap butonunu kullan.' });
+    }
+    if (rRes.removed) {
+      return res.json({ ok: true, id: targetId });
+    }
+    return res.status(404).json({ error: 'Oturum bulunamadı.' });
   })
 );
 

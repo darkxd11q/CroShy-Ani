@@ -20,6 +20,10 @@ function isArchived(item) {
   return !!(item && item.archivedAt);
 }
 
+function isPubliclyVisible(item, now = Date.now()) {
+  return !!(item && item.status === 'approved' && !item.deletedAt && isPublishedNow(item, now) && !isArchived(item));
+}
+
 function normalizeMediaItems(row) {
   const arr = Array.isArray(row.media_items) ? row.media_items : Array.isArray(row.mediaItems) ? row.mediaItems : [];
   const rootFx = clampPct(row.focal_x != null ? row.focal_x : row.focalX, 50);
@@ -317,16 +321,19 @@ async function getAnyItemById(id) {
   return data ? fromRow(data) : null;
 }
 
-// "Rastgele anı" için: onaylı (ve arşivlenmemiş) anılardan rastgele birinin kimliği
+// "Rastgele anı" için: onaylı, yayınlanmış ve arşivlenmemiş anılardan rastgele birinin kimliği
 async function getRandomApprovedId() {
+  const now = Date.now();
+  const schedFilter = `scheduled_at.is.null,scheduled_at.lte.${now}`;
   let { count, error } = await supabase
     .from('items')
     .select('id', { count: 'exact', head: true })
     .eq('status', 'approved')
     .is('deleted_at', null)
-    .is('archived_at', null);
-  const noArchCol = !!(error && isMissingColErr(error));
-  if (noArchCol) {
+    .is('archived_at', null)
+    .or(schedFilter);
+  const noExtraCols = !!(error && isMissingColErr(error));
+  if (noExtraCols) {
     ({ count, error } = await supabase
       .from('items')
       .select('id', { count: 'exact', head: true })
@@ -341,7 +348,7 @@ async function getRandomApprovedId() {
     .select('id')
     .eq('status', 'approved')
     .is('deleted_at', null);
-  if (!noArchCol) q2 = q2.is('archived_at', null);
+  if (!noExtraCols) q2 = q2.is('archived_at', null).or(schedFilter);
   const { data, error: e2 } = await q2.order('created_at', { ascending: true }).range(offset, offset);
   if (e2) throw e2;
   return data && data.length ? data[0].id : null;
@@ -427,6 +434,7 @@ module.exports = {
   cleanAltText,
   isPublishedNow,
   isArchived,
+  isPubliclyVisible,
   normalizeMediaItems,
   getPendingItems,
   getApprovedItems,

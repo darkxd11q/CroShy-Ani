@@ -79,19 +79,36 @@ app.get(
       db.getItemById(req.params.id),
       v.id ? blocks.getBlockedIds(v.id) : Promise.resolve(new Set()),
     ]);
-    // Taslaklar kimseye (sahibine bile) anı sayfası olarak açılmaz; engellenen kullanıcının veya ortağın anısı engelleyene gösterilmez
+    // Taslaklar kimseye (sahibine bile) anı sayfası olarak açılmaz; engellenen kullanıcının veya ortağın anısı engelleyene gösterilmez.
+    // Zamanlanmış anıları (scheduled_at > şimdi) yalnızca sahibi, kabul edilmiş ortak kullanıcı veya admin görebilir.
     const isOwnerBlocked = !!(item && item.userId && blockedIds.has(item.userId));
     const isCollabBlocked = !!(item && item.collaboratorId && item.collabStatus === 'accepted' && blockedIds.has(item.collaboratorId));
-    const isCollaborator = !!(item && v.id && item.collaboratorId === v.id && (item.collabStatus === 'pending' || item.collabStatus === 'accepted'));
+    const isAcceptedCollabViewer = !!(item && v.id && item.collaboratorId === v.id && item.collabStatus === 'accepted');
+    const isPendingCollabViewer = !!(item && v.id && item.collaboratorId === v.id && item.collabStatus === 'pending');
+    const isOwnerViewer = !!(item && v.id && item.userId === v.id);
     const isScheduledFuture = !!(item && !db.isPublishedNow(item));
-    const canSeeScheduled = !isScheduledFuture || v.isSuper || (!!v.id && item.userId === v.id) || isCollaborator;
+    const canSeeScheduled = !isScheduledFuture || v.isAdmin || isOwnerViewer || isAcceptedCollabViewer;
     const isArchived = !!(item && db.isArchived(item));
-    const canSeeArchived = !isArchived || v.isSuper || (!!v.id && item.userId === v.id);
-    const allowed = item && !isOwnerBlocked && !isCollabBlocked && item.status !== 'draft' && canSeeScheduled && canSeeArchived && (item.status === 'approved' || v.isSuper || (v.id && v.id === item.userId) || isCollaborator);
-    if (!allowed) return res.status(404).sendFile(path.join(ROOT, 'public', '404.html'));
+    const canSeeArchived = !isArchived || v.isAdmin || isOwnerViewer;
+    const allowed =
+      item &&
+      !item.deletedAt &&
+      !isOwnerBlocked &&
+      !isCollabBlocked &&
+      item.status !== 'draft' &&
+      canSeeScheduled &&
+      canSeeArchived &&
+      (item.status === 'approved' || v.isAdmin || isOwnerViewer || isAcceptedCollabViewer || (isPendingCollabViewer && !isScheduledFuture));
+    if (!allowed) {
+      res.set('Cache-Control', 'no-store');
+      return res.status(404).sendFile(path.join(ROOT, 'public', '404.html'));
+    }
+    if (isScheduledFuture || isArchived || item.status !== 'approved') {
+      res.set('Cache-Control', 'no-store');
+    }
 
-    // Benzersiz görüntülenmeyi arka planda kaydet (yanıtı bloklamaz)
-    if (item.status === 'approved') {
+    // Benzersiz görüntülenmeyi arka planda kaydet (yalnızca herkese açık yayındaki anılar için)
+    if (db.isPubliclyVisible(item)) {
       viewsStore.markSeen([item.id], seenKeyFor(req)).catch(() => {});
     }
 
@@ -178,8 +195,8 @@ app.get(
       v.id ? blocks.getBlockedIds(v.id) : Promise.resolve(new Set()),
     ]);
     const target = snap.byId && snap.byId.get(req.params.id);
-    if (!target || (target.userId && blockedIds.has(target.userId))) return res.status(404).json({ error: 'Bulunamadı.' });
-    const visible = blockedIds.size > 0 ? snap.items.filter((i) => !blockedIds.has(i.userId)) : snap.items;
+    if (!target || !db.isPubliclyVisible(target) || (target.userId && blockedIds.has(target.userId))) return res.status(404).json({ error: 'Bulunamadı.' });
+    const visible = (snap.items || []).filter((i) => db.isPubliclyVisible(i) && !blockedIds.has(i.userId));
     res.json(findNeighborMemories(visible, target.id));
   })
 );
@@ -194,7 +211,7 @@ app.get(
       v.id ? blocks.getBlockedIds(v.id).catch(() => new Set()) : Promise.resolve(new Set()),
     ]);
     const pool = (snap.items || []).filter(
-      (i) => !blockedIds.has(i.userId) && !(i.collaborator && blockedIds.has(i.collaborator.id))
+      (i) => db.isPubliclyVisible(i) && !blockedIds.has(i.userId) && !(i.collaborator && blockedIds.has(i.collaborator.id))
     );
     if (pool.length > 0) {
       const picked = pool[Math.floor(Math.random() * pool.length)];
@@ -214,7 +231,16 @@ app.get(
       db.getItemById(req.params.id),
       v.id ? blocks.getBlockedIds(v.id) : Promise.resolve(new Set()),
     ]);
-    if (!item || item.status !== 'approved' || (item.userId && blockedIds.has(item.userId))) return res.status(404).json({ error: 'Bulunamadı.' });
+    if (!item || !db.isPubliclyVisible(item) || (item.userId && blockedIds.has(item.userId))) {
+      const canPriv =
+        item &&
+        item.status === 'approved' &&
+        !item.deletedAt &&
+        (v.isAdmin || (!!v.id && item.userId === v.id) || (!!v.id && item.collaboratorId === v.id && item.collabStatus === 'accepted'));
+      if (!canPriv || (item && item.userId && blockedIds.has(item.userId))) {
+        return res.status(404).json({ error: 'Bulunamadı.' });
+      }
+    }
     const rows = await social.listComments(item.id);
     const visible = blockedIds.size > 0 ? rows.filter((c) => !blockedIds.has(c.userId)) : rows;
     const thread = buildThread(await serializeComments(visible, v, item.userId));
@@ -233,7 +259,7 @@ app.post(
       users.findUserById(req.session.userId),
       parentIdRaw ? social.getComment(parentIdRaw) : Promise.resolve(null),
     ]);
-    if (!item || item.status !== 'approved') return res.status(404).json({ error: 'Bulunamadı.' });
+    if (!item || !db.isPubliclyVisible(item)) return res.status(404).json({ error: 'Bulunamadı.' });
     if (item.commentsDisabled) return res.status(403).json({ error: 'Bu anıda yorumlar kapatılmış.' });
     if (!me) return res.status(401).json({ error: 'Hesap bulunamadı.', loginRequired: true });
     if (me.banned) return res.status(403).json({ error: 'Hesabının yorum yazma yetkisi kaldırılmış.' });
@@ -350,7 +376,7 @@ app.post(
     if (!me) return res.status(401).json({ error: 'Hesap bulunamadı.', loginRequired: true });
     if (me.banned) return res.status(403).json({ error: 'Hesabının etkileşim yetkisi kaldırılmış.' });
     const item = await db.getItemById(c.itemId);
-    if (!item || item.status !== 'approved') return res.status(404).json({ error: 'Bulunamadı.' });
+    if (!item || !db.isPubliclyVisible(item)) return res.status(404).json({ error: 'Bulunamadı.' });
 
     const r = await social.toggleCommentLike(c.id, me.id);
     if (r.liked && c.userId !== me.id) {
@@ -372,7 +398,7 @@ app.post(
     if (me.banned) return res.status(403).json({ error: 'Hesabının yorum yazma yetkisi kaldırılmış.' });
     if (c.userId !== me.id) return res.status(403).json({ error: 'Yalnızca kendi yorumunu düzenleyebilirsin.' });
     const item = await db.getItemById(c.itemId);
-    if (!item || item.status !== 'approved') return res.status(404).json({ error: 'Bulunamadı.' });
+    if (!item || !db.isPubliclyVisible(item)) return res.status(404).json({ error: 'Bulunamadı.' });
 
     const body = String((req.body && req.body.body) || '').trim();
     if (body.length < 1) return res.status(400).json({ error: 'Yorum boş olamaz.' });
@@ -405,7 +431,7 @@ app.post(
     const c = await social.getComment(Number(req.params.id));
     if (!c) return res.status(404).json({ error: 'Bulunamadı.' });
     const item = await db.getItemById(c.itemId);
-    if (!item || item.status !== 'approved') return res.status(404).json({ error: 'Bulunamadı.' });
+    if (!item || !db.isPubliclyVisible(item)) return res.status(404).json({ error: 'Bulunamadı.' });
     const v = viewer(req);
     if (!(v.isSuper || (v.id && v.id === item.userId))) return res.status(403).json({ error: 'Yorumları yalnızca anı sahibi sabitleyebilir.' });
     if (c.parentId) return res.status(400).json({ error: 'Yalnızca ana yorumlar sabitlenebilir.' });
@@ -424,7 +450,7 @@ app.get(
   '/api/memory/:id/reactions',
   asyncRoute(async (req, res) => {
     const item = await db.getItemById(req.params.id);
-    if (!item || item.status !== 'approved') return res.status(404).json({ error: 'Bulunamadı.' });
+    if (!item || !db.isPubliclyVisible(item)) return res.status(404).json({ error: 'Bulunamadı.' });
     res.json(await social.reactionSummary(item.id, viewer(req).id));
   })
 );
@@ -435,7 +461,7 @@ app.get(
   likersLimiter,
   asyncRoute(async (req, res) => {
     const item = await db.getItemById(req.params.id);
-    if (!item || item.status !== 'approved') return res.status(404).json({ error: 'Bulunamadı.' });
+    if (!item || !db.isPubliclyVisible(item)) return res.status(404).json({ error: 'Bulunamadı.' });
     const [ids, total] = await Promise.all([likes.listLikerIds(item.id, 200), likes.countLikesForItemIds([item.id])]);
     const map = await users.getUsersByIds(ids);
     const list = ids
@@ -457,7 +483,7 @@ app.post(
     if (!social.EMOJIS.includes(emoji)) return res.status(400).json({ error: 'Geçersiz tepki.' });
 
     const [item, me] = await Promise.all([db.getItemById(req.params.id), users.findUserById(req.session.userId)]);
-    if (!item || item.status !== 'approved') return res.status(404).json({ error: 'Bulunamadı.' });
+    if (!item || !db.isPubliclyVisible(item)) return res.status(404).json({ error: 'Bulunamadı.' });
     if (!me) return res.status(401).json({ error: 'Hesap bulunamadı.', loginRequired: true });
     if (me.banned) return res.status(403).json({ error: 'Hesabının etkileşim yetkisi kaldırılmış.' });
 

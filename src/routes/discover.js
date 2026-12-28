@@ -56,7 +56,8 @@ app.get(
       getSnapshot(),
       uid ? blocks.getBlockedIds(uid) : Promise.resolve(new Set()),
     ]);
-    const source = blockedIds.size > 0 ? snap.items.filter((i) => !blockedIds.has(i.userId)) : snap.items;
+    const pubSnap = (snap.items || []).filter((i) => core.db.isPubliclyVisible(i));
+    const source = blockedIds.size > 0 ? pubSnap.filter((i) => !blockedIds.has(i.userId)) : pubSnap;
     const groups = onThisDay(source).map((g) => ({ ...g, items: g.items.map(pub) }));
     res.set('Cache-Control', uid ? 'private, max-age=60' : 'public, max-age=300');
     res.json({ groups });
@@ -81,7 +82,7 @@ app.get(
       getSnapshot(),
       uid ? blocks.getBlockedIds(uid) : Promise.resolve(new Set()),
     ]);
-    let list = snap.items || [];
+    let list = (snap.items || []).filter((i) => core.db.isPubliclyVisible(i));
     if (blockedIds.size > 0) list = list.filter((i) => !blockedIds.has(i.userId));
     if (tag) list = list.filter((i) => (i.tags || []).includes(tag));
     if (media === 'image') list = list.filter((i) => i.type === 'image');
@@ -111,7 +112,7 @@ app.get(
       getSnapshot(),
       uid ? blocks.getBlockedIds(uid) : Promise.resolve(new Set()),
     ]);
-    let list = (snap.items || []).filter((i) => (i.tags || []).includes(tag));
+    let list = (snap.items || []).filter((i) => core.db.isPubliclyVisible(i) && (i.tags || []).includes(tag));
     if (blockedIds.size > 0) list = list.filter((i) => !blockedIds.has(i.userId));
     const ordered = sort === 'likes'
       ? [...list].sort((a, b) => (b.likes || 0) - (a.likes || 0) || b.createdAt - a.createdAt)
@@ -139,7 +140,8 @@ app.get(
       getSnapshot(),
       uid ? blocks.getBlockedIds(uid) : Promise.resolve(new Set()),
     ]);
-    const visible = blockedIds.size > 0 ? snap.items.filter((i) => !blockedIds.has(i.userId)) : snap.items;
+    const pubSnap = (snap.items || []).filter((i) => core.db.isPubliclyVisible(i));
+    const visible = blockedIds.size > 0 ? pubSnap.filter((i) => !blockedIds.has(i.userId)) : pubSnap;
     const board = computeLeaderboard(visible, { period, limit, viewerId: uid || null });
     const withHtml = (arr) =>
       arr.map((u) => ({
@@ -175,7 +177,8 @@ app.get(
       getSnapshot(),
       uid ? blocks.getBlockedIds(uid) : Promise.resolve(new Set()),
     ]);
-    const visibleItems = blockedIds.size > 0 ? snap.items.filter((i) => !blockedIds.has(i.userId)) : snap.items;
+    const pubSnap = (snap.items || []).filter((i) => core.db.isPubliclyVisible(i));
+    const visibleItems = blockedIds.size > 0 ? pubSnap.filter((i) => !blockedIds.has(i.userId)) : pubSnap;
     const r = searchItems(visibleItems, q, { limit, offset });
     res.json({
       q,
@@ -205,10 +208,11 @@ app.get(
       getSnapshot(),
       uid ? blocks.getBlockedIds(uid) : Promise.resolve(new Set()),
     ]);
+    const pubSnap = (snap.items || []).filter((i) => core.db.isPubliclyVisible(i));
     const visibleItems =
       blockedIds.size > 0
-        ? snap.items.filter((i) => !blockedIds.has(i.userId) && !(i.collaborator && blockedIds.has(i.collaborator.id)))
-        : snap.items;
+        ? pubSnap.filter((i) => !blockedIds.has(i.userId) && !(i.collaborator && blockedIds.has(i.collaborator.id)))
+        : pubSnap;
 
     const onlyTag = q.startsWith('#');
     const onlyUser = q.startsWith('@');

@@ -125,26 +125,39 @@
   let tickTimer = null;
   let autoStopTimer = null;
   let recording = false;
+  let preparing = false;
+  let prepSeq = 0;
 
-  function pickMime() {
+  // Desteklenen MIME türünü bir kez önceden hesapla (her tıklamada tekrar sorgulama gecikmesini kaldırır).
+  // Chrome/Firefox: audio/webm; Safari/iOS: audio/mp4.
+  const PREFERRED_MIME = (function pickMime() {
     if (typeof MediaRecorder === 'undefined' || !MediaRecorder.isTypeSupported) return '';
     const candidates = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus', 'audio/ogg'];
-    return candidates.find((t) => MediaRecorder.isTypeSupported(t)) || '';
+    return candidates.find((t) => {
+      try { return MediaRecorder.isTypeSupported(t); } catch { return false; }
+    }) || '';
+  })();
+
+  function stopTracks(stream) {
+    if (!stream || !stream.getTracks) return;
+    stream.getTracks().forEach((t) => {
+      try { t.stop(); } catch {}
+    });
   }
 
   function releaseStream() {
     if (tickTimer) { clearInterval(tickTimer); tickTimer = null; }
     if (autoStopTimer) { clearTimeout(autoStopTimer); autoStopTimer = null; }
-    if (mediaStream) {
-      mediaStream.getTracks().forEach((t) => t.stop());
-      mediaStream = null;
-    }
+    stopTracks(mediaStream);
+    mediaStream = null;
     mediaRecorder = null;
     recording = false;
-    if (recBtn) recBtn.classList.remove('is-recording');
+    preparing = false;
+    if (recBtn) recBtn.classList.remove('is-recording', 'is-preparing');
   }
 
   function clearPending() {
+    prepSeq++;
     releaseStream();
     if (pendingUrl) {
       try { URL.revokeObjectURL(pendingUrl); } catch {}
@@ -156,6 +169,19 @@
       voiceBar.hidden = true;
       voiceBar.innerHTML = '';
     }
+  }
+
+  function renderPreparingUi() {
+    if (!voiceBar) return;
+    voiceBar.hidden = false;
+    voiceBar.innerHTML =
+      '<span class="voice-rec-dot is-prep" aria-hidden="true"></span>' +
+      '<span class="voice-rec-timer">Mikrofon hazırlanıyor…</span>' +
+      '<div class="voice-bar-actions">' +
+      '<button type="button" class="btn small ghost" id="voiceCancelBtn">' + ico('x', 14, '×') + ' İptal</button>' +
+      '</div>';
+    const cancelBtn = document.getElementById('voiceCancelBtn');
+    if (cancelBtn) cancelBtn.addEventListener('click', () => stopRecording(true));
   }
 
   function renderRecordingUi(elapsedSec) {
@@ -189,8 +215,12 @@
   let cancelled = false;
   function stopRecording(isCancel) {
     cancelled = !!isCancel;
+    if (preparing) {
+      clearPending();
+      return;
+    }
     if (mediaRecorder && mediaRecorder.state !== 'inactive') {
-      try { mediaRecorder.stop(); } catch {}
+      try { mediaRecorder.stop(); } catch { clearPending(); }
     } else if (isCancel) {
       clearPending();
     }
@@ -201,37 +231,90 @@
       stopRecording(false);
       return;
     }
+    if (preparing) {
+      stopRecording(true);
+      return;
+    }
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') {
       toast('Bu tarayıcı ses kaydını desteklemiyor.', 'err');
       return;
     }
+
+    // Eski önizlemeyi temizle ve 0 ms gecikmeyle "Hazırlanıyor…" arayüzüne geç
     clearPending();
+    preparing = true;
+    const mySeq = ++prepSeq;
+    if (recBtn) recBtn.classList.add('is-preparing');
+    renderPreparingUi();
+
+    let stream = null;
     try {
-      mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      // Ağır/kısıtlı constraint olmadan hızlı mikrofon erişimi (Chrome + Safari uyumlu)
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     } catch (err) {
+      if (mySeq !== prepSeq) return;
+      clearPending();
       const denied = err && (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError');
       toast(denied ? 'Mikrofon izni reddedildi. Tarayıcı ayarlarından mikrofon izni verip tekrar dene.' : 'Mikrofona erişilemedi.', 'err');
       return;
     }
 
-    const mimeType = pickMime();
+    // Kullanıcı hazırlık aşamasında iptal ettiyse mikrofon ışığını hemen kapat
+    if (mySeq !== prepSeq) {
+      stopTracks(stream);
+      return;
+    }
+
+    mediaStream = stream;
     chunks = [];
     cancelled = false;
-    try {
-      mediaRecorder = mimeType ? new MediaRecorder(mediaStream, { mimeType }) : new MediaRecorder(mediaStream);
-    } catch {
-      mediaRecorder = new MediaRecorder(mediaStream);
-    }
-    recording = true;
-    startedAt = Date.now();
-    if (recBtn) recBtn.classList.add('is-recording');
 
+    try {
+      const opts = PREFERRED_MIME ? { mimeType: PREFERRED_MIME, audioBitsPerSecond: 64000 } : { audioBitsPerSecond: 64000 };
+      mediaRecorder = new MediaRecorder(mediaStream, opts);
+    } catch {
+      try {
+        mediaRecorder = PREFERRED_MIME ? new MediaRecorder(mediaStream, { mimeType: PREFERRED_MIME }) : new MediaRecorder(mediaStream);
+      } catch {
+        mediaRecorder = new MediaRecorder(mediaStream);
+      }
+    }
+
+    const beginTimers = () => {
+      if (startedAt > 0) return;
+      preparing = false;
+      recording = true;
+      startedAt = Date.now();
+      if (recBtn) {
+        recBtn.classList.remove('is-preparing');
+        recBtn.classList.add('is-recording');
+      }
+      renderRecordingUi(0);
+      tickTimer = setInterval(() => {
+        const elapsed = (Date.now() - startedAt) / 1000;
+        const timerEl = voiceBar && voiceBar.querySelector('.voice-rec-timer');
+        if (timerEl) timerEl.textContent = 'Kaydediliyor ' + fmtDur(Math.min(MAX_SEC, Math.floor(elapsed))) + ' / 0:15';
+      }, 100);
+      autoStopTimer = setTimeout(() => {
+        if (recording) {
+          stopRecording(false);
+          toast('15 saniyelik maksimum süreye ulaşıldı.', 'info');
+        }
+      }, MAX_SEC * 1000);
+    };
+
+    startedAt = 0;
+    mediaRecorder.onstart = beginTimers;
     mediaRecorder.ondataavailable = (ev) => {
       if (ev.data && ev.data.size > 0) chunks.push(ev.data);
     };
+    mediaRecorder.onerror = () => {
+      clearPending();
+      toast('Ses kaydı sırasında bir hata oluştu.', 'err');
+    };
     mediaRecorder.onstop = () => {
-      const elapsed = Math.min(MAX_SEC, Math.max(0.5, (Date.now() - startedAt) / 1000));
-      const mime = (mediaRecorder && mediaRecorder.mimeType) || mimeType || 'audio/webm';
+      const elapsed = startedAt > 0 ? Math.min(MAX_SEC, Math.max(0.5, (Date.now() - startedAt) / 1000)) : 0.5;
+      const mime = (mediaRecorder && mediaRecorder.mimeType) || PREFERRED_MIME || 'audio/webm';
       releaseStream();
       if (cancelled || chunks.length === 0) {
         clearPending();
@@ -249,24 +332,20 @@
       renderPreviewUi();
     };
 
-    mediaRecorder.start(250);
-    renderRecordingUi(0);
-    tickTimer = setInterval(() => {
-      const elapsed = (Date.now() - startedAt) / 1000;
-      const timerEl = voiceBar && voiceBar.querySelector('.voice-rec-timer');
-      if (timerEl) timerEl.textContent = 'Kaydediliyor ' + fmtDur(Math.min(MAX_SEC, Math.floor(elapsed))) + ' / 0:15';
-    }, 250);
-    autoStopTimer = setTimeout(() => {
-      if (recording) {
-        stopRecording(false);
-        toast('15 saniyelik maksimum süreye ulaşıldı.', 'info');
-      }
-    }, MAX_SEC * 1000);
+    try {
+      // 100ms timeslice ile anında kayıt başlat (ilk parça gecikmesini en aza indir)
+      mediaRecorder.start(100);
+      if (mediaRecorder.state === 'recording') beginTimers();
+    } catch {
+      clearPending();
+      toast('Ses kaydı başlatılamadı.', 'err');
+    }
   }
 
   if (recBtn) {
     recBtn.addEventListener('click', startRecording);
   }
+  window.addEventListener('pagehide', () => releaseStream());
 
   async function uploadPending() {
     if (recording) {

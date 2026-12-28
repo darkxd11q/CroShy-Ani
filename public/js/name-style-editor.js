@@ -65,6 +65,38 @@
   const lettersBox = document.getElementById('nameLetters');
   const saveBtn = document.getElementById('nameStyleSave');
   const statusEl = document.getElementById('nameStyleStatus');
+  const listeners = [];
+
+  function serializeState() {
+    if (mode === 'preset' && PRESETS[presetId]) return { type: 'preset', id: presetId };
+    if (mode === 'letters') return { type: 'letters', colors: [...colors] };
+    return { type: 'none' };
+  }
+
+  let savedSnapshot = JSON.stringify(serializeState());
+  const notifyChange = () => {
+    const cur = serializeState();
+    const dirty = JSON.stringify(cur) !== savedSnapshot;
+    listeners.forEach((fn) => {
+      try { fn(cur, dirty); } catch {}
+    });
+    document.dispatchEvent(new CustomEvent('croshy:profile-field-change', { detail: { source: 'nameStyle', dirty } }));
+  };
+
+  function applyState(nextStyle) {
+    mode = nextStyle && nextStyle.type && nextStyle.type !== 'none' ? nextStyle.type : 'none';
+    presetId = mode === 'preset' ? nextStyle.id : null;
+    const sampled = mode === 'preset' && PRESET_STOPS[presetId] ? sampleGradient(PRESET_STOPS[presetId], chars.length) : null;
+    chars.forEach((_, i) => {
+      colors[i] = sampled
+        ? sampled[i]
+        : mode === 'letters' && HEX.test((nextStyle.colors || [])[i] || '')
+          ? nextStyle.colors[i]
+          : '#ffffff';
+      if (letterInputs[i]) letterInputs[i].value = colors[i];
+    });
+    renderPreview();
+  }
 
   function renderPreview() {
     preview.textContent = '';
@@ -101,6 +133,7 @@
       mode = 'letters';
       presetId = null;
       renderPreview();
+      notifyChange();
     });
     const span = document.createElement('span');
     span.textContent = ch === ' ' ? '␣' : ch;
@@ -130,30 +163,53 @@
         }
       }
       renderPreview();
+      notifyChange();
     });
   });
 
-  saveBtn.addEventListener('click', async () => {
-    saveBtn.disabled = true;
-    statusEl.textContent = 'Kaydediliyor…';
-    statusEl.className = 'avatar-status';
-    try {
-      const body = mode === 'preset' ? { type: 'preset', id: presetId } : mode === 'letters' ? { type: 'letters', colors } : { type: 'none' };
-      const res = await fetch('/api/profile/name-style', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || 'Kaydedilemedi.');
-      statusEl.textContent = 'Kaydedildi ✨';
-      setTimeout(() => window.location.reload(), 600);
-    } catch (err) {
-      statusEl.textContent = err.message;
-      statusEl.className = 'avatar-status err';
-      saveBtn.disabled = false;
-    }
-  });
+  if (saveBtn) {
+    saveBtn.addEventListener('click', async () => {
+      saveBtn.disabled = true;
+      if (statusEl) {
+        statusEl.textContent = 'Kaydediliyor…';
+        statusEl.className = 'avatar-status';
+      }
+      try {
+        const body = serializeState();
+        const res = await fetch('/api/profile/name-style', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || 'Kaydedilemedi.');
+        savedSnapshot = JSON.stringify(body);
+        if (statusEl) statusEl.textContent = 'Kaydedildi';
+        setTimeout(() => window.location.reload(), 600);
+      } catch (err) {
+        if (statusEl) {
+          statusEl.textContent = err.message;
+          statusEl.className = 'avatar-status err';
+        }
+        saveBtn.disabled = false;
+      }
+    });
+  }
+
+  window.CroshyNameStyle = {
+    getState: serializeState,
+    isDirty: () => JSON.stringify(serializeState()) !== savedSnapshot,
+    markSaved: (nextStyle) => {
+      if (nextStyle !== undefined) applyState(nextStyle || { type: 'none' });
+      savedSnapshot = JSON.stringify(serializeState());
+    },
+    resetToSaved: () => {
+      let parsed = { type: 'none' };
+      try { parsed = JSON.parse(savedSnapshot); } catch {}
+      applyState(parsed);
+    },
+    onChange: (fn) => listeners.push(fn),
+  };
 
   renderPreview();
 })();

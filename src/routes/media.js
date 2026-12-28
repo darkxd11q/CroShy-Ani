@@ -62,7 +62,7 @@ app.get(
     let token = req.query.token;
 
     if (!browse || browse.sort !== sort || browse.tag !== tag || (browse.media || 'all') !== media || (uid && browse.uid !== uid)) {
-      let list = snap.items;
+      let list = (snap.items || []).filter((i) => db.isPubliclyVisible(i));
       if (blockedIds.size > 0) list = list.filter((i) => !blockedIds.has(i.userId));
       if (tag) list = list.filter((i) => (i.tags || []).includes(tag));
       if (media === 'image') list = list.filter((i) => i.type === 'image');
@@ -117,7 +117,7 @@ app.post(
   requireUserApi,
   asyncRoute(async (req, res) => {
     const [item, user] = await Promise.all([db.getItemById(req.params.id), users.findUserById(req.session.userId)]);
-    if (!item || item.status !== 'approved') return res.status(404).json({ error: 'Bulunamadı.' });
+    if (!item || !db.isPubliclyVisible(item)) return res.status(404).json({ error: 'Bulunamadı.' });
     if (!user) return res.status(401).json({ error: 'Hesap bulunamadı.', loginRequired: true });
     if (user.banned) return res.status(403).json({ error: 'Hesabının etkileşim yetkisi kaldırılmış.' });
 
@@ -445,7 +445,7 @@ app.post(
   shareTrackLimiter,
   asyncRoute(async (req, res) => {
     const item = await db.getItemById(req.params.id);
-    if (!item || item.status !== 'approved') return res.status(404).json({ error: 'Bulunamadı.' });
+    if (!item || !db.isPubliclyVisible(item)) return res.status(404).json({ error: 'Bulunamadı.' });
     const shares = await db.incrementShareCount(item.id);
     invalidateSnapshot();
     res.json({ ok: true, shares: shares != null ? shares : (item.shareCount || 0) + 1 });

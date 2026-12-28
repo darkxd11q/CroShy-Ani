@@ -91,7 +91,8 @@ test('yapısal UI sözleşmeleri: hero sade, navMoreDropdown dışarıda, profil
 
   const prof = fs.readFileSync(path.join(root, 'views', 'profile.ejs'), 'utf8');
   const accCount = (prof.match(/<details class="acc"/g) || []).length;
-  assert.equal(accCount, 5);
+  assert.equal(accCount, 4);
+  assert.ok(prof.includes('data-profile-tab="drafts"') && prof.includes('id="profileTabDrafts"'));
   assert.ok(prof.includes('dataSaverToggle'));
   assert.ok(prof.includes('activeSessionsList'));
   assert.ok(prof.includes('highlightsManager'));

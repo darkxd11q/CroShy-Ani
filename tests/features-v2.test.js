@@ -704,7 +704,8 @@ test('v2.0 profile.ejs: ortak anıda silme butonu yok, 🤝 Ortak rozeti ve 5 ak
   assert.ok(!html.includes('/profile/delete/shared-1'), 'ortak anıda başkasının sahibi olduğu gönderinin silme butonu olmamalı');
   assert.ok(html.includes('/m/shared-1'), 'onaylı anıya tıklayınca /m/:id açılmalı');
   const accIds = [...html.matchAll(/<details class="acc" id="([^"]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(accIds, ['acc-sinirlar', 'acc-animlar', 'acc-taslaklar', 'acc-gorunum', 'acc-hesap']);
+  assert.deepEqual(accIds, ['acc-sinirlar', 'acc-animlar', 'acc-gorunum', 'acc-hesap']);
+  assert.ok(html.includes('data-profile-tab="drafts"') && html.includes('id="profileTabDrafts"'));
 });
 
 test('v2.0 GET /random engellenen kullanıcıları atlar ve ortak gönderide yorum/tepki bildirimi ortağa da gider', async () => {
