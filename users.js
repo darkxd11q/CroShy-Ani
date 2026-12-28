@@ -29,6 +29,7 @@ function fromRow(row) {
     socialLinks: row.social_links && typeof row.social_links === 'object' ? row.social_links : {},
     favoriteSong: row.favorite_song && typeof row.favorite_song === 'object' ? row.favorite_song : null,
     profileCustomization: row.profile_customization && typeof row.profile_customization === 'object' ? row.profile_customization : {},
+    notificationPrefs: row.notification_prefs && typeof row.notification_prefs === 'object' ? row.notification_prefs : {},
   };
 }
 
@@ -95,6 +96,14 @@ async function updateProfileCustomization(userId, customization) {
   const { error } = await supabase
     .from('app_users')
     .update({ profile_customization: customization || {} })
+    .eq('id', userId);
+  if (error) throw error;
+}
+
+async function updateNotificationPrefs(userId, prefs) {
+  const { error } = await supabase
+    .from('app_users')
+    .update({ notification_prefs: prefs || {} })
     .eq('id', userId);
   if (error) throw error;
 }
@@ -462,6 +471,7 @@ module.exports = {
   updateBio,
   updateProfileExtras,
   updateProfileCustomization,
+  updateNotificationPrefs,
   updateTheme,
   setAvatar,
   clearAvatar,

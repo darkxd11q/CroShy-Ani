@@ -1007,3 +1007,113 @@ document.querySelectorAll('[data-report-action]').forEach((btn) => {
   }, 15000);
   if (poll && typeof poll.unref === 'function') poll.unref();
 })();
+
+// ---------- Özel Topluluk Emojileri Yönetimi ----------
+(function () {
+  const form = document.getElementById('customEmojiForm');
+  const grid = document.getElementById('adminEmojiGrid');
+  const statusEl = document.getElementById('emojiAdminStatus');
+  if (!form || !grid) return;
+
+  const setStatus = (msg, ok) => {
+    if (!statusEl) return;
+    statusEl.textContent = msg || '';
+    statusEl.className = msg ? 'status-msg show ' + (ok ? 'ok' : 'err') : 'status-msg';
+  };
+
+  function appendEmojiCard(em) {
+    const empty = document.getElementById('adminEmojiEmpty');
+    if (empty) empty.remove();
+    const card = document.createElement('div');
+    card.className = 'admin-emoji-card';
+    card.dataset.emojiId = String(em.id);
+    const img = document.createElement('img');
+    img.className = 'custom-emoji admin-emoji-img';
+    img.src = em.imageUrl;
+    img.alt = ':' + em.shortcode + ':';
+    const code = document.createElement('code');
+    code.className = 'admin-emoji-code';
+    code.textContent = ':' + em.shortcode + ':';
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'btn danger small';
+    del.dataset.delEmoji = String(em.id);
+    del.textContent = 'Sil';
+    card.append(img, code, del);
+    grid.prepend(card);
+  }
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const scInp = document.getElementById('emojiShortcode');
+    const fileInp = document.getElementById('emojiFile');
+    const btn = document.getElementById('emojiUploadBtn');
+    const shortcode = String(scInp.value || '').trim().replace(/^:+|:+$/g, '').toLowerCase();
+    const file = fileInp.files && fileInp.files[0];
+    if (!/^[a-z0-9_]{2,24}$/.test(shortcode)) {
+      return setStatus('Kısayol 2–24 karakter arasında küçük harf, rakam ve _ olmalı.', false);
+    }
+    if (!file) return setStatus('Lütfen bir görsel dosyası seç.', false);
+    if (file.size > 512 * 1024) return setStatus('Emoji dosyası en fazla 512 KB olabilir.', false);
+
+    btn.disabled = true;
+    setStatus('Yükleniyor…', true);
+    try {
+      const sig = await adminFetch('/api/admin/emojis/upload-signature', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{}',
+      });
+      const fd = new FormData();
+      fd.append('file', file);
+      if (sig.signed) {
+        fd.append('api_key', sig.apiKey);
+        fd.append('timestamp', String(sig.timestamp));
+        fd.append('signature', sig.signature);
+        if (sig.params) Object.entries(sig.params).forEach(([k, v]) => fd.append(k, String(v)));
+      } else {
+        fd.append('upload_preset', sig.uploadPreset || '');
+      }
+      const upRes = await fetch('https://api.cloudinary.com/v1_1/' + encodeURIComponent(sig.cloudName) + '/image/upload', {
+        method: 'POST',
+        body: fd,
+      });
+      const upData = await upRes.json().catch(() => ({}));
+      if (!upRes.ok || !upData.secure_url) throw new Error((upData.error && upData.error.message) || 'Cloudinary yüklemesi başarısız.');
+
+      const saved = await adminFetch('/api/admin/emojis', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ shortcode, imageUrl: upData.secure_url, publicId: upData.public_id || '' }),
+      });
+      appendEmojiCard(saved.emoji);
+      scInp.value = '';
+      fileInp.value = '';
+      setStatus(':' + saved.emoji.shortcode + ': eklendi.', true);
+    } catch (err) {
+      setStatus(err.message || 'Emoji eklenemedi.', false);
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  grid.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-del-emoji]');
+    if (!btn) return;
+    const id = btn.dataset.delEmoji;
+    btn.disabled = true;
+    try {
+      await adminFetch('/api/admin/emojis/' + encodeURIComponent(id) + '/delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{}',
+      });
+      const card = btn.closest('.admin-emoji-card');
+      if (card) card.remove();
+      setStatus('Emoji silindi.', true);
+    } catch (err) {
+      btn.disabled = false;
+      setStatus(err.message || 'Emoji silinemedi.', false);
+    }
+  });
+})();

@@ -11,10 +11,11 @@ function commentFromRow(r) {
     editedAt: r.edited_at ? Number(r.edited_at) : null,
     audioUrl: r.audio_url || null,
     audioDurationSec: r.audio_duration_sec != null ? Number(r.audio_duration_sec) : null,
+    gifUrl: r.gif_url || null,
   };
 }
 
-const COMMENT_COLS = 'id, item_id, user_id, body, created_at, parent_id, pinned_at, edited_at, audio_url, audio_duration_sec';
+const COMMENT_COLS = 'id, item_id, user_id, body, created_at, parent_id, pinned_at, edited_at, audio_url, audio_duration_sec, gif_url';
 
 async function listComments(itemId, limit = 300) {
   let { data, error } = await supabase.from('comments').select(COMMENT_COLS).eq('item_id', itemId).order('created_at', { ascending: true }).limit(limit);
@@ -25,14 +26,17 @@ async function listComments(itemId, limit = 300) {
   return (data || []).map(commentFromRow);
 }
 
-async function addComment({ itemId, userId, body, parentId, audioUrl = null, audioDurationSec = null }) {
+async function addComment({ itemId, userId, body, parentId, audioUrl = null, audioDurationSec = null, gifUrl = null }) {
   const row = { item_id: itemId, user_id: userId, body, created_at: Date.now(), parent_id: parentId || null };
   if (audioUrl) {
     row.audio_url = audioUrl;
     if (Number.isFinite(Number(audioDurationSec))) row.audio_duration_sec = Math.round(Number(audioDurationSec) * 10) / 10;
   }
+  if (gifUrl) {
+    row.gif_url = gifUrl;
+  }
   let { data, error } = await supabase.from('comments').insert(row).select().single();
-  if (error && (error.code === '42703' || error.code === 'PGRST204') && !audioUrl) {
+  if (error && (error.code === '42703' || error.code === 'PGRST204') && !audioUrl && !gifUrl) {
     const legacy = { item_id: itemId, user_id: userId, body, created_at: Date.now(), parent_id: parentId || null };
     ({ data, error } = await supabase.from('comments').insert(legacy).select().single());
   }

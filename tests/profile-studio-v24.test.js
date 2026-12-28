@@ -166,11 +166,14 @@ test('4. Discord 2 sütunlu split düzen, sol canlı önizleme ve 5 kategoride b
   const html = await renderProfileEjs();
   const css = read('public/css/style.css');
 
-  // 2 sütun split düzen & max-width: 1160px & top: 84px
+  // 2 sütun split düzen & max-width: 1160px & top: 84px + sticky üst kapsayıcı koruması
   assert.ok(html.includes('class="studio-split"') && html.includes('studio-left-col') && html.includes('studio-options-col'));
   assert.ok(html.includes('Profilde Nasıl Görünür'));
   assert.ok(css.includes('@media (min-width: 960px)') && css.includes('max-width: 1160px;') && css.includes('top: 84px;'));
   assert.ok(css.includes('@media (max-width: 959px)'));
+  assert.ok(/html,\s*body\s*\{[^}]*overflow-x:\s*clip;/.test(css), 'html, body sticky bozan overflow-x: hidden yerine clip kullanmalı');
+  assert.ok(/\.studio-sticky-preview\.studio-left-col\s*\{[^}]*position:\s*sticky;[^}]*top:\s*84px;[^}]*align-self:\s*start;/s.test(css));
+  assert.ok(/\.studio-split\s*\{[^}]*align-items:\s*start;/s.test(css));
 
   // 5 görsel önizleme kart kategorisinde .studio-visual-card + .studio-mini-card + .mini-prof-avatar + .mini-bar bulunur
   const dom = new JSDOM(html);

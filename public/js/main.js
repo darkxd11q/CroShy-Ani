@@ -157,14 +157,15 @@ function videoPosterUrl(url, width) {
 function uiIco(name, size, fallback) {
   return window.CroshyIcons ? window.CroshyIcons.svg(name, size || 14) : fallback || '';
 }
-function renderSingleMediaEl(media, label) {
+function renderSingleMediaEl(media, label, rootThumb) {
   const muted = isVideoMuted();
   const fx = Number.isFinite(Number(media.focalX)) ? Math.min(100, Math.max(0, Number(media.focalX))) : 50;
   const fy = Number.isFinite(Number(media.focalY)) ? Math.min(100, Math.max(0, Number(media.focalY))) : 50;
   const posStyle = fx !== 50 || fy !== 50 ? ` style="object-position:${fx}% ${fy}%;"` : '';
   const alt = escapeHtml(media.altText || '') || label;
   if (media.type === 'video') {
-    const poster = videoPosterUrl(media.url, 720);
+    const customThumb = media.thumbnailUrl || rootThumb || '';
+    const poster = customThumb ? optimizeImg(customThumb, 720) : videoPosterUrl(media.url, 720);
     const posterAttr = poster ? ` poster="${escapeHtml(poster)}"` : '';
     const dsCls = isDataSaverMode() ? ' data-saver-video' : '';
     return `
@@ -178,14 +179,40 @@ function renderSingleMediaEl(media, label) {
   return `<img data-src="${escapeHtml(optimizeImg(media.url, 720))}" alt="${alt}"${posStyle} decoding="async" />`;
 }
 
+function renderCompareMedia(list, labels, fallbackLabel) {
+  const left = list[0];
+  const right = list[1];
+  const lblL = escapeHtml((Array.isArray(labels) && labels[0]) || 'Önce');
+  const lblR = escapeHtml((Array.isArray(labels) && labels[1]) || 'Sonra');
+  const fxL = Number.isFinite(Number(left.focalX)) ? left.focalX : 50;
+  const fyL = Number.isFinite(Number(left.focalY)) ? left.focalY : 50;
+  const fxR = Number.isFinite(Number(right.focalX)) ? right.focalX : 50;
+  const fyR = Number.isFinite(Number(right.focalY)) ? right.focalY : 50;
+  return `
+    <div class="ba-compare" style="--ba-pos:50%;" data-ba-pos="50">
+      <img class="ba-img ba-after" data-src="${escapeHtml(optimizeImg(right.url, 720))}" alt="${escapeHtml(right.altText || '') || fallbackLabel}" style="object-position:${fxR}% ${fyR}%;" decoding="async" draggable="false" />
+      <img class="ba-img ba-before" data-src="${escapeHtml(optimizeImg(left.url, 720))}" alt="${escapeHtml(left.altText || '') || fallbackLabel}" style="object-position:${fxL}% ${fyL}%;" decoding="async" draggable="false" />
+      <span class="ba-label ba-label-left">${lblL}</span>
+      <span class="ba-label ba-label-right">${lblR}</span>
+      <div class="ba-divider" aria-hidden="true"></div>
+      <button type="button" class="ba-handle" role="slider" aria-label="Önce ve sonra karşılaştırma sürgüsü" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 7-5 5 5 5"/><path d="m15 7 5 5-5 5"/></svg>
+      </button>
+    </div>
+  `;
+}
+
 function renderMedia(item) {
   const label = escapeHtml(item.caption || 'Paylaşılan anı');
   const list = getMediaList(item);
+  if (item.displayMode === 'compare' && list.length === 2 && list.every((m) => m.type === 'image')) {
+    return renderCompareMedia(list, item.compareLabels, label);
+  }
   if (list.length <= 1) {
-    return renderSingleMediaEl(list[0], label);
+    return renderSingleMediaEl(list[0], label, item.thumbnailUrl);
   }
   const slides = list
-    .map((m, idx) => `<div class="carousel-slide" data-slide="${idx}">${renderSingleMediaEl(m, label)}</div>`)
+    .map((m, idx) => `<div class="carousel-slide" data-slide="${idx}">${renderSingleMediaEl(m, label, item.thumbnailUrl)}</div>`)
     .join('');
   const dots = list
     .map((_, idx) => `<button type="button" class="carousel-dot${idx === 0 ? ' active' : ''}" data-dot="${idx}" aria-label="${idx + 1}. medya" aria-current="${idx === 0 ? 'true' : 'false'}"></button>`)
@@ -198,6 +225,18 @@ function renderMedia(item) {
       <button type="button" class="carousel-nav carousel-next" aria-label="Sonraki medya">›</button>
       <div class="carousel-dots">${dots}</div>
     </div>
+  `;
+}
+
+function renderSpoilerCurtain(item) {
+  if (!item || !item.isSpoiler) return '';
+  const lbl = item.spoilerLabel ? `<strong class="spoiler-curtain-tag">${escapeHtml(item.spoilerLabel)}</strong>` : '';
+  return `
+    <button type="button" class="spoiler-curtain" aria-label="Spoiler içeriği görmek için tıkla">
+      <span class="spoiler-curtain-ico">${uiIco('eye', 22, '')}</span>
+      ${lbl}
+      <span class="spoiler-curtain-msg">Spoiler — Görmek için tıkla</span>
+    </button>
   `;
 }
 
@@ -222,9 +261,13 @@ function styledName(name, style) {
   return escapeHtml(name);
 }
 
-// #etiket ve @kullanıcı bağlantıları (önce kaçış, sonra bağlantı)
+// :özel_emoji:, #etiket ve @kullanıcı bağlantıları (önce kaçış, sonra bağlantı)
 function richCaption(text) {
-  return escapeHtml(text)
+  let out = escapeHtml(text);
+  if (window.CroshyReact && window.CroshyReact.replaceCustomEmojisInEscaped) {
+    out = window.CroshyReact.replaceCustomEmojisInEscaped(out);
+  }
+  return out
     .replace(/(^|[\s(])#([\p{L}\p{N}_]{2,24})/gu, (m, pre, tag) => `${pre}<a class="tag-link" href="/tag/${encodeURIComponent(tag.toLowerCase())}">#${tag}</a>`)
     .replace(/(^|[\s(])@([\p{L}\p{N}_.\-]{3,10})/gu, (m, pre, name) => {
       const clean = name.replace(/[.\-]+$/, '');
@@ -235,7 +278,30 @@ function richCaption(text) {
 // Kartın köşesinde en çok verilen 2 emoji (küçük)
 function renderTop(tops) {
   if (!tops || tops.length === 0) return '';
-  return '<span class="top-reactions" aria-label="En çok verilen tepkiler">' + tops.map((t) => `<span>${escapeHtml(t.emoji)}<b>${t.count}</b></span>`).join('') + '</span>';
+  const fmt = (em) => (window.CroshyReact && window.CroshyReact.renderTokenHtml ? window.CroshyReact.renderTokenHtml(em) : escapeHtml(em));
+  return '<span class="top-reactions" aria-label="En çok verilen tepkiler">' + tops.map((t) => `<span>${fmt(t.emoji)}<b>${t.count}</b></span>`).join('') + '</span>';
+}
+
+function renderFeedQuoteRef(qm) {
+  if (!qm) return '';
+  if (!qm.available) {
+    return `<div class="feed-quote-ref is-unavailable">${uiIco('messageCircle', 13, '')} <span>Bu anı artık görüntülenemiyor</span></div>`;
+  }
+  const thumbHtml = qm.thumbUrl
+    ? `<img class="feed-quote-thumb" src="${escapeHtml(qm.thumbUrl)}" alt="" loading="lazy" />`
+    : `<span class="feed-quote-thumb feed-quote-thumb-fb">${uiIco(qm.isSpoiler ? 'eye' : 'image', 14, '')}</span>`;
+  const capTxt = qm.isSpoiler
+    ? (qm.spoilerLabel ? `Spoiler: ${qm.spoilerLabel}` : 'Spoiler içerik')
+    : (qm.caption || 'Alıntılanan anı');
+  return `
+    <a class="feed-quote-ref" href="/m/${encodeURIComponent(qm.id)}" aria-label="${escapeHtml(qm.uploaderName)} anısına yanıt">
+      ${thumbHtml}
+      <span class="feed-quote-meta">
+        <strong>@${escapeHtml(qm.uploaderName)}</strong>
+        <span>${escapeHtml(capTxt)}</span>
+      </span>
+    </a>
+  `;
 }
 
 function renderRow(item, index) {
@@ -262,7 +328,8 @@ function renderRow(item, index) {
   }
   const mediaList = getMediaList(item);
   const isCarousel = mediaList.length > 1;
-  const badgeHtml = isCarousel
+  const isCompare = item.displayMode === 'compare' && mediaList.length === 2 && mediaList.every((m) => m.type === 'image');
+  const badgeHtml = isCarousel || isCompare
     ? ''
     : item.type === 'video'
       ? `<span class="badge">${uiIco('video', 13, '')} Video</span>`
@@ -270,15 +337,17 @@ function renderRow(item, index) {
   return `
     <div class="memory-row ${side}">
       <span class="dot-marker"></span>
-      <div class="memory-card" data-index="${index}" data-id="${escapeHtml(item.id)}" tabindex="0" role="button" aria-label="${escapeHtml(item.uploaderName)} anısını büyüt">
+      <div class="memory-card${item.isSpoiler ? ' is-spoiler' : ''}" data-index="${index}" data-id="${escapeHtml(item.id)}" tabindex="0" role="button" aria-label="${escapeHtml(item.uploaderName)} anısını büyüt">
         <div class="card-media">
           ${renderMedia(item)}
+          ${renderSpoilerCurtain(item)}
           ${badgeHtml}
           ${renderTop(item.topReactions)}
         </div>
         <div class="overlay card-footer">
           <div class="meta">
             <div class="name card-uploader">${uploaderHtml}${renderTime(item.createdAt)}</div>
+            ${renderFeedQuoteRef(item.quotedMemory)}
             ${item.caption ? `<div class="caption">${richCaption(item.caption)}</div>` : ''}
             <a class="comment-chip" href="/m/${encodeURIComponent(item.id)}#comments" aria-label="Yorumlar">${uiIco('messageCircle', 12, '💬')} ${item.commentCount || 0}</a>
           </div>
@@ -436,7 +505,78 @@ function goMemory(item, e) {
 }
 
 // ---- Olay yönetimi (tek yerden; sonradan eklenen kartlar da çalışır) ----
+function setBaPos(box, pct) {
+  const v = Math.max(0, Math.min(100, Math.round(pct)));
+  box.style.setProperty('--ba-pos', v + '%');
+  box.dataset.baPos = String(v);
+  const h = box.querySelector('.ba-handle');
+  if (h) h.setAttribute('aria-valuenow', String(v));
+}
+
+let activeBa = null;
+let baDraggedAt = 0;
+TIMELINE.addEventListener('pointerdown', (e) => {
+  const cmp = e.target && e.target.closest ? e.target.closest('.ba-compare') : null;
+  if (!cmp) return;
+  const memCard = cmp.closest('.memory-card');
+  if (memCard && memCard.classList.contains('is-spoiler')) return;
+  if (e.button !== undefined && e.button !== 0) return;
+  activeBa = cmp;
+  cmp.classList.add('is-dragging');
+  if (cmp.setPointerCapture && e.pointerId != null) {
+    try { cmp.setPointerCapture(e.pointerId); } catch {}
+  }
+  const r = cmp.getBoundingClientRect();
+  if (r.width > 0) setBaPos(cmp, ((e.clientX - r.left) / r.width) * 100);
+  baDraggedAt = Date.now();
+  e.preventDefault();
+  e.stopPropagation();
+});
+TIMELINE.addEventListener('pointermove', (e) => {
+  if (!activeBa) return;
+  const r = activeBa.getBoundingClientRect();
+  if (r.width > 0) setBaPos(activeBa, ((e.clientX - r.left) / r.width) * 100);
+  baDraggedAt = Date.now();
+});
+const stopBaDrag = () => {
+  if (!activeBa) return;
+  activeBa.classList.remove('is-dragging');
+  activeBa = null;
+  baDraggedAt = Date.now();
+};
+TIMELINE.addEventListener('pointerup', stopBaDrag);
+TIMELINE.addEventListener('pointercancel', stopBaDrag);
+
+TIMELINE.addEventListener('keydown', (e) => {
+  const handle = e.target && e.target.closest ? e.target.closest('.ba-handle') : null;
+  if (!handle) return;
+  const cmp = handle.closest('.ba-compare');
+  if (!cmp) return;
+  const cur = Number(cmp.dataset.baPos || 50);
+  const step = e.shiftKey ? 15 : 5;
+  if (e.key === 'ArrowLeft') { e.preventDefault(); e.stopPropagation(); setBaPos(cmp, cur - step); }
+  else if (e.key === 'ArrowRight') { e.preventDefault(); e.stopPropagation(); setBaPos(cmp, cur + step); }
+  else if (e.key === 'Home') { e.preventDefault(); e.stopPropagation(); setBaPos(cmp, 0); }
+  else if (e.key === 'End') { e.preventDefault(); e.stopPropagation(); setBaPos(cmp, 100); }
+});
+
 TIMELINE.addEventListener('click', (e) => {
+  const spoilerBtn = e.target.closest('.spoiler-curtain');
+  if (spoilerBtn) {
+    e.preventDefault();
+    e.stopPropagation();
+    const card = spoilerBtn.closest('.memory-card');
+    if (card) {
+      card.classList.remove('is-spoiler');
+      card.classList.add('spoiler-revealed');
+    }
+    spoilerBtn.remove();
+    return;
+  }
+  if (e.target.closest('.ba-compare') && (e.target.closest('.ba-handle') || Date.now() - baDraggedAt < 260)) {
+    e.stopPropagation();
+    return;
+  }
   const muteBtn = e.target.closest('.video-mute-btn');
   if (muteBtn) {
     e.stopPropagation();
@@ -678,6 +818,88 @@ TIMELINE.addEventListener('click', (e) => {
     v.pause();
   }
 });
+
+// ---- Canlı "Şu An Aktif" Şeridi (son 5 dk; sekme görünürken 60 sn'de bir güncellenir) ----
+(function initActivePresence() {
+  const bar = document.getElementById('presenceBar');
+  if (!bar) return;
+
+  function renderPresence(list) {
+    if (!Array.isArray(list) || list.length === 0) {
+      bar.hidden = true;
+      bar.textContent = '';
+      return;
+    }
+    bar.textContent = '';
+    const inner = document.createElement('div');
+    inner.className = 'presence-inner';
+
+    const label = document.createElement('span');
+    label.className = 'presence-label';
+    const dot = document.createElement('span');
+    dot.className = 'presence-live-dot';
+    dot.setAttribute('aria-hidden', 'true');
+    const txt = document.createElement('span');
+    txt.textContent = `Şu An Aktif (${list.length})`;
+    label.append(dot, txt);
+
+    const track = document.createElement('div');
+    track.className = 'presence-track';
+    list.forEach((u) => {
+      const a = document.createElement('a');
+      a.className = 'presence-pill';
+      a.href = '/u/' + encodeURIComponent(u.username);
+      a.title = (u.displayName || u.username) + (u.statusText ? ' · ' + u.statusText : u.statusLabel ? ' · ' + u.statusLabel : '');
+
+      const avWrap = document.createElement('span');
+      avWrap.className = 'presence-avatar-wrap';
+      if (u.avatarUrl) {
+        const img = document.createElement('img');
+        img.className = 'presence-avatar';
+        img.src = u.avatarUrl;
+        img.alt = '';
+        img.loading = 'lazy';
+        avWrap.appendChild(img);
+      } else {
+        const fb = document.createElement('span');
+        fb.className = 'presence-avatar presence-avatar-fb';
+        fb.textContent = (u.username || '?').charAt(0).toUpperCase();
+        avWrap.appendChild(fb);
+      }
+      const stDot = document.createElement('span');
+      stDot.className = 'presence-status-dot';
+      stDot.dataset.status = u.statusState || 'online';
+      avWrap.appendChild(stDot);
+
+      const nm = document.createElement('span');
+      nm.className = 'presence-name';
+      nm.textContent = u.displayName || u.username;
+
+      a.append(avWrap, nm);
+      track.appendChild(a);
+    });
+
+    inner.append(label, track);
+    bar.appendChild(inner);
+    bar.hidden = false;
+  }
+
+  async function refreshPresence() {
+    if (document.hidden) return;
+    try {
+      const r = await fetch('/api/presence/active', { credentials: 'same-origin' });
+      if (!r.ok) return;
+      const d = await r.json().catch(() => ({}));
+      renderPresence(d.users || []);
+    } catch {}
+  }
+
+  setTimeout(refreshPresence, 180);
+  setInterval(refreshPresence, 60 * 1000);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) refreshPresence();
+  });
+})();
 
 // ---- Yükleme ----
 function updateHeader() {

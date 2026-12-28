@@ -11,6 +11,37 @@ function cleanAltText(v) {
   return String(v == null ? '' : v).trim().slice(0, 150);
 }
 
+function cleanSpoilerLabel(v) {
+  return String(v == null ? '' : v).replace(/[\x00-\x1f\x7f]/g, '').trim().slice(0, 40);
+}
+
+const SAFE_THUMB_URL_RE = /^https:\/\/res\.cloudinary\.com\/[A-Za-z0-9_-]+\/image\/upload\/[^\s"'<>]+$/;
+
+function cleanThumbnailUrl(v) {
+  const s = String(v == null ? '' : v).trim();
+  return SAFE_THUMB_URL_RE.test(s) ? s : '';
+}
+
+function cleanDisplayMode(mode, mediaItems) {
+  if (
+    mode === 'compare' &&
+    Array.isArray(mediaItems) &&
+    mediaItems.length === 2 &&
+    mediaItems.every((m) => m && m.type === 'image')
+  ) {
+    return 'compare';
+  }
+  return 'carousel';
+}
+
+function cleanCompareLabels(raw) {
+  if (!Array.isArray(raw)) return [];
+  const a = String(raw[0] == null ? '' : raw[0]).replace(/[\x00-\x1f\x7f]/g, '').trim().slice(0, 24);
+  const b = String(raw[1] == null ? '' : raw[1]).replace(/[\x00-\x1f\x7f]/g, '').trim().slice(0, 24);
+  if (!a && !b) return [];
+  return [a || 'Önce', b || 'Sonra'];
+}
+
 function isPublishedNow(item, now = Date.now()) {
   if (!item || !item.scheduledAt) return true;
   return Number(item.scheduledAt) <= now;
@@ -29,20 +60,34 @@ function normalizeMediaItems(row) {
   const rootFx = clampPct(row.focal_x != null ? row.focal_x : row.focalX, 50);
   const rootFy = clampPct(row.focal_y != null ? row.focal_y : row.focalY, 50);
   const rootAlt = cleanAltText(row.alt_text != null ? row.alt_text : row.altText);
+  const rootThumb = cleanThumbnailUrl(row.thumbnail_url != null ? row.thumbnail_url : row.thumbnailUrl);
+  const rootThumbPid = rootThumb ? String(row.thumbnail_public_id || row.thumbnailPublicId || '').slice(0, 200) : '';
   const clean = arr
     .filter((m) => m && typeof m.url === 'string' && (m.type === 'image' || m.type === 'video'))
     .slice(0, 3)
-    .map((m, idx) => ({
-      url: m.url,
-      publicId: m.publicId || m.public_id || '',
-      type: m.type,
-      focalX: clampPct(m.focalX != null ? m.focalX : m.focal_x, idx === 0 ? rootFx : 50),
-      focalY: clampPct(m.focalY != null ? m.focalY : m.focal_y, idx === 0 ? rootFy : 50),
-      altText: cleanAltText(m.altText != null ? m.altText : (m.alt_text != null ? m.alt_text : (idx === 0 ? rootAlt : ''))),
-    }));
+    .map((m, idx) => {
+      const mThumb = m.type === 'video' ? cleanThumbnailUrl(m.thumbnailUrl != null ? m.thumbnailUrl : (m.thumbnail_url != null ? m.thumbnail_url : rootThumb)) : '';
+      return {
+        url: m.url,
+        publicId: m.publicId || m.public_id || '',
+        type: m.type,
+        focalX: clampPct(m.focalX != null ? m.focalX : m.focal_x, idx === 0 ? rootFx : 50),
+        focalY: clampPct(m.focalY != null ? m.focalY : m.focal_y, idx === 0 ? rootFy : 50),
+        altText: cleanAltText(m.altText != null ? m.altText : (m.alt_text != null ? m.alt_text : (idx === 0 ? rootAlt : ''))),
+        ...(mThumb ? { thumbnailUrl: mThumb, thumbnailPublicId: String(m.thumbnailPublicId || m.thumbnail_public_id || rootThumbPid || '').slice(0, 200) } : {}),
+      };
+    });
   if (clean.length > 0) return clean;
   if (row.url && (row.type === 'image' || row.type === 'video')) {
-    return [{ url: row.url, publicId: row.public_id || row.publicId || '', type: row.type, focalX: rootFx, focalY: rootFy, altText: rootAlt }];
+    return [{
+      url: row.url,
+      publicId: row.public_id || row.publicId || '',
+      type: row.type,
+      focalX: rootFx,
+      focalY: rootFy,
+      altText: rootAlt,
+      ...(row.type === 'video' && rootThumb ? { thumbnailUrl: rootThumb, thumbnailPublicId: rootThumbPid } : {}),
+    }];
   }
   return [];
 }
@@ -50,12 +95,24 @@ function normalizeMediaItems(row) {
 function fromRow(row) {
   const mediaItems = normalizeMediaItems(row);
   const scheduledRaw = row.scheduled_at != null ? Number(row.scheduled_at) : null;
+  const videoSlide = mediaItems.find((m) => m.type === 'video' && m.thumbnailUrl);
+  const thumbnailUrl = cleanThumbnailUrl(row.thumbnail_url) || (videoSlide ? videoSlide.thumbnailUrl : '') || null;
+  const thumbnailPublicId = thumbnailUrl ? String(row.thumbnail_public_id || (videoSlide && videoSlide.thumbnailPublicId) || '').slice(0, 200) : '';
+  const displayMode = cleanDisplayMode(row.display_mode, mediaItems);
+  const compareLabels = displayMode === 'compare' ? cleanCompareLabels(row.compare_labels) : [];
   return {
     id: row.id,
     url: row.url,
     publicId: row.public_id,
     type: row.type,
     mediaItems,
+    thumbnailUrl,
+    thumbnailPublicId,
+    isSpoiler: !!row.is_spoiler,
+    spoilerLabel: cleanSpoilerLabel(row.spoiler_label),
+    displayMode,
+    compareLabels,
+    quotedMemoryId: row.quoted_memory_id || null,
     focalX: row.focal_x != null ? clampPct(row.focal_x, 50) : (mediaItems[0] ? mediaItems[0].focalX : 50),
     focalY: row.focal_y != null ? clampPct(row.focal_y, 50) : (mediaItems[0] ? mediaItems[0].focalY : 50),
     altText: row.alt_text != null ? cleanAltText(row.alt_text) : (mediaItems[0] ? mediaItems[0].altText : ''),
@@ -74,20 +131,30 @@ function fromRow(row) {
     collabStatus: row.collab_status || null,
     commentsDisabled: !!row.comments_disabled,
     shareCount: Number(row.share_count || 0),
+    mediaHash: row.media_hash || null,
+    modFlags: Array.isArray(row.mod_flags) ? row.mod_flags : [],
   };
 }
 
 function toRow(item) {
   const mediaItems = Array.isArray(item.mediaItems) && item.mediaItems.length > 0
-    ? item.mediaItems.slice(0, 3).map((m) => ({
-        url: m.url,
-        publicId: m.publicId || '',
-        type: m.type,
-        focalX: clampPct(m.focalX, 50),
-        focalY: clampPct(m.focalY, 50),
-        altText: cleanAltText(m.altText),
-      }))
+    ? item.mediaItems.slice(0, 3).map((m) => {
+        const mThumb = m.type === 'video' ? cleanThumbnailUrl(m.thumbnailUrl) : '';
+        return {
+          url: m.url,
+          publicId: m.publicId || '',
+          type: m.type,
+          focalX: clampPct(m.focalX, 50),
+          focalY: clampPct(m.focalY, 50),
+          altText: cleanAltText(m.altText),
+          ...(mThumb ? { thumbnailUrl: mThumb, thumbnailPublicId: String(m.thumbnailPublicId || '').slice(0, 200) } : {}),
+        };
+      })
     : [];
+  const thumbnailUrl = cleanThumbnailUrl(item.thumbnailUrl) || (mediaItems.find((m) => m.thumbnailUrl)?.thumbnailUrl || '');
+  const thumbnailPublicId = thumbnailUrl ? String(item.thumbnailPublicId || mediaItems.find((m) => m.thumbnailPublicId)?.thumbnailPublicId || '').slice(0, 200) : '';
+  const displayMode = cleanDisplayMode(item.displayMode, mediaItems);
+  const compareLabels = displayMode === 'compare' ? cleanCompareLabels(item.compareLabels) : [];
   const row = {
     id: item.id,
     url: item.url,
@@ -103,9 +170,26 @@ function toRow(item) {
     focal_x: clampPct(item.focalX, 50),
     focal_y: clampPct(item.focalY, 50),
     alt_text: cleanAltText(item.altText),
+    is_spoiler: !!item.isSpoiler,
+    spoiler_label: cleanSpoilerLabel(item.spoilerLabel),
+    display_mode: displayMode,
+    compare_labels: compareLabels,
   };
+  if (thumbnailUrl) {
+    row.thumbnail_url = thumbnailUrl;
+    if (thumbnailPublicId) row.thumbnail_public_id = thumbnailPublicId;
+  }
   if (item.scheduledAt && Number.isFinite(Number(item.scheduledAt))) {
     row.scheduled_at = Number(item.scheduledAt);
+  }
+  if (item.quotedMemoryId && typeof item.quotedMemoryId === 'string') {
+    row.quoted_memory_id = item.quotedMemoryId.slice(0, 64);
+  }
+  if (item.mediaHash && typeof item.mediaHash === 'string') {
+    row.media_hash = item.mediaHash.trim().toLowerCase().slice(0, 32);
+  }
+  if (Array.isArray(item.modFlags) && item.modFlags.length > 0) {
+    row.mod_flags = item.modFlags.slice(0, 10);
   }
   if (mediaItems.length > 0) row.media_items = mediaItems;
   if (item.collaboratorId) {
@@ -120,8 +204,8 @@ function toRow(item) {
 // bir şey, kalıcı temizlik süresi dolana kadar hiçbir listede görünmez,
 // sadece admin'in "Son Silinenler" ekranında geri alınabilir durumda kalır.
 
-const PUBLIC_ITEM_COLS = 'id, url, public_id, type, media_items, uploader_name, user_id, caption, status, created_at, archived_at, tags, collaborator_id, collab_status, comments_disabled, share_count, focal_x, focal_y, alt_text, scheduled_at';
-const ADMIN_ITEM_COLS = 'id, url, public_id, type, media_items, uploader_name, user_id, ip, caption, status, created_at, deleted_at, archived_at, reject_reason, tags, collaborator_id, collab_status, comments_disabled, share_count, focal_x, focal_y, alt_text, scheduled_at';
+const PUBLIC_ITEM_COLS = 'id, url, public_id, type, media_items, thumbnail_url, thumbnail_public_id, is_spoiler, spoiler_label, display_mode, compare_labels, quoted_memory_id, media_hash, uploader_name, user_id, caption, status, created_at, archived_at, tags, collaborator_id, collab_status, comments_disabled, share_count, focal_x, focal_y, alt_text, scheduled_at';
+const ADMIN_ITEM_COLS = 'id, url, public_id, type, media_items, thumbnail_url, thumbnail_public_id, is_spoiler, spoiler_label, display_mode, compare_labels, quoted_memory_id, media_hash, mod_flags, uploader_name, user_id, ip, caption, status, created_at, deleted_at, archived_at, reject_reason, tags, collaborator_id, collab_status, comments_disabled, share_count, focal_x, focal_y, alt_text, scheduled_at';
 
 function isMissingColErr(err) {
   return !!(err && (err.code === '42703' || err.code === 'PGRST204'));
@@ -191,6 +275,15 @@ async function insertItem(item) {
     delete legacy.focal_y;
     delete legacy.alt_text;
     delete legacy.scheduled_at;
+    delete legacy.thumbnail_url;
+    delete legacy.thumbnail_public_id;
+    delete legacy.is_spoiler;
+    delete legacy.spoiler_label;
+    delete legacy.display_mode;
+    delete legacy.compare_labels;
+    delete legacy.quoted_memory_id;
+    delete legacy.media_hash;
+    delete legacy.mod_flags;
     ({ error } = await supabase.from('items').insert(legacy));
   }
   if (error) throw error;
@@ -262,15 +355,28 @@ async function respondCollab(itemId, collaboratorId, accept) {
   return (data || []).length === 1;
 }
 
-async function updateMemoryDetails(itemId, userId, { caption, tags }) {
-  const { data, error } = await supabase
+async function updateMemoryDetails(itemId, userId, { caption, tags, isSpoiler, spoilerLabel }) {
+  const patch = { caption, tags };
+  if (typeof isSpoiler === 'boolean') patch.is_spoiler = isSpoiler;
+  if (spoilerLabel !== undefined) patch.spoiler_label = cleanSpoilerLabel(spoilerLabel);
+  let { data, error } = await supabase
     .from('items')
-    .update({ caption, tags })
+    .update(patch)
     .eq('id', itemId)
     .eq('user_id', userId)
     .is('deleted_at', null)
     .neq('status', 'draft')
     .select('id');
+  if (error && isMissingColErr(error)) {
+    ({ data, error } = await supabase
+      .from('items')
+      .update({ caption, tags })
+      .eq('id', itemId)
+      .eq('user_id', userId)
+      .is('deleted_at', null)
+      .neq('status', 'draft')
+      .select('id'));
+  }
   if (error) throw error;
   return (data || []).length === 1;
 }
@@ -432,6 +538,10 @@ async function getExpiredDrafts(cutoffMs) {
 module.exports = {
   clampPct,
   cleanAltText,
+  cleanSpoilerLabel,
+  cleanThumbnailUrl,
+  cleanDisplayMode,
+  cleanCompareLabels,
   isPublishedNow,
   isArchived,
   isPubliclyVisible,

@@ -36,13 +36,18 @@
   };
   const escHtml = (s) =>
     String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const clientRich = (text) =>
-    escHtml(text)
+  const clientRich = (text) => {
+    let out = escHtml(text);
+    if (window.CroshyReact && window.CroshyReact.replaceCustomEmojisInEscaped) {
+      out = window.CroshyReact.replaceCustomEmojisInEscaped(out);
+    }
+    return out
       .replace(/(^|[\s(])#([\p{L}\p{N}_]{2,24})/gu, (m, pre, tag) => `${pre}<a class="tag-link" href="/tag/${encodeURIComponent(tag.toLowerCase())}">#${tag}</a>`)
       .replace(/(^|[\s(])@([\p{L}\p{N}_.\-]{3,10})/gu, (m, pre, name) => {
         const clean = name.replace(/[.\-]+$/, '');
         return `${pre}<a class="mention-link" href="/u/${encodeURIComponent(clean)}">@${clean}</a>${name.slice(clean.length)}`;
       });
+  };
 
   // ---- Karusel (birden fazla medya varsa: oklar, scroll-snap, noktalar, 1/3 sayacı) ----
   function initCarousel(root) {
@@ -70,6 +75,7 @@
         const v = s.querySelector('video');
         if (v && i !== current) v.pause();
       });
+      if (typeof updateAmbientForSlide === 'function') updateAmbientForSlide(slides[current]);
     }
     function goTo(idx) {
       const target = Math.max(0, Math.min(slides.length - 1, idx));
@@ -94,6 +100,175 @@
     sync(0);
   }
   document.querySelectorAll('.memory-media .carousel').forEach(initCarousel);
+
+  // ---- Sinematik Ambiyans Işığı (Ambient Glow) ----
+  const ambientBg = document.getElementById('ambientGlowBg');
+  function isDataSaverActive() {
+    try {
+      if (localStorage.getItem('croshy_data_saver') === '1') return true;
+    } catch {}
+    return /(?:^|; )croshy_data_saver=1(?:;|$)/.test(document.cookie || '');
+  }
+
+  function extractDominantColors(imgEl) {
+    try {
+      if (!imgEl || !imgEl.naturalWidth || !imgEl.naturalHeight) return null;
+      const c = document.createElement('canvas');
+      c.width = 24;
+      c.height = 24;
+      const ctx = c.getContext('2d', { willReadFrequently: true });
+      if (!ctx) return null;
+      ctx.drawImage(imgEl, 0, 0, 24, 24);
+      const data = ctx.getImageData(0, 0, 24, 24).data;
+      const buckets = new Map();
+      let sumR = 0, sumG = 0, sumB = 0, cnt = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i + 3] < 120) continue;
+        const r = data[i], g = data[i + 1], b = data[i + 2];
+        sumR += r; sumG += g; sumB += b; cnt++;
+        const max = Math.max(r, g, b);
+        const min = Math.min(r, g, b);
+        if (max < 28 || min > 238) continue;
+        const sat = max ? (max - min) / max : 0;
+        const key = `${r >> 5},${g >> 5},${b >> 5}`;
+        const cur = buckets.get(key) || { w: 0, r: 0, g: 0, b: 0 };
+        const weight = 1 + sat * 2.5;
+        cur.w += weight;
+        cur.r += r * weight;
+        cur.g += g * weight;
+        cur.b += b * weight;
+        buckets.set(key, cur);
+      }
+      const ranked = [...buckets.values()].sort((a, b) => b.w - a.w);
+      const picked = [];
+      for (const b of ranked) {
+        const rgb = [Math.round(b.r / b.w), Math.round(b.g / b.w), Math.round(b.b / b.w)];
+        const farEnough = picked.every((p) => Math.abs(p[0] - rgb[0]) + Math.abs(p[1] - rgb[1]) + Math.abs(p[2] - rgb[2]) > 75);
+        if (farEnough) picked.push(rgb);
+        if (picked.length >= 3) break;
+      }
+      if (picked.length === 0 && cnt > 0) {
+        picked.push([Math.round(sumR / cnt), Math.round(sumG / cnt), Math.round(sumB / cnt)]);
+      }
+      if (picked.length === 0) return null;
+      while (picked.length < 3) picked.push(picked[picked.length - 1]);
+      return picked.map(([r, g, b]) => `rgb(${r}, ${g}, ${b})`);
+    } catch {
+      return null;
+    }
+  }
+
+  function applyAmbientColors(colors) {
+    if (!ambientBg) return;
+    if (colors && colors.length >= 2) {
+      ambientBg.style.setProperty('--amb-c1', colors[0]);
+      ambientBg.style.setProperty('--amb-c2', colors[1]);
+      ambientBg.style.setProperty('--amb-c3', colors[2] || colors[0]);
+      ambientBg.classList.remove('is-fallback');
+      ambientBg.classList.add('is-lit');
+    } else {
+      ambientBg.style.removeProperty('--amb-c1');
+      ambientBg.style.removeProperty('--amb-c2');
+      ambientBg.style.removeProperty('--amb-c3');
+      ambientBg.classList.add('is-fallback', 'is-lit');
+    }
+  }
+
+  function updateAmbientForSlide(container) {
+    if (!ambientBg || REDUCED_MOTION || isDataSaverActive()) {
+      if (ambientBg) ambientBg.hidden = true;
+      return;
+    }
+    const scope = container || document.querySelector('.memory-media');
+    if (!scope) return;
+    const img = scope.querySelector('img');
+    if (img) {
+      const run = () => applyAmbientColors(extractDominantColors(img));
+      if (img.complete && img.naturalWidth > 0) run();
+      else {
+        img.addEventListener('load', run, { once: true });
+        img.addEventListener('error', () => applyAmbientColors(null), { once: true });
+      }
+      return;
+    }
+    const vid = scope.querySelector('video');
+    const poster = vid && vid.getAttribute('poster');
+    if (poster) {
+      const pImg = new Image();
+      pImg.crossOrigin = 'anonymous';
+      pImg.onload = () => applyAmbientColors(extractDominantColors(pImg));
+      pImg.onerror = () => applyAmbientColors(null);
+      pImg.src = poster;
+    } else {
+      applyAmbientColors(null);
+    }
+  }
+
+  const firstSlide = document.querySelector('.memory-media .carousel-slide[data-slide="0"]');
+  updateAmbientForSlide(firstSlide || document.querySelector('.memory-media'));
+  window.CroshyAmbient = { extractDominantColors, updateAmbientForSlide };
+
+  // ---- Spoiler perdesi (anı detay sayfası) ----
+  const memMedia = document.querySelector('.memory-media');
+  function attachSpoilerReveal(curtainBtn) {
+    if (!curtainBtn || !memMedia) return;
+    curtainBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      memMedia.classList.remove('is-spoiler');
+      memMedia.classList.add('spoiler-revealed');
+      curtainBtn.remove();
+    });
+  }
+  attachSpoilerReveal(document.getElementById('memorySpoilerCurtain'));
+
+  // ---- Önce / Sonra Karşılaştırma Sürgüsü (pointer + klavye) ----
+  const memCompare = document.getElementById('memoryCompare');
+  if (memCompare) {
+    const handle = memCompare.querySelector('.ba-handle');
+    const setPos = (pct) => {
+      const v = Math.max(0, Math.min(100, Math.round(pct)));
+      memCompare.style.setProperty('--ba-pos', v + '%');
+      memCompare.dataset.baPos = String(v);
+      if (handle) handle.setAttribute('aria-valuenow', String(v));
+    };
+    let dragging = false;
+    memCompare.addEventListener('pointerdown', (e) => {
+      if (memMedia && memMedia.classList.contains('is-spoiler')) return;
+      if (e.button !== undefined && e.button !== 0) return;
+      dragging = true;
+      memCompare.classList.add('is-dragging');
+      if (memCompare.setPointerCapture && e.pointerId != null) {
+        try { memCompare.setPointerCapture(e.pointerId); } catch {}
+      }
+      const r = memCompare.getBoundingClientRect();
+      if (r.width > 0) setPos(((e.clientX - r.left) / r.width) * 100);
+      e.preventDefault();
+      e.stopPropagation();
+    });
+    memCompare.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      const r = memCompare.getBoundingClientRect();
+      if (r.width > 0) setPos(((e.clientX - r.left) / r.width) * 100);
+    });
+    const endCmp = () => {
+      if (!dragging) return;
+      dragging = false;
+      memCompare.classList.remove('is-dragging');
+    };
+    memCompare.addEventListener('pointerup', endCmp);
+    memCompare.addEventListener('pointercancel', endCmp);
+    if (handle) {
+      handle.addEventListener('keydown', (e) => {
+        const cur = Number(memCompare.dataset.baPos || 50);
+        const step = e.shiftKey ? 15 : 5;
+        if (e.key === 'ArrowLeft') { e.preventDefault(); e.stopPropagation(); setPos(cur - step); }
+        else if (e.key === 'ArrowRight') { e.preventDefault(); e.stopPropagation(); setPos(cur + step); }
+        else if (e.key === 'Home') { e.preventDefault(); e.stopPropagation(); setPos(0); }
+        else if (e.key === 'End') { e.preventDefault(); e.stopPropagation(); setPos(100); }
+      });
+    }
+  }
 
   // Galeriden gelindiyse (#tepkiler) doğrudan tepki + yorum bölümüne kaydır; görsel yüklenince yer kaymasın diye tekrar hizala
   if (location.hash === '#tepkiler') {
@@ -205,7 +380,8 @@
     let lastTap = 0;
     let singleTapTimer = null;
     photoBox.addEventListener('click', (e) => {
-      if (e.target.closest('button, video')) return;
+      if (e.target.closest('button, video, .ba-compare, .spoiler-curtain')) return;
+      if (photoBox.classList.contains('is-spoiler')) return;
       const now = Date.now();
       if (now - lastTap <= 300) {
         clearTimeout(singleTapTimer);
@@ -343,9 +519,17 @@
         b.type = 'button';
         b.dataset.emoji = emoji;
         b.setAttribute('aria-pressed', active ? 'true' : 'false');
-        b.append(el('span', null, emoji), el('span', 'react-count', String(n)));
+        const glyph = window.CroshyReact && window.CroshyReact.renderTokenEl
+          ? window.CroshyReact.renderTokenEl(emoji)
+          : el('span', null, emoji);
+        b.append(glyph, el('span', 'react-count', String(n)));
         chips.appendChild(b);
       });
+  }
+  if (window.CroshyReact && window.CroshyReact.loadCustomEmojis) {
+    window.CroshyReact.loadCustomEmojis().then(() => {
+      if (Object.keys(currentSummary.counts || {}).some((k) => /^:/.test(k))) paintChips(currentSummary);
+    });
   }
 
   let reactSeq = 0;
@@ -536,10 +720,19 @@
   if (editMemBtn && editMemModal) {
     const capInput = document.getElementById('editMemoryCaption');
     const tagsInput = document.getElementById('editMemoryTags');
+    const spoilerChk = document.getElementById('editMemorySpoiler');
+    const spoilerLblWrap = document.getElementById('editMemorySpoilerLabelWrap');
+    const spoilerLblInput = document.getElementById('editMemorySpoilerLabel');
     const stEl = document.getElementById('editMemoryStatus');
     const saveEditBtn = document.getElementById('editMemorySave');
     const cancelEditBtn = document.getElementById('editMemoryCancel');
     const closeEdit = () => (editMemModal.hidden = true);
+
+    if (spoilerChk && spoilerLblWrap) {
+      spoilerChk.addEventListener('change', () => {
+        spoilerLblWrap.hidden = !spoilerChk.checked;
+      });
+    }
 
     editMemBtn.addEventListener('click', () => {
       if (stEl) { stEl.textContent = ''; stEl.className = 'fb-status'; }
@@ -548,6 +741,11 @@
         const curTags = JSON.parse(page.dataset.tags || '[]');
         if (tagsInput) tagsInput.value = curTags.join(', ');
       } catch {}
+      if (spoilerChk && memMedia) {
+        spoilerChk.checked = memMedia.dataset.isSpoiler === '1';
+        if (spoilerLblWrap) spoilerLblWrap.hidden = !spoilerChk.checked;
+        if (spoilerLblInput) spoilerLblInput.value = memMedia.dataset.spoilerLabel || '';
+      }
       editMemModal.hidden = false;
       if (capInput) capInput.focus();
     });
@@ -558,6 +756,8 @@
       saveEditBtn.addEventListener('click', async () => {
         const caption = capInput ? capInput.value.trim() : '';
         const tags = tagsInput ? tagsInput.value.split(/[,\s]+/).map((t) => t.replace(/^#/, '').trim()).filter(Boolean) : [];
+        const isSpoiler = !!(spoilerChk && spoilerChk.checked);
+        const spoilerLabel = isSpoiler && spoilerLblInput ? spoilerLblInput.value.trim().slice(0, 40) : '';
         if (!caption) {
           stEl.textContent = 'Açıklama boş olamaz.';
           stEl.className = 'fb-status err';
@@ -565,7 +765,7 @@
         }
         saveEditBtn.disabled = true;
         try {
-          const d = await api('/api/memory/' + encodeURIComponent(id) + '/edit', { caption, tags });
+          const d = await api('/api/memory/' + encodeURIComponent(id) + '/edit', { caption, tags, isSpoiler, spoilerLabel });
           page.dataset.caption = d.caption;
           page.dataset.tags = JSON.stringify(d.tags || []);
           const capEl = document.getElementById('memoryCaption');
@@ -578,10 +778,33 @@
             tagsBox.textContent = '';
             (d.tags || []).forEach((t) => {
               const a = el('a', 'chip', '#' + t);
-              a.href = '/?tag=' + encodeURIComponent(t);
+              a.href = '/tag/' + encodeURIComponent(t);
               tagsBox.appendChild(a);
             });
             tagsBox.hidden = !(d.tags && d.tags.length);
+          }
+          if (memMedia) {
+            memMedia.dataset.isSpoiler = d.isSpoiler ? '1' : '0';
+            memMedia.dataset.spoilerLabel = d.spoilerLabel || '';
+            const oldCur = memMedia.querySelector('.spoiler-curtain');
+            if (oldCur) oldCur.remove();
+            if (d.isSpoiler) {
+              memMedia.classList.add('is-spoiler');
+              memMedia.classList.remove('spoiler-revealed');
+              const cur = el('button', 'spoiler-curtain');
+              cur.type = 'button';
+              cur.id = 'memorySpoilerCurtain';
+              cur.setAttribute('aria-label', 'Spoiler içeriği görmek için tıkla');
+              const icoSpan = el('span', 'spoiler-curtain-ico');
+              if (window.CroshyIcons) icoSpan.innerHTML = window.CroshyIcons.svg('eye', 24);
+              cur.appendChild(icoSpan);
+              if (d.spoilerLabel) cur.appendChild(el('strong', 'spoiler-curtain-tag', d.spoilerLabel));
+              cur.appendChild(el('span', 'spoiler-curtain-msg', 'Spoiler — Görmek için tıkla'));
+              memMedia.appendChild(cur);
+              attachSpoilerReveal(cur);
+            } else {
+              memMedia.classList.remove('is-spoiler');
+            }
           }
           toast('Anı güncellendi.', 'ok');
           closeEdit();
@@ -800,6 +1023,9 @@
     if (c.audioUrl && window.CroshyVoiceComment && window.CroshyVoiceComment.buildPlayerEl) {
       bodyNodes.push(window.CroshyVoiceComment.buildPlayerEl(c.audioUrl, c.audioDurationSec));
     }
+    if (c.gifUrl && window.CroshyGifPicker && window.CroshyGifPicker.buildCommentGifEl) {
+      bodyNodes.push(window.CroshyGifPicker.buildCommentGifEl(c.gifUrl));
+    }
 
     const actions = el('div', 'comment-actions');
     if (canInteract && !c.optimistic) {
@@ -841,7 +1067,7 @@
     return li;
   }
 
-  function makeOptimisticComment(body, voice) {
+  function makeOptimisticComment(body, voice, gif) {
     return {
       id: 'tmp-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
       username: viewerName,
@@ -851,6 +1077,7 @@
       bodyHtml: body ? clientRich(body) : '',
       audioUrl: voice ? voice.audioUrl : null,
       audioDurationSec: voice ? voice.audioDurationSec : null,
+      gifUrl: gif ? gif.url : null,
       createdAt: Date.now(),
       likes: 0,
       likedByMe: false,
@@ -1052,24 +1279,61 @@
     });
   }
 
-  // ---- Yeni yorum: 0 ms iyimser ekleme (metin + isteğe bağlı sesli yorum) + hata durumunda geri alma ----
+  // ---- Yeni yorum: 0 ms iyimser ekleme (metin + sesli yorum + GIF) + hata durumunda geri alma ----
   const form = document.getElementById('commentForm');
   if (form && canInteract) {
     const ta = document.getElementById('commentBody');
     const chars = document.getElementById('commentChars');
     const status = document.getElementById('commentStatus');
+    const gifBtn = document.getElementById('gifPickerBtn');
+    const gifPreview = document.getElementById('commentGifPreview');
+
+    const renderGifPreview = () => {
+      if (!gifPreview) return;
+      const sel = window.CroshyGifPicker && window.CroshyGifPicker.getSelected();
+      if (!sel || !sel.url) {
+        gifPreview.hidden = true;
+        gifPreview.textContent = '';
+        return;
+      }
+      gifPreview.hidden = false;
+      gifPreview.textContent = '';
+      const img = el('img', 'comment-gif-prev-img');
+      img.src = sel.previewUrl || sel.url;
+      img.alt = sel.title || 'Seçili GIF';
+      const meta = el('span', 'comment-gif-prev-label', 'GIF eklendi');
+      const rm = el('button', 'comment-gif-prev-rm', '×');
+      rm.type = 'button';
+      rm.setAttribute('aria-label', 'GIF kaldır');
+      rm.addEventListener('click', () => {
+        if (window.CroshyGifPicker) window.CroshyGifPicker.clear();
+        renderGifPreview();
+      });
+      gifPreview.append(img, meta, rm);
+    };
+
+    if (gifBtn && window.CroshyGifPicker) {
+      gifBtn.addEventListener('click', () => {
+        window.CroshyGifPicker.open(gifBtn, {
+          onSelect: () => renderGifPreview(),
+        });
+      });
+    }
+
     ta.addEventListener('input', () => (chars.textContent = ta.value.length + '/300'));
     bindTypingInput(ta);
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       const vc = window.CroshyVoiceComment;
+      const gp = window.CroshyGifPicker;
       if (vc && vc.isRecording()) {
         toast('Önce ses kaydını durdurmalısın.', 'info');
         return;
       }
       const body = ta.value.trim();
       const hasVoice = !!(vc && vc.hasPending());
-      if (!body && !hasVoice) return;
+      const selGif = gp ? gp.getSelected() : null;
+      if (!body && !hasVoice && !selGif) return;
       status.textContent = '';
       clearTimeout(typingStopTimer);
       sendTypingSignal(false);
@@ -1077,12 +1341,16 @@
       const previewVoice = hasVoice ? vc.getPendingPreview() : null;
       const none = document.getElementById('noComments');
       if (none) none.hidden = true;
-      const tempNode = commentEl(makeOptimisticComment(body, previewVoice), false);
+      const tempNode = commentEl(makeOptimisticComment(body, previewVoice, selGif), false);
       list.appendChild(tempNode);
       setCount(1);
       syncCommentSortVisibility();
       ta.value = '';
       chars.textContent = '0/300';
+      if (gp && selGif) {
+        gp.clear();
+        renderGifPreview();
+      }
 
       try {
         let uploadedVoice = null;
@@ -1095,6 +1363,9 @@
         if (uploadedVoice) {
           payload.audioUrl = uploadedVoice.audioUrl;
           payload.audioDurationSec = uploadedVoice.audioDurationSec;
+        }
+        if (selGif && selGif.url) {
+          payload.gifUrl = selGif.url;
         }
         const d = await api('/api/memory/' + id + '/comments', payload);
         if (vc && hasVoice) vc.clear();
@@ -1110,6 +1381,10 @@
         if (!ta.value && body) {
           ta.value = body;
           chars.textContent = body.length + '/300';
+        }
+        if (gp && selGif) {
+          gp.setSelected(selGif);
+          renderGifPreview();
         }
         status.textContent = err.message;
         status.className = 'fb-status err';

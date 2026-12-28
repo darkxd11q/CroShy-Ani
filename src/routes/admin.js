@@ -2,6 +2,9 @@
 const { BADGE_INFO, BADGE_ORDER, CODE_VALID_MS, DELETE_RETENTION_MS, FALLBACK_SETTINGS, REDEEMABLE_BADGES, app, asyncRoute, awards, bans, cloudinary, db, deletedUserIds, effectiveLimitsFor, feedback, generateRedeemCode, getSettingsSafe, latestAwardTime, likes, purgeExpiredDeletions, redeemCodes, rememberTokens, renamedUsers, requireAdminApi, requireAdminPage, requireSuperAdminApi, settings, users, validateNewUsername } = require('../core');
 const coreAll = require('../core');
 const supabase_sb = require('../../supabaseClient');
+const pointsLib = require('../lib/points');
+const customEmojis = require('../lib/customEmojis');
+const { runInBackground } = require('../notify');
 async function supabase_cleanup(userId) {
   // yorumlar, tepkiler, bildirimler: hesapla birlikte silinir
   for (const t of ['comments', 'reactions', 'notifications', 'recovery_codes', 'push_subscriptions', 'collections', 'comment_likes']) {
@@ -66,6 +69,7 @@ app.get(
       auditList,
       myAdminRecord,
       idLink,
+      customEmojiList,
     ] = await Promise.all([
       db.getPendingItems(),
       db.getApprovedCount(),
@@ -84,6 +88,7 @@ app.get(
       isSuperAdmin ? auditDb.listRecent(150).catch(() => []) : Promise.resolve([]),
       req.session.adminId ? adminsDb.findById(req.session.adminId).catch(() => null) : Promise.resolve(null),
       adminKey ? require('../../identityLinks').findByAdmin(adminKey).catch(() => null) : Promise.resolve(null),
+      isSuperAdmin ? customEmojis.listEmojis({ force: true }).catch(() => []) : Promise.resolve([]),
     ]);
 
     // Yalnızca son 40 onaylı anı çizilir (hepsi değil); beğeni sayıları ve bağlı hesap paralel çekilir
@@ -123,6 +128,7 @@ app.get(
       settings: globalSettings,
       badgeUsers,
       weeklyLeaderboard,
+      customEmojis: customEmojiList,
       BADGE_INFO,
       BADGE_ORDER,
     });
@@ -272,7 +278,12 @@ app.post(
     if (!item) return res.status(404).json({ error: 'Bulunamadı.' });
     await db.approveItem(req.params.id);
     invalidateSnapshot();
-    if (item.userId) notify(item.userId, { type: 'approved', text: 'Anın onaylandı ve yayında! 🎉', link: `/m/${item.id}` });
+    if (item.userId) {
+      notify(item.userId, { type: 'approved', text: 'Anın onaylandı ve yayında! 🎉', link: `/m/${item.id}` });
+      runInBackground('points-approve', () =>
+        pointsLib.awardPoints(item.userId, 'approve', { dedupeKey: `approve:${item.id}` })
+      );
+    }
     // Açıklamada @kullanıcı ile etiketlenenlere bildirim
     try {
       const mentioned = await users.findUsersByUsernames(extractMentions(item.caption));
@@ -396,15 +407,82 @@ app.post(
     if (action === 'approve') {
       // "Çok beğenildi" olmuş bir bildirimi daha düşük bir duruma çevirme
       if (fb.status !== 'loved') await feedback.setStatus(id, 'approved');
+      if (fb.userId) {
+        runInBackground('points-feedback', () =>
+          pointsLib.awardPoints(fb.userId, 'feedback_accepted', { dedupeKey: `feedback:${fb.id}` })
+        );
+      }
     } else if (action === 'love') {
       await feedback.setStatus(id, 'loved');
       const u = await users.findUserById(fb.userId);
       if (u) await users.grantBadge(u.username, 'supporter'); // Destekçi rozeti (+1 günlük hak)
+      if (fb.userId) {
+        runInBackground('points-feedback', () =>
+          pointsLib.awardPoints(fb.userId, 'feedback_accepted', { dedupeKey: `feedback:${fb.id}` })
+        );
+      }
     } else if (action === 'dismiss') {
       await feedback.setStatus(id, 'dismissed');
     } else {
       return res.status(400).json({ error: 'Geçersiz işlem.' });
     }
+    res.json({ ok: true });
+  })
+);
+
+// ---------- Admin: Özel Topluluk Emojileri (:shortcode:) ----------
+app.get(
+  '/api/admin/emojis',
+  requireSuperAdminApi,
+  asyncRoute(async (req, res) => {
+    res.json({ ok: true, emojis: await customEmojis.listEmojis({ force: true }) });
+  })
+);
+
+app.post(
+  '/api/admin/emojis/upload-signature',
+  requireSuperAdminApi,
+  asyncRoute(async (req, res) => {
+    const cloudName = process.env.CLOUDINARY_CLOUD_NAME || '';
+    const apiKey = process.env.CLOUDINARY_API_KEY;
+    const secret = process.env.CLOUDINARY_API_SECRET;
+    if (process.env.CLOUDINARY_SIGNED_UPLOADS === 'false' || !apiKey || !secret) {
+      return res.json({ signed: false, cloudName, uploadPreset: process.env.CLOUDINARY_UPLOAD_PRESET || '' });
+    }
+    const timestamp = Math.round(Date.now() / 1000);
+    const params = { folder: 'croshy/emojis', allowed_formats: 'png,webp,gif,jpg,jpeg' };
+    const signature = cloudinary.utils.api_sign_request({ timestamp, ...params }, secret);
+    res.json({ signed: true, cloudName, apiKey, timestamp, signature, params });
+  })
+);
+
+app.post(
+  '/api/admin/emojis',
+  requireSuperAdminApi,
+  asyncRoute(async (req, res) => {
+    const { shortcode, imageUrl, publicId } = req.body || {};
+    const r = await customEmojis.addEmoji(
+      { shortcode, imageUrl, publicId, createdBy: req.session.username || 'admin' },
+      { cloudName: process.env.CLOUDINARY_CLOUD_NAME || '' }
+    );
+    if (!r.ok) return res.status(r.status || 400).json({ error: r.error });
+    invalidateSnapshot();
+    res.json({ ok: true, emoji: r.emoji });
+  })
+);
+
+app.post(
+  '/api/admin/emojis/:id/delete',
+  requireSuperAdminApi,
+  asyncRoute(async (req, res) => {
+    const r = await customEmojis.deleteEmoji(req.params.id);
+    if (!r.ok) return res.status(r.status || 400).json({ error: r.error });
+    if (r.deleted && r.deleted.publicId) {
+      runInBackground('destroy-custom-emoji', () =>
+        cloudinary.uploader.destroy(r.deleted.publicId, { resource_type: 'image' })
+      );
+    }
+    invalidateSnapshot();
     res.json({ ok: true });
   })
 );

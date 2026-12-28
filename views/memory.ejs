@@ -142,22 +142,47 @@
       </nav>
     <% } %>
     <article class="memory-view">
-      <% var mediaList = Array.isArray(item.mediaItems) && item.mediaItems.length > 0 ? item.mediaItems : [{ url: item.url, type: item.type, focalX: item.focalX, focalY: item.focalY, altText: item.altText }]; %>
-      <% var _ptags = Array.isArray(locals.photoTags) ? locals.photoTags : []; %>
-      <div class="memory-media" data-photo-tags="<%= JSON.stringify(_ptags) %>">
-        <% if (mediaList.length > 1) { %>
+      <div class="ambient-glow-bg" id="ambientGlowBg" aria-hidden="true"></div>
+      <%
+        var mediaList = Array.isArray(item.mediaItems) && item.mediaItems.length > 0 ? item.mediaItems : [{ url: item.url, type: item.type, focalX: item.focalX, focalY: item.focalY, altText: item.altText, thumbnailUrl: item.thumbnailUrl }];
+        var _ptags = Array.isArray(locals.photoTags) ? locals.photoTags : [];
+        var isCompare = item.displayMode === 'compare' && mediaList.length === 2 && mediaList.every(function(m) { return m.type === 'image'; });
+        var cmpLabels = Array.isArray(item.compareLabels) && item.compareLabels.length === 2 ? item.compareLabels : ['Önce', 'Sonra'];
+        var isSpoiler = !!item.isSpoiler;
+        var spoilerLabel = item.spoilerLabel || '';
+      %>
+      <div class="memory-media<%= isSpoiler ? ' is-spoiler' : '' %>" data-photo-tags="<%= JSON.stringify(_ptags) %>" data-is-spoiler="<%= isSpoiler ? '1' : '0' %>" data-spoiler-label="<%= spoilerLabel %>">
+        <% if (isCompare) {
+          var cL = mediaList[0], cR = mediaList[1];
+          var fxL = Number.isFinite(Number(cL.focalX)) ? cL.focalX : 50;
+          var fyL = Number.isFinite(Number(cL.focalY)) ? cL.focalY : 50;
+          var fxR = Number.isFinite(Number(cR.focalX)) ? cR.focalX : 50;
+          var fyR = Number.isFinite(Number(cR.focalY)) ? cR.focalY : 50;
+        %>
+          <div class="ba-compare memory-compare" id="memoryCompare" style="--ba-pos:50%;" data-ba-pos="50">
+            <img class="ba-img ba-after" crossorigin="anonymous" src="<%= cloudImg(cR.url, 1600, { eco: !!locals.dataSaver }) %>" alt="<%= cR.altText || item.caption || 'Sonra' %>" style="object-position:<%= fxR %>% <%= fyR %>%;" draggable="false" />
+            <img class="ba-img ba-before" crossorigin="anonymous" src="<%= cloudImg(cL.url, 1600, { eco: !!locals.dataSaver }) %>" alt="<%= cL.altText || item.caption || 'Önce' %>" style="object-position:<%= fxL %>% <%= fyL %>%;" draggable="false" />
+            <span class="ba-label ba-label-left"><%= cmpLabels[0] || 'Önce' %></span>
+            <span class="ba-label ba-label-right"><%= cmpLabels[1] || 'Sonra' %></span>
+            <div class="ba-divider" aria-hidden="true"></div>
+            <button type="button" class="ba-handle" role="slider" aria-label="Önce ve sonra karşılaştırma sürgüsü" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 7-5 5 5 5"/><path d="m15 7 5 5-5 5"/></svg>
+            </button>
+          </div>
+        <% } else if (mediaList.length > 1) { %>
           <div class="carousel memory-carousel" data-count="<%= mediaList.length %>" data-current="0">
             <div class="carousel-track">
               <% mediaList.forEach(function(m, idx) {
                 var slideTags = _ptags.filter(function(t) { return Number(t.mediaIndex) === idx; });
                 var sFx = Number.isFinite(Number(m.focalX)) ? m.focalX : 50;
                 var sFy = Number.isFinite(Number(m.focalY)) ? m.focalY : 50;
+                var vPost = m.type === 'video' ? (m.thumbnailUrl || item.thumbnailUrl ? cloudImg(m.thumbnailUrl || item.thumbnailUrl, 1200, { eco: !!locals.dataSaver }) : _poster(m.url, 1200)) : '';
               %>
                 <div class="carousel-slide" data-slide="<%= idx %>">
                   <% if (m.type === 'video') { %>
-                    <video src="<%= m.url %>" controls playsinline preload="metadata" aria-label="<%= m.altText || item.caption %>"></video>
+                    <video src="<%= m.url %>"<% if (vPost) { %> poster="<%= vPost %>"<% } %> controls playsinline preload="metadata" aria-label="<%= m.altText || item.caption %>"></video>
                   <% } else { %>
-                    <img src="<%= cloudImg(m.url, 1600, { eco: !!locals.dataSaver }) %>" alt="<%= m.altText || item.caption || 'Paylaşılan anı' %>" style="object-position:<%= sFx %>% <%= sFy %>%;" />
+                    <img crossorigin="anonymous" src="<%= cloudImg(m.url, 1600, { eco: !!locals.dataSaver }) %>" alt="<%= m.altText || item.caption || 'Paylaşılan anı' %>" style="object-position:<%= sFx %>% <%= sFy %>%;" />
                     <% if (slideTags.length > 0) { %>
                       <button type="button" class="photo-tag-toggle" data-tag-slide="<%= idx %>" aria-label="Etiketlenen kişileri göster" title="Etiketlenen kişiler">
                         <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20a8 8 0 0 1 16 0"/></svg>
@@ -182,14 +207,16 @@
               <% }) %>
             </div>
           </div>
-        <% } else if (item.type === 'video') { %>
-          <video src="<%= item.url %>" controls playsinline preload="metadata" aria-label="<%= item.altText || item.caption %>"></video>
+        <% } else if (item.type === 'video') {
+          var singlePoster = item.thumbnailUrl ? cloudImg(item.thumbnailUrl, 1200, { eco: !!locals.dataSaver }) : _poster(item.url, 1200);
+        %>
+          <video src="<%= item.url %>"<% if (singlePoster) { %> poster="<%= singlePoster %>"<% } %> controls playsinline preload="metadata" aria-label="<%= item.altText || item.caption %>"></video>
         <% } else {
           var singleTags = _ptags.filter(function(t) { return Number(t.mediaIndex) === 0; });
           var mFx = Number.isFinite(Number(item.focalX)) ? item.focalX : 50;
           var mFy = Number.isFinite(Number(item.focalY)) ? item.focalY : 50;
         %>
-          <img src="<%= cloudImg(item.url, 1600, { eco: !!locals.dataSaver }) %>" alt="<%= item.altText || item.caption || 'Paylaşılan anı' %>" style="object-position:<%= mFx %>% <%= mFy %>%;" />
+          <img crossorigin="anonymous" src="<%= cloudImg(item.url, 1600, { eco: !!locals.dataSaver }) %>" alt="<%= item.altText || item.caption || 'Paylaşılan anı' %>" style="object-position:<%= mFx %>% <%= mFy %>%;" />
           <% if (singleTags.length > 0) { %>
             <button type="button" class="photo-tag-toggle" data-tag-slide="0" aria-label="Etiketlenen kişileri göster" title="Etiketlenen kişiler">
               <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20a8 8 0 0 1 16 0"/></svg>
@@ -201,6 +228,13 @@
               <% }) %>
             </div>
           <% } %>
+        <% } %>
+        <% if (isSpoiler) { %>
+          <button type="button" class="spoiler-curtain" id="memorySpoilerCurtain" aria-label="Spoiler içeriği görmek için tıkla">
+            <span class="spoiler-curtain-ico"><svg class="ui-ico" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></span>
+            <% if (spoilerLabel) { %><strong class="spoiler-curtain-tag"><%= spoilerLabel %></strong><% } %>
+            <span class="spoiler-curtain-msg">Spoiler — Görmek için tıkla</span>
+          </button>
         <% } %>
       </div>
 
@@ -235,6 +269,24 @@
           <% if (locals.isScheduledFuture && item.scheduledAt) { %><span class="code-status scheduled-badge">Zamanlanmış — <%= new Date(item.scheduledAt).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' }) %> tarihinde yayınlanacak</span><% } %>
         </div>
 
+        <% if (locals.quotedMemory) { %>
+          <% if (quotedMemory.available) { %>
+            <a class="quote-ref-card" id="quotedMemoryCard" href="/m/<%= encodeURIComponent(quotedMemory.id) %>">
+              <% if (quotedMemory.thumbUrl) { %>
+                <img class="quote-ref-thumb" src="<%= quotedMemory.thumbUrl %>" alt="" loading="lazy" />
+              <% } else { %>
+                <span class="quote-ref-thumb quote-ref-thumb-fb" aria-hidden="true"><svg class="ui-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></span>
+              <% } %>
+              <div class="quote-ref-body">
+                <span class="quote-ref-kicker">Alıntılanan anı · <strong>@<%= quotedMemory.uploaderName %></strong></span>
+                <span class="quote-ref-caption"><%= quotedMemory.isSpoiler ? (quotedMemory.spoilerLabel ? 'Spoiler: ' + quotedMemory.spoilerLabel : 'Spoiler içerik') : (quotedMemory.caption || 'Anıyı görüntüle') %></span>
+              </div>
+            </a>
+          <% } else { %>
+            <div class="quote-ref-card is-unavailable" id="quotedMemoryCard">Bu anı artık görüntülenemiyor</div>
+          <% } %>
+        <% } %>
+
         <p class="memory-caption" id="memoryCaption" <%= item.caption ? '' : 'hidden' %>><%- item.caption ? renderRich(item.caption) : '' %></p>
         <div class="memory-tags" id="memoryTags" aria-label="Etiketler" <%= tags.length ? '' : 'hidden' %>><% tags.forEach(function(t) { %><a class="chip" href="/tag/<%= encodeURIComponent(t) %>">#<%= t %></a><% }) %></div>
 
@@ -265,7 +317,7 @@
             <div class="react-chips" id="reactChips" role="group" aria-label="Tepkiler">
               <% reactEntries.forEach(function(e) { %>
                 <button type="button" class="react-chip <%= reactions.mine.includes(e[0]) ? 'active' : '' %>" data-emoji="<%= e[0] %>" aria-pressed="<%= reactions.mine.includes(e[0]) ? 'true' : 'false' %>">
-                  <span><%= e[0] %></span><span class="react-count"><%= e[1] %></span>
+                  <span class="react-emoji-slot"><% if (typeof locals.renderReactionHtml === 'function') { %><%- locals.renderReactionHtml(e[0]) %><% } else { %><%= e[0] %><% } %></span><span class="react-count"><%= e[1] %></span>
                 </button>
               <% }) %>
             </div>
@@ -289,7 +341,13 @@
               </svg>
             </button>
             <div class="memory-more-menu" id="memoryMoreMenu" role="menu" hidden>
-              <button type="button" class="more-menu-item" role="menuitem" id="storyCardBtn" data-poster="<%= item.type === 'video' ? _poster(item.url, 1080) : cloudImg(item.url, 1080) %>">
+              <% if (item.status === 'approved' && !locals.isScheduledFuture && !locals.isArchived) { %>
+                <a class="more-menu-item" role="menuitem" id="quoteMemoryBtn" href="/upload?quote=<%= encodeURIComponent(item.id) %>">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 1l4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><path d="M7 23l-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+                  <span>Anı ile Yanıtla</span>
+                </a>
+              <% } %>
+              <button type="button" class="more-menu-item" role="menuitem" id="storyCardBtn" data-poster="<%= item.type === 'video' ? (item.thumbnailUrl ? cloudImg(item.thumbnailUrl, 1080) : _poster(item.url, 1080)) : cloudImg(item.url, 1080) %>">
                 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M12 18h.01"/><path d="m9 11 2-2 4 4"/></svg>
                 <span>Kart İndir</span>
               </button>
@@ -344,6 +402,33 @@
       </div>
     </article>
 
+    <% if (locals.quoteReplyCount && quoteReplyCount > 0 && Array.isArray(locals.quoteReplies) && quoteReplies.length > 0) { %>
+      <section class="quote-replies-section" id="quoteRepliesSection" aria-labelledby="quoteRepliesTitle">
+        <h2 id="quoteRepliesTitle" class="quote-replies-title">
+          <svg class="ui-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M17 1l4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><path d="M7 23l-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+          Bu anıya gelen yanıt anıları (<span><%= quoteReplyCount %></span>)
+        </h2>
+        <div class="quote-replies-strip">
+          <% quoteReplies.forEach(function(qr) {
+            var qThumb = qr.type === 'video'
+              ? (qr.thumbnailUrl ? cloudImg(qr.thumbnailUrl, 320) : _poster(qr.url, 320))
+              : cloudImg(qr.url, 320);
+          %>
+            <a class="quote-reply-card<%= qr.isSpoiler ? ' is-spoiler-card' : '' %>" href="/m/<%= encodeURIComponent(qr.id) %>">
+              <div class="quote-reply-thumb">
+                <img src="<%= qThumb %>" alt="<%= qr.caption || 'Yanıt anı' %>" loading="lazy" />
+                <% if (qr.isSpoiler) { %><span class="spoiler-mini-badge">Spoiler</span><% } %>
+              </div>
+              <div class="quote-reply-meta">
+                <strong>@<%= qr.uploaderName %></strong>
+                <span><%= qr.caption ? (qr.caption.length > 42 ? qr.caption.slice(0, 42) + '…' : qr.caption) : 'Yanıt anı' %></span>
+              </div>
+            </a>
+          <% }) %>
+        </div>
+      </section>
+    <% } %>
+
     <section class="comments" id="comments" aria-labelledby="commentsTitle">
       <div class="comments-head-row">
         <h2 id="commentsTitle"><svg class="ui-ico" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M21 12a8.5 8.5 0 0 1-12.5 7.5L3 21l1.5-5.5A8.5 8.5 0 1 1 21 12z"/></svg> Yorumlar (<span id="commentCount"><%= commentTotal %></span>)</h2>
@@ -358,11 +443,15 @@
 
       <% if (canInteract) { %>
         <form class="comment-form" id="commentForm" <%= commentsDisabled ? 'hidden' : '' %>>
-          <textarea id="commentBody" maxlength="300" rows="2" placeholder="Bir yorum yaz… (@kullanıcı ile birini etiketleyebilirsin)" aria-label="Yorumun"></textarea>
+          <textarea id="commentBody" maxlength="300" rows="2" placeholder="Bir yorum yaz… (@kullanıcı, :emoji: veya GIF)" aria-label="Yorumun"></textarea>
           <div class="voice-bar" id="voiceBar" hidden></div>
+          <div class="comment-gif-preview" id="commentGifPreview" hidden></div>
           <div class="comment-form-row">
             <span class="fb-count" id="commentChars">0/300</span>
             <div class="comment-form-actions">
+              <button type="button" class="btn ghost small gif-open-btn" id="gifPickerBtn" aria-haspopup="dialog" aria-expanded="false" aria-label="GIF ekle" title="GIF ekle">
+                <span class="gif-btn-tag">GIF</span>
+              </button>
               <button type="button" class="btn ghost small voice-rec-btn" id="voiceRecordBtn" aria-label="Sesli yorum kaydet (en fazla 15 sn)" title="Sesli yorum (max 15 sn)">
                 <svg class="ui-ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><path d="M12 17v5M8 22h8"/></svg>
                 <span>Ses</span>
@@ -390,14 +479,15 @@
         <h2 id="relatedTitle" class="related-title"><svg class="ui-ico" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3l1.5 5.5L19 10l-5.5 1.5L12 17l-1.5-5.5L5 10l5.5-1.5L12 3z"/></svg> Benzer Anılar</h2>
         <div class="related-grid">
           <% relatedMemories.forEach(function(rm) { %>
-            <a class="related-card" href="/m/<%= encodeURIComponent(rm.id) %>">
+            <a class="related-card<%= rm.isSpoiler ? ' is-spoiler-card' : '' %>" href="/m/<%= encodeURIComponent(rm.id) %>">
               <div class="related-thumb">
                 <% if (rm.type === 'video') { %>
-                  <img src="<%= _poster(rm.url, 480) %>" alt="<%= rm.caption || 'Benzer anı' %>" loading="lazy" />
+                  <img src="<%= rm.thumbnailUrl ? cloudImg(rm.thumbnailUrl, 480) : _poster(rm.url, 480) %>" alt="<%= rm.caption || 'Benzer anı' %>" loading="lazy" />
                   <span class="related-badge">▶</span>
                 <% } else { %>
                   <img src="<%= cloudImg(rm.url, 480) %>" alt="<%= rm.caption || 'Benzer anı' %>" loading="lazy" />
                 <% } %>
+                <% if (rm.isSpoiler) { %><span class="spoiler-mini-badge"><svg class="ui-ico" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg> <%= rm.spoilerLabel || 'Spoiler' %></span><% } %>
                 <% if (Array.isArray(rm.mediaItems) && rm.mediaItems.length > 1) { %>
                   <span class="related-multi">🖼️ <%= rm.mediaItems.length %></span>
                 <% } %>
@@ -458,6 +548,13 @@
       <label>Etiketler (virgülle ayır, en az 1)
         <input type="text" id="editMemoryTags" value="<%= tags.join(', ') %>" maxlength="120" placeholder="yaz, oyun, komik" />
       </label>
+      <label class="spoiler-check-row" style="margin:8px 0 4px;">
+        <input type="checkbox" id="editMemorySpoiler" <%= item.isSpoiler ? 'checked' : '' %> />
+        <span>Spoiler / Sürpriz olarak işaretle</span>
+      </label>
+      <label id="editMemorySpoilerLabelWrap" <%= item.isSpoiler ? '' : 'hidden' %>>Spoiler etiketi (isteğe bağlı)
+        <input type="text" id="editMemorySpoilerLabel" value="<%= item.spoilerLabel || '' %>" maxlength="40" placeholder="ör. Oyun Spoiler'ı" />
+      </label>
       <div class="fb-status" id="editMemoryStatus" role="status"></div>
       <div class="report-actions">
         <button type="button" class="btn primary small" id="editMemorySave">Kaydet</button>
@@ -496,6 +593,7 @@
   <script src="/js/mention-autocomplete.js"></script>
   <script src="/js/hover-card.js" defer></script>
   <script src="/js/voice-comment.js"></script>
+  <script src="/js/gif-picker.js"></script>
   <script src="/js/memory-page.js"></script>
   <script src="/js/cookie-banner.js"></script>
 </body>

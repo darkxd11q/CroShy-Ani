@@ -689,3 +689,62 @@ create index if not exists idx_user_passkeys_user on user_passkeys (user_id, cre
 -- 023: Kısa sesli yorumlar (en fazla 15 sn).
 alter table comments add column if not exists audio_url text;
 alter table comments add column if not exists audio_duration_sec real;
+
+-- 024: Video özel kapak karesi, Spoiler/Sürpriz bulanıklaştırma ve Önce/Sonra karşılaştırma modu.
+alter table items add column if not exists thumbnail_url text;
+alter table items add column if not exists thumbnail_public_id text;
+alter table items add column if not exists is_spoiler boolean not null default false;
+alter table items add column if not exists spoiler_label text not null default '';
+alter table items add column if not exists display_mode text not null default 'carousel';
+alter table items add column if not exists compare_labels jsonb not null default '[]'::jsonb;
+
+-- 025: Anıya anı ile yanıt (Quote / Remix Memory).
+alter table items add column if not exists quoted_memory_id text references items(id) on delete set null;
+create index if not exists idx_items_quoted_memory on items (quoted_memory_id) where quoted_memory_id is not null;
+
+-- 026: CroShy Puanı ve Profil Stüdyosu Mağazası.
+alter table app_users add column if not exists points integer not null default 0;
+create table if not exists point_transactions (
+  id bigserial primary key,
+  user_id text not null,
+  delta integer not null,
+  reason text not null,
+  label text not null default '',
+  dedupe_key text,
+  created_at bigint not null
+);
+create unique index if not exists idx_point_tx_dedupe on point_transactions (dedupe_key) where dedupe_key is not null;
+create index if not exists idx_point_tx_user on point_transactions (user_id, created_at desc);
+
+create table if not exists user_unlocked_items (
+  id bigserial primary key,
+  user_id text not null,
+  item_type text not null,
+  item_id text not null,
+  cost integer not null default 0,
+  unlocked_at bigint not null,
+  unique (user_id, item_type, item_id)
+);
+create index if not exists idx_unlocked_items_user on user_unlocked_items (user_id);
+
+-- 027: Özel Topluluk Emojileri (:shortcode:).
+create table if not exists custom_emojis (
+  id bigserial primary key,
+  shortcode text not null unique,
+  image_url text not null,
+  public_id text not null default '',
+  created_by text,
+  created_at bigint not null
+);
+create index if not exists idx_custom_emojis_created on custom_emojis (created_at desc);
+
+-- 028: Yorumlarda GIF desteği.
+alter table comments add column if not exists gif_url text;
+
+-- 029: İnce Bildirim Tercihleri & Sessiz Saatler.
+alter table app_users add column if not exists notification_prefs jsonb not null default '{}'::jsonb;
+
+-- 030: Kopya Görsel Tespiti (dHash) & Akıllı Moderasyon Uyarıları.
+alter table items add column if not exists media_hash text;
+alter table items add column if not exists mod_flags jsonb not null default '[]'::jsonb;
+create index if not exists idx_items_media_hash on items (media_hash) where media_hash is not null;

@@ -10,6 +10,8 @@ const FORMATS = {
   image: 'jpg,jpeg,png,webp,gif,heic,heif,avif',
   video: 'mp4,mov,webm,m4v,avi,mkv,3gp,mpeg,mpg,wmv,flv',
   avatar: 'jpg,jpeg,png,webp,gif',
+  emoji: 'png,webp,gif,jpg,jpeg',
+  thumb: 'jpg,jpeg,png,webp',
   voice: 'webm,ogg,mp4,m4a,mp3,wav',
 };
 
@@ -29,13 +31,20 @@ app.post(
         ? 'avatar'
         : req.body.kind === 'banner'
           ? 'banner'
-          : req.body.kind === 'story'
-            ? 'story'
-            : req.body.kind === 'voice'
-              ? 'voice'
-              : 'media';
+          : req.body.kind === 'thumb'
+            ? 'thumb'
+            : req.body.kind === 'story'
+              ? 'story'
+              : req.body.kind === 'voice'
+                ? 'voice'
+                : req.body.kind === 'emoji'
+                  ? 'emoji'
+                  : 'media';
     const resourceType = kind === 'voice' ? 'video' : (req.body.resourceType === 'video' ? 'video' : 'image');
-    if ((kind === 'avatar' || kind === 'banner') && resourceType !== 'image') {
+    if (kind === 'emoji' && !(req.session && req.session.isAdmin)) {
+      return res.status(403).json({ error: 'Özel emoji yüklemek için yönetici yetkisi gerekir.' });
+    }
+    if ((kind === 'avatar' || kind === 'banner' || kind === 'thumb' || kind === 'emoji') && resourceType !== 'image') {
       return res.status(400).json({ error: 'Geçersiz tür.' });
     }
     if (kind === 'media' && Array.isArray(req.body.mediaTypes)) {
@@ -87,12 +96,25 @@ app.post(
           ? 'croshy/avatars'
           : kind === 'banner'
             ? 'croshy/banners'
-            : kind === 'story'
-              ? 'croshy/stories'
+            : kind === 'thumb'
+              ? 'croshy/thumbs'
+              : kind === 'story'
+                ? 'croshy/stories'
+                : kind === 'voice'
+                  ? 'croshy/voice'
+                  : kind === 'emoji'
+                    ? 'croshy/emojis'
+                    : 'croshy/media',
+      allowed_formats:
+        kind === 'avatar' || kind === 'banner'
+          ? FORMATS.avatar
+          : kind === 'emoji'
+            ? FORMATS.emoji
+            : kind === 'thumb'
+              ? FORMATS.thumb
               : kind === 'voice'
-                ? 'croshy/voice'
-                : 'croshy/media',
-      allowed_formats: kind === 'avatar' || kind === 'banner' ? FORMATS.avatar : kind === 'voice' ? FORMATS.voice : FORMATS[resourceType],
+                ? FORMATS.voice
+                : FORMATS[resourceType],
     };
     const signature = cloudinary.utils.api_sign_request({ timestamp, ...params }, secret);
     res.json({ signed: true, cloudName, apiKey, timestamp, signature, params });

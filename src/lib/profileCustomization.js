@@ -1,5 +1,6 @@
 // Discord Nitro tarzı profil özelleştirme kataloğu, sıkı doğrulama ve XSS koruması.
-// Not: Limit veya ücret kısıtı yoktur — tüm girişli üyelere açık görsel özelleştirmeler.
+// Not: Limit veya ücret kısıtı yoktur — mevcut tüm öğeler ücretsizdir, ekstra mağaza öğeleri ücretsiz CroShy Puanı ile açılır.
+const { SHOP_DECORATIONS, SHOP_EFFECTS, SHOP_NAMEPLATES } = require('./points');
 const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 const UNSAFE_TEXT_RE = /[<>"'`\x00-\x1f\x7f]/g;
 const SAFE_BANNER_URL_RE = /^https:\/\/res\.cloudinary\.com\/[A-Za-z0-9_-]+\/image\/upload\/[^\s"'<>]+$/;
@@ -81,9 +82,9 @@ const THEME_PRESETS = [
   { id: 'arctic-teal', label: 'Kutup Işığı', primary: '#0b2629', accent: '#2dd4bf' },
 ];
 
-const AVATAR_DECORATIONS = DECORATION_CATALOG.map((x) => x.id);
-const PROFILE_EFFECTS = EFFECT_CATALOG.map((x) => x.id);
-const NAMEPLATES = NAMEPLATE_CATALOG.map((x) => x.id);
+const AVATAR_DECORATIONS = [...DECORATION_CATALOG.map((x) => x.id), ...SHOP_DECORATIONS.map((x) => x.id)];
+const PROFILE_EFFECTS = [...EFFECT_CATALOG.map((x) => x.id), ...SHOP_EFFECTS.map((x) => x.id)];
+const NAMEPLATES = [...NAMEPLATE_CATALOG.map((x) => x.id), ...SHOP_NAMEPLATES.map((x) => x.id)];
 const CARD_FRAMES = FRAME_CATALOG.map((x) => x.id);
 const NAME_FONTS = FONT_CATALOG.map((x) => x.id);
 const NAME_EFFECTS = NAME_EFFECT_CATALOG.map((x) => x.id);
@@ -91,8 +92,11 @@ const STATUS_STATES = STATUS_CATALOG.map((x) => x.id);
 
 const PROFILE_STUDIO_CATALOG = {
   decorations: DECORATION_CATALOG,
+  shopDecorations: SHOP_DECORATIONS,
   effects: EFFECT_CATALOG,
+  shopEffects: SHOP_EFFECTS,
   nameplates: NAMEPLATE_CATALOG,
+  shopNameplates: SHOP_NAMEPLATES,
   frames: FRAME_CATALOG,
   fonts: FONT_CATALOG,
   nameEffects: NAME_EFFECT_CATALOG,
@@ -136,6 +140,8 @@ function bannerImgStyle(pc) {
   return `object-position:${posX}% ${posY}%;transform:scale(${scale});transform-origin:${posX}% ${posY}%;`;
 }
 
+const ALLOWED_STATUS_STATES = [...STATUS_STATES, 'hidden'];
+
 function normalizeCustomization(raw) {
   const obj = raw && typeof raw === 'object' ? raw : {};
   const bannerUrl = typeof obj.bannerUrl === 'string' && SAFE_BANNER_URL_RE.test(obj.bannerUrl) ? obj.bannerUrl : '';
@@ -156,7 +162,7 @@ function normalizeCustomization(raw) {
     cardFrame: pickEnum(obj.cardFrame, CARD_FRAMES, 'none'),
     nameFont: pickEnum(obj.nameFont, NAME_FONTS, 'default'),
     nameEffect: pickEnum(obj.nameEffect, NAME_EFFECTS, 'none'),
-    statusState: pickEnum(obj.statusState, STATUS_STATES, 'none'),
+    statusState: pickEnum(obj.statusState, ALLOWED_STATUS_STATES, 'none'),
     statusText: cleanText(obj.statusText, 60),
   };
 }
@@ -221,7 +227,7 @@ function sanitizeProfileCustomization(input, { cloudName = '' } = {}) {
       cardFrame: pickEnum(input.cardFrame, CARD_FRAMES, 'none'),
       nameFont: pickEnum(input.nameFont, NAME_FONTS, 'default'),
       nameEffect: pickEnum(input.nameEffect, NAME_EFFECTS, 'none'),
-      statusState: pickEnum(input.statusState, STATUS_STATES, 'none'),
+      statusState: pickEnum(input.statusState, ALLOWED_STATUS_STATES, 'none'),
       statusText: cleanText(input.statusText, 60),
     },
   };
@@ -242,8 +248,11 @@ module.exports = {
   STATUS_STATES,
   THEME_PRESETS,
   DECORATION_CATALOG,
+  SHOP_DECORATIONS,
   EFFECT_CATALOG,
+  SHOP_EFFECTS,
   NAMEPLATE_CATALOG,
+  SHOP_NAMEPLATES,
   FRAME_CATALOG,
   FONT_CATALOG,
   NAME_EFFECT_CATALOG,

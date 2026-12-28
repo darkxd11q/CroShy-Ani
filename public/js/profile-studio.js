@@ -41,6 +41,62 @@
   }
   let state = clone(savedState);
 
+  // CroShy Puanı & Mağaza durumu
+  let pointsBalance = Number((root && root.dataset.points) || 0) || 0;
+  let unlockedKeys = new Set();
+  try {
+    const arr = JSON.parse((root && root.dataset.unlocked) || '[]');
+    if (Array.isArray(arr)) arr.forEach((k) => unlockedKeys.add(k));
+  } catch {}
+  const unlockBar = document.getElementById('studioShopUnlockBar');
+  const unlockText = document.getElementById('studioShopUnlockText');
+  const unlockBtn = document.getElementById('studioShopUnlockBtn');
+  let activeLockedShop = null; // { type, id, cost, label }
+
+  function syncPointsDisplay(newBal) {
+    if (typeof newBal === 'number' && Number.isFinite(newBal)) pointsBalance = Math.max(0, newBal);
+    document.querySelectorAll('[data-points-balance]').forEach((el) => {
+      el.textContent = String(pointsBalance);
+    });
+  }
+
+  function findLockedInState() {
+    if (!root) return null;
+    const fields = ['avatarDecoration', 'profileEffect', 'nameplate'];
+    for (const f of fields) {
+      const val = state[f];
+      if (!val || val === 'none') continue;
+      const card = root.querySelector('.studio-shop-card[data-shop-type="' + f + '"][data-shop-id="' + val + '"]');
+      if (card && !unlockedKeys.has(f + ':' + val)) {
+        return {
+          type: f,
+          id: val,
+          cost: Number(card.dataset.shopCost || 0),
+          label: card.dataset.shopLabel || val,
+          card,
+        };
+      }
+    }
+    return null;
+  }
+
+  function syncShopUnlockBar() {
+    activeLockedShop = findLockedInState();
+    if (!unlockBar) return;
+    if (!activeLockedShop) {
+      unlockBar.hidden = true;
+      return;
+    }
+    unlockBar.hidden = false;
+    if (unlockText) {
+      unlockText.textContent = 'Önizleme: ' + activeLockedShop.label + ' (' + activeLockedShop.cost + ' Puan)';
+    }
+    if (unlockBtn) {
+      unlockBtn.textContent = activeLockedShop.cost + ' Puan ile Aç';
+      unlockBtn.disabled = false;
+    }
+  }
+
   // ---------- Elemanlar ----------
   const previewCard = document.getElementById('studioPreviewCard');
   const previewBanner = document.getElementById('studioPreviewBanner');
@@ -95,6 +151,24 @@
   const socInstagram = document.getElementById('socInstagram');
   const favSongUrl = document.getElementById('favSongUrl');
   const favSongTitle = document.getElementById('favSongTitle');
+
+  // İnce Bildirim Tercihleri & Sessiz Saatler
+  const notifPrefsBox = document.getElementById('notifPrefsBox');
+  const notifQuietEnabled = document.getElementById('notifQuietEnabled');
+  const notifQuietStart = document.getElementById('notifQuietStart');
+  const notifQuietEnd = document.getElementById('notifQuietEnd');
+  const readNotifPrefs = () => {
+    if (!notifPrefsBox) return null;
+    const obj = {};
+    notifPrefsBox.querySelectorAll('[data-notif-pref]').forEach((cb) => {
+      obj[cb.dataset.notifPref] = !!cb.checked;
+    });
+    obj.quiet_enabled = !!(notifQuietEnabled && notifQuietEnabled.checked);
+    obj.quiet_start = (notifQuietStart && notifQuietStart.value) || '00:00';
+    obj.quiet_end = (notifQuietEnd && notifQuietEnd.value) || '09:00';
+    return obj;
+  };
+  let savedNotifPrefs = readNotifPrefs();
 
   // Birleşik kaydetme çubuğu & çıkış onay penceresi
   const unsavedBar = document.getElementById('profileUnsavedBar');
@@ -413,6 +487,7 @@
   const isExtrasDirty = () => !sameFlatObj(readExtras(), savedExtras);
   const isStudioDirty = () => !sameFlatObj(state, savedState);
   const isNameStyleDirty = () => !!(window.CroshyNameStyle && window.CroshyNameStyle.isDirty());
+  const isNotifPrefsDirty = () => !!(savedNotifPrefs && !sameFlatObj(readNotifPrefs(), savedNotifPrefs));
 
   let isDirty = false;
   let saving = false;
@@ -425,6 +500,7 @@
     if (isStudioDirty()) labels.push('Profil Stüdyosu');
     if (isNameStyleDirty()) labels.push('İsim Rengi');
     if (isExtrasDirty()) labels.push('Sosyal & Şarkı');
+    if (isNotifPrefsDirty()) labels.push('Bildirimler');
     isDirty = labels.length > 0;
 
     if (unsavedBar) {
@@ -451,6 +527,14 @@
     if (bannerColorInp) bannerColorInp.value = savedState.bannerColor || '#1b1438';
     if (themePrimaryInp) themePrimaryInp.value = savedState.themePrimary || '#1b1438';
     if (themeAccentInp) themeAccentInp.value = savedState.themeAccent || '#7c3aed';
+    if (notifPrefsBox && savedNotifPrefs) {
+      notifPrefsBox.querySelectorAll('[data-notif-pref]').forEach((cb) => {
+        cb.checked = savedNotifPrefs[cb.dataset.notifPref] !== false;
+      });
+      if (notifQuietEnabled) notifQuietEnabled.checked = !!savedNotifPrefs.quiet_enabled;
+      if (notifQuietStart) notifQuietStart.value = savedNotifPrefs.quiet_start || '00:00';
+      if (notifQuietEnd) notifQuietEnd.value = savedNotifPrefs.quiet_end || '09:00';
+    }
   }
 
   function discardAll(opts) {
@@ -490,7 +574,16 @@
         payload.nameStyle = window.CroshyNameStyle.getState();
       }
       if (isStudioDirty()) {
+        const lockedItem = findLockedInState();
+        if (lockedItem) {
+          toast('“' + lockedItem.label + '” öğesini kaydetmeden önce ' + lockedItem.cost + ' CroShy Puanı ile açmalısın.', 'warn');
+          syncShopUnlockBar();
+          return false;
+        }
         payload.customization = state;
+      }
+      if (isNotifPrefsDirty()) {
+        payload.notificationPrefs = readNotifPrefs();
       }
     }
 
@@ -545,6 +638,10 @@
         state = clone(savedState);
         applyInputsFromSaved();
       }
+      if (Object.prototype.hasOwnProperty.call(payload, 'notificationPrefs')) {
+        savedNotifPrefs = clone(d.notificationPrefs || payload.notificationPrefs);
+        applyInputsFromSaved();
+      }
 
       if (bannerStatus) bannerStatus.textContent = '';
       paintPreview();
@@ -580,6 +677,7 @@
       if (opt) {
         state[opt.dataset.studioField] = opt.dataset.studioVal;
         paintPreview();
+        syncShopUnlockBar();
         syncDirtyBar();
         return;
       }
@@ -836,7 +934,99 @@
     syncDirtyBar();
   });
   if (saveAllBtn) saveAllBtn.addEventListener('click', () => saveAll());
-  if (discardBtn) discardBtn.addEventListener('click', () => discardAll());
+  if (discardBtn) discardBtn.addEventListener('click', () => {
+    discardAll();
+    syncShopUnlockBar();
+  });
+
+  // Mağaza öğesi tek tıkla açma
+  if (unlockBtn) {
+    unlockBtn.addEventListener('click', async () => {
+      const target = findLockedInState();
+      if (!target) return syncShopUnlockBar();
+      unlockBtn.disabled = true;
+      unlockBtn.textContent = 'Açılıyor…';
+      try {
+        const res = await fetch('/api/shop/unlock', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ itemType: target.type, itemId: target.id }),
+        });
+        const d = await res.json().catch(() => ({}));
+        if (res.status === 401) {
+          if (window.openAuthModal) window.openAuthModal('login');
+          else location.href = '/login?next=/profile';
+          return;
+        }
+        if (!res.ok) throw new Error(d.error || 'Öğe açılamadı.');
+        unlockedKeys.add(target.type + ':' + target.id);
+        if (Array.isArray(d.unlockedKeys)) d.unlockedKeys.forEach((k) => unlockedKeys.add(k));
+        syncPointsDisplay(d.balance);
+        if (target.card) {
+          target.card.classList.remove('is-shop-locked');
+          const b = target.card.querySelector('.shop-lock-badge');
+          if (b) b.hidden = true;
+        }
+        syncShopUnlockBar();
+        toast('“' + target.label + '” açıldı! Kaydet tuşuyla profiline uygulayabilirsin.', 'ok');
+      } catch (err) {
+        toast(err.message || 'Öğe açılamadı.', 'err');
+        syncShopUnlockBar();
+      }
+    });
+  }
+
+  // Puan geçmişi modalı
+  const pointsModal = document.getElementById('pointsHistoryModal');
+  const pointsClose = document.getElementById('pointsHistoryClose');
+  const pointsTxList = document.getElementById('pointsTxList');
+
+  async function openPointsModal() {
+    if (!pointsModal) return;
+    pointsModal.hidden = false;
+    try {
+      const res = await fetch('/api/profile/points');
+      if (!res.ok) return;
+      const d = await res.json();
+      syncPointsDisplay(d.balance);
+      if (pointsTxList) {
+        pointsTxList.textContent = '';
+        const list = Array.isArray(d.transactions) ? d.transactions : [];
+        if (list.length === 0) {
+          const li = document.createElement('li');
+          li.className = 'points-tx-empty';
+          li.textContent = 'Henüz puan hareketi yok. Anı paylaşarak veya yorum yaparak puan kazanabilirsin.';
+          pointsTxList.appendChild(li);
+        } else {
+          list.forEach((tx) => {
+            const li = document.createElement('li');
+            li.className = 'points-tx-item';
+            const lbl = document.createElement('span');
+            lbl.className = 'points-tx-label';
+            lbl.textContent = tx.label || tx.reason;
+            const delta = document.createElement('span');
+            delta.className = 'points-tx-delta ' + (tx.delta >= 0 ? 'is-pos' : 'is-neg');
+            delta.textContent = tx.delta >= 0 ? '+' + tx.delta : String(tx.delta);
+            li.append(lbl, delta);
+            pointsTxList.appendChild(li);
+          });
+        }
+      }
+    } catch {}
+  }
+
+  document.querySelectorAll('#openPointsHistoryBtn, [data-open-points]').forEach((btn) => {
+    btn.addEventListener('click', openPointsModal);
+  });
+  if (pointsClose && pointsModal) {
+    pointsClose.addEventListener('click', () => (pointsModal.hidden = true));
+    pointsModal.addEventListener('click', (e) => {
+      if (e.target === pointsModal) pointsModal.hidden = true;
+    });
+  }
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && pointsModal && !pointsModal.hidden) pointsModal.hidden = true;
+  });
 
   // ---------- 5) Sayfadan Çıkış Koruması (Modal + beforeunload) ----------
   function closeLeaveModal() {
@@ -919,6 +1109,12 @@
     syncOwnProfileCard,
   };
 
+  if (notifPrefsBox) {
+    notifPrefsBox.addEventListener('change', () => syncDirtyBar());
+    notifPrefsBox.addEventListener('input', () => syncDirtyBar());
+  }
+
   paintPreview();
+  syncShopUnlockBar();
   syncDirtyBar();
 })();

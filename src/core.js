@@ -475,6 +475,9 @@ async function runWeeklyAward(T) {
       awardedAt: now,
       themeExpiresAt: now + REWARD_THEME_MS,
     });
+    require('./lib/points')
+      .awardPoints(winner.id, 'weekly_badge', { dedupeKey: `weekly:${T}:${badge}:${winner.id}` })
+      .catch(() => {});
   }
 }
 
@@ -567,7 +570,9 @@ async function buildOwnProfileData(userId, username) {
   const { getSnapshot } = require('./snapshot');
   const { computeProfileLevel } = require('./lib/communityStats');
   const { normalizeCustomization, PROFILE_STUDIO_CATALOG, statusLabelFor } = require('./lib/profileCustomization');
-  const [user, myItems, globalSettings, rewardExpiry, nameChange, recoveryUnused, likedRows, snap, blockedIds, todayCount] = await Promise.all([
+  const { normalizeNotificationPrefs, PREF_TOGGLES } = require('./lib/notificationPrefs');
+  const pointsLib = require('./lib/points');
+  const [user, myItems, globalSettings, rewardExpiry, nameChange, recoveryUnused, likedRows, snap, blockedIds, todayCount, pointsSummary] = await Promise.all([
     users.findUserById(userId),
     db.getItemsByUserOrCollab(userId),
     getSettingsSafe(),
@@ -578,6 +583,7 @@ async function buildOwnProfileData(userId, username) {
     getSnapshot().catch(() => ({ byId: new Map() })),
     blocks.getBlockedIds(userId),
     logs.countToday('u:' + userId).catch(() => 0),
+    pointsLib.getUserPointsSummary(userId, { limit: 25 }).catch(() => ({ balance: 0, unlockedKeys: [], transactions: [] })),
   ]);
 
   const approvedItems = myItems.filter((i) => i.status === 'approved');
@@ -612,8 +618,15 @@ async function buildOwnProfileData(userId, username) {
     socialLinks: (user && user.socialLinks) || {},
     favoriteSong: (user && user.favoriteSong) || null,
     profileCustomization: normalizeCustomization(user && user.profileCustomization),
+    notificationPrefs: normalizeNotificationPrefs(user && user.notificationPrefs),
+    NOTIFICATION_PREF_TOGGLES: PREF_TOGGLES,
     PROFILE_STUDIO_CATALOG,
     statusLabelFor,
+    pointsBalance: pointsSummary.balance || 0,
+    pointTransactions: pointsSummary.transactions || [],
+    unlockedShopKeys: pointsSummary.unlockedKeys || [],
+    POINT_RULES: pointsLib.POINT_RULES,
+    SHOP_ITEMS: pointsLib.SHOP_ITEMS,
     badges: user ? user.badges : [],
     BADGE_INFO,
     BADGE_ORDER,

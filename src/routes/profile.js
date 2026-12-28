@@ -5,6 +5,8 @@ const blocks = require('../../blocks');
 const { getSnapshot, invalidateSnapshot } = require('../snapshot');
 const { sanitizeSocialLinks, sanitizeFavoriteSong } = require('../lib/profileExtras');
 const { sanitizeProfileCustomization, normalizeCustomization, statusLabelFor } = require('../lib/profileCustomization');
+const { normalizeNotificationPrefs, sanitizeNotificationPrefs } = require('../lib/notificationPrefs');
+const pointsLib = require('../lib/points');
 const follows = require('../../follows');
 const { sessionStore } = require('../sessionStore');
 const { REMEMBER_COOKIE, getCookie, rememberTokens, sha256 } = require('../core');
@@ -277,6 +279,17 @@ app.post(
     const check = sanitizeProfileCustomization(req.body, { cloudName: process.env.CLOUDINARY_CLOUD_NAME || '' });
     if (!check.ok) return res.status(400).json({ error: check.error });
 
+    if (pointsLib.findLockedShopItems(check.customization, new Set()).length > 0) {
+      const unlocked = await pointsLib.getUnlockedKeys(user.id);
+      const locked = pointsLib.findLockedShopItems(check.customization, unlocked);
+      if (locked.length > 0) {
+        return res.status(403).json({
+          error: `“${locked[0].label}” öğesini kaydetmeden önce ${locked[0].cost} CroShy Puanı ile açmalısın.`,
+          lockedItem: locked[0],
+        });
+      }
+    }
+
     const prevBannerId = user.profileCustomization && user.profileCustomization.bannerPublicId;
     const nextBannerId = check.customization.bannerPublicId;
 
@@ -314,6 +327,7 @@ app.post(
       Object.prototype.hasOwnProperty.call(body, 'favoriteSong');
     const hasNameStyle = Object.prototype.hasOwnProperty.call(body, 'nameStyle');
     const hasCustom = Object.prototype.hasOwnProperty.call(body, 'customization');
+    const hasNotifPrefs = Object.prototype.hasOwnProperty.call(body, 'notificationPrefs');
 
     const cleanBio = hasBio ? String(body.bio || '').trim().slice(0, 160) : user.bio || '';
 
@@ -341,8 +355,25 @@ app.post(
     if (hasCustom) {
       const check = sanitizeProfileCustomization(body.customization, { cloudName: process.env.CLOUDINARY_CLOUD_NAME || '' });
       if (!check.ok) return res.status(400).json({ error: check.error });
+      if (pointsLib.findLockedShopItems(check.customization, new Set()).length > 0) {
+        const unlocked = await pointsLib.getUnlockedKeys(user.id);
+        const locked = pointsLib.findLockedShopItems(check.customization, unlocked);
+        if (locked.length > 0) {
+          return res.status(403).json({
+            error: `“${locked[0].label}” öğesini kaydetmeden önce ${locked[0].cost} CroShy Puanı ile açmalısın.`,
+            lockedItem: locked[0],
+          });
+        }
+      }
       prevBannerId = user.profileCustomization && user.profileCustomization.bannerPublicId;
       cleanCustom = check.customization;
+    }
+
+    let cleanNotifPrefs = normalizeNotificationPrefs(user.notificationPrefs);
+    if (hasNotifPrefs) {
+      const npCheck = sanitizeNotificationPrefs(body.notificationPrefs);
+      if (!npCheck.ok) return res.status(400).json({ error: npCheck.error });
+      cleanNotifPrefs = npCheck.prefs;
     }
 
     const tasks = [];
@@ -352,6 +383,7 @@ app.post(
     }
     if (hasNameStyle) tasks.push(users.setNameStyle(user.id, cleanNameStyle));
     if (hasCustom) tasks.push(users.updateProfileCustomization(user.id, cleanCustom));
+    if (hasNotifPrefs) tasks.push(users.updateNotificationPrefs(user.id, cleanNotifPrefs));
 
     if (tasks.length > 0) {
       await Promise.all(tasks);
@@ -372,6 +404,77 @@ app.post(
       nameStyle: cleanNameStyle,
       nameHtml: renderNameHtml(user.username, cleanNameStyle),
       customization: cleanCustom,
+      notificationPrefs: cleanNotifPrefs,
+    });
+  })
+);
+
+// ---------- İnce Bildirim Tercihleri & Sessiz Saatler ----------
+app.get(
+  '/api/profile/notification-prefs',
+  requireUserApi,
+  asyncRoute(async (req, res) => {
+    const user = await users.findUserById(req.session.userId);
+    if (!user) return res.status(401).json({ error: 'Hesap bulunamadı.', loginRequired: true });
+    res.set('Cache-Control', 'no-store');
+    res.json({ ok: true, notificationPrefs: normalizeNotificationPrefs(user.notificationPrefs) });
+  })
+);
+
+app.post(
+  '/api/profile/notification-prefs',
+  requireUserApi,
+  customLimiter,
+  asyncRoute(async (req, res) => {
+    const user = await users.findUserById(req.session.userId);
+    if (!user) return res.status(401).json({ error: 'Hesap bulunamadı.', loginRequired: true });
+    if (user.banned) return res.status(403).json({ error: 'Hesabının işlem yetkisi kaldırılmış.' });
+    const check = sanitizeNotificationPrefs(req.body);
+    if (!check.ok) return res.status(400).json({ error: check.error });
+    await users.updateNotificationPrefs(user.id, check.prefs);
+    res.json({ ok: true, notificationPrefs: check.prefs });
+  })
+);
+
+// ---------- CroShy Puanı & Ücretsiz Stüdyo Mağazası ----------
+app.get(
+  '/api/profile/points',
+  requireUserApi,
+  asyncRoute(async (req, res) => {
+    const summary = await pointsLib.getUserPointsSummary(req.session.userId, { limit: 40 });
+    res.set('Cache-Control', 'no-store');
+    res.json({
+      ok: true,
+      balance: summary.balance,
+      unlockedKeys: summary.unlockedKeys,
+      transactions: summary.transactions,
+      rules: pointsLib.POINT_RULES,
+      shopItems: pointsLib.SHOP_ITEMS,
+    });
+  })
+);
+
+app.post(
+  '/api/shop/unlock',
+  requireUserApi,
+  customLimiter,
+  asyncRoute(async (req, res) => {
+    const user = await users.findUserById(req.session.userId);
+    if (!user) return res.status(401).json({ error: 'Hesap bulunamadı.', loginRequired: true });
+    if (user.banned) return res.status(403).json({ error: 'Hesabının işlem yetkisi kaldırılmış.' });
+
+    const itemType = String((req.body && req.body.itemType) || '').trim();
+    const itemId = String((req.body && req.body.itemId) || '').trim();
+    const result = await pointsLib.unlockShopItem(user.id, itemType, itemId);
+    if (!result.ok) {
+      return res.status(result.status || 400).json({ error: result.error, balance: result.balance, needed: result.needed });
+    }
+    res.json({
+      ok: true,
+      alreadyUnlocked: !!result.alreadyUnlocked,
+      balance: result.balance,
+      item: result.item,
+      unlockedKeys: result.unlockedKeys,
     });
   })
 );
@@ -427,6 +530,11 @@ app.get(
         id: it.id,
         url: it.url,
         type: it.type,
+        thumbnailUrl: it.thumbnailUrl || null,
+        isSpoiler: !!it.isSpoiler,
+        spoilerLabel: it.spoilerLabel || '',
+        displayMode: it.displayMode || 'carousel',
+        compareLabels: it.compareLabels || [],
         mediaItems: it.mediaItems || [{ url: it.url, type: it.type }],
         uploaderName: it.uploaderName,
         caption: it.caption || '',
@@ -583,6 +691,53 @@ app.post(
       rememberTokens.removeOthersForSubject('user', uid, currentHash),
     ]);
     res.json({ ok: true, revoked: revSessions + revTokens });
+  })
+);
+
+// ---------- Anı Takvimi API (kullanıcının kendi anıları, TR saatine göre aylık gruplu) ----------
+const TR_OFFSET_MS = 3 * 60 * 60 * 1000;
+function trDateParts(ts) {
+  const d = new Date(Number(ts || 0) + TR_OFFSET_MS);
+  return {
+    year: d.getUTCFullYear(),
+    month: d.getUTCMonth() + 1,
+    day: d.getUTCDate(),
+    key: `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`,
+  };
+}
+
+app.get(
+  '/api/profile/calendar',
+  requireUserApi,
+  asyncRoute(async (req, res) => {
+    const uid = req.session.userId;
+    const all = await db.getItemsByUserOrCollab(uid);
+    const active = all.filter((i) => !db.isArchived(i));
+    const reqYear = Number(req.query.year);
+    const reqMonth = Number(req.query.month);
+    const filterMonth = Number.isInteger(reqYear) && reqYear >= 2000 && reqYear <= 2100 && Number.isInteger(reqMonth) && reqMonth >= 1 && reqMonth <= 12;
+
+    const days = {};
+    for (const it of active) {
+      const p = trDateParts(it.createdAt);
+      if (filterMonth && (p.year !== reqYear || p.month !== reqMonth)) continue;
+      if (!days[p.key]) days[p.key] = [];
+      days[p.key].push({
+        id: it.id,
+        url: it.url,
+        type: it.type,
+        thumbnailUrl: it.thumbnailUrl || null,
+        focalX: it.focalX,
+        focalY: it.focalY,
+        isSpoiler: !!it.isSpoiler,
+        spoilerLabel: it.spoilerLabel || '',
+        caption: it.caption || '',
+        status: it.status,
+        createdAt: it.createdAt,
+      });
+    }
+    res.set('Cache-Control', 'private, no-store');
+    res.json({ ok: true, year: filterMonth ? reqYear : null, month: filterMonth ? reqMonth : null, days });
   })
 );
 

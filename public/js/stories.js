@@ -203,11 +203,31 @@
         sendBtn.disabled = false;
       }
 
+      const btnRow = el('div', 'story-preview-btns');
+      if (chosenType === 'image' && !/gif/i.test(f.type) && window.CroshyMediaEditor) {
+        const editBtn = el('button', 'btn small');
+        editBtn.type = 'button';
+        editBtn.innerHTML = (window.CroshyIcons ? window.CroshyIcons.svg('edit', 14) + ' ' : '') + 'Düzenle';
+        editBtn.addEventListener('click', () => {
+          window.CroshyMediaEditor.open(chosenFile, {
+            onApply: (editedFile) => {
+              if (previewUrl) URL.revokeObjectURL(previewUrl);
+              chosenFile = editedFile;
+              previewUrl = URL.createObjectURL(editedFile);
+              const imgEl = previewBox.querySelector('img');
+              if (imgEl) imgEl.src = previewUrl;
+              toast('Anlık fotoğrafı düzenlendi.', 'ok');
+            },
+          });
+        });
+        btnRow.appendChild(editBtn);
+      }
+
       const changeBtn = el('button', 'btn ghost small', 'Değiştir');
       changeBtn.type = 'button';
-      changeBtn.style.marginTop = '8px';
       changeBtn.addEventListener('click', () => fileInput.click());
-      previewBox.appendChild(changeBtn);
+      btnRow.appendChild(changeBtn);
+      previewBox.appendChild(btnRow);
     });
 
     sendBtn.addEventListener('click', async () => {

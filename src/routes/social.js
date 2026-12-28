@@ -4,17 +4,30 @@ const { SAFE_CLOUD_URL, app, asyncRoute, requireUserApi, createRateLimiter, db, 
 const path = require('path');
 const social = require('../../social');
 const { notifyAsync, runInBackground } = require('../notify');
-const { renderRich, extractMentions } = require('../lib/richtext');
+const { renderRich, extractMentions, escapeHtml } = require('../lib/richtext');
 const { cloudImg, videoPoster } = require('../lib/cloud');
 const { getSnapshot, invalidateSnapshot, seenKeyFor } = require('../snapshot');
 const { buildThread, countThread } = require('../lib/threads');
 const { findRelatedMemories, findNeighborMemories } = require('../lib/related');
 const { normalizeCustomization } = require('../lib/profileCustomization');
 const typingStore = require('../lib/typing');
+const pointsLib = require('../lib/points');
+const customEmojis = require('../lib/customEmojis');
+const gifsLib = require('../lib/gifs');
 const blocks = require('../../blocks');
 const photoTags = require('../../photoTags');
 
 app.locals.renderRich = renderRich;
+app.locals.renderReactionHtml = function renderReactionHtml(token) {
+  const code = customEmojis.parseCustomReactionToken(token);
+  if (code) {
+    const hit = customEmojis.getCachedEmojiMap().get(code);
+    if (hit && hit.imageUrl) {
+      return `<img class="custom-emoji react-custom-emoji" src="${escapeHtml(hit.imageUrl)}" alt=":${code}:" title=":${code}:" loading="lazy" decoding="async" />`;
+    }
+  }
+  return escapeHtml(token);
+};
 app.locals.formatRelativeTime = require('../lib/time').formatRelativeTime;
 app.locals.formatFullDate = require('../lib/time').formatFullDate;
 app.locals.cloudImg = cloudImg;
@@ -24,6 +37,7 @@ const reactLimiter = createRateLimiter({ windowMs: 10 * 60 * 1000, max: 120, mes
 const likersLimiter = createRateLimiter({ windowMs: 60 * 1000, max: 90, message: 'Çok fazla istek. Biraz bekle.' });
 const commentLikeLimiter = createRateLimiter({ windowMs: 10 * 60 * 1000, max: 120, message: 'Çok fazla beğeni işlemi yaptın. Biraz bekle.' });
 const typingLimiter = createRateLimiter({ windowMs: 60 * 1000, max: 120, message: 'Çok fazla istek.' });
+const gifSearchLimiter = createRateLimiter({ windowMs: 60 * 1000, max: 60, message: 'Çok hızlı GIF arıyorsun. Biraz bekle.' });
 const VOICE_MAX_DURATION_SEC = 15;
 
 function viewer(req) {
@@ -57,6 +71,7 @@ async function serializeComments(rows, v, ownerId) {
       body: r.body || '', // düzenleme kutusunu doldurmak için ham metin
       audioUrl: r.audioUrl || null,
       audioDurationSec: r.audioDurationSec || null,
+      gifUrl: r.gifUrl || null,
       createdAt: r.createdAt,
       likes: likeInfo.counts[r.id] || 0,
       likedByMe: likeInfo.mine.has(r.id),
@@ -122,6 +137,7 @@ app.get(
       v.id ? users.findUserById(v.id) : Promise.resolve(null),
       getSnapshot().catch(() => ({ items: [] })),
       photoTags.listForMemory(item.id).catch(() => []),
+      customEmojis.listEmojis().catch(() => []),
     ]);
     const tagUserIds = [...new Set(rawPhotoTags.map((t) => t.taggedUserId))];
     const tagUserMap = tagUserIds.length ? await users.getUsersByIds(tagUserIds).catch(() => ({})) : {};
@@ -135,6 +151,41 @@ app.get(
     const visibleSnap = blockedIds.size > 0 ? (snap.items || []).filter((i) => !blockedIds.has(i.userId)) : (snap.items || []);
     const relatedMemories = item.status === 'approved' ? findRelatedMemories(visibleSnap, item, 6) : [];
     const neighbors = item.status === 'approved' ? findNeighborMemories(visibleSnap, item.id) : { prev: null, next: null };
+
+    // Alıntılanan anı (Quote / Remix) + bu anıya gelen yanıt anıları
+    let quotedMemory = null;
+    if (item.quotedMemoryId) {
+      let q = snap && snap.byId ? snap.byId.get(item.quotedMemoryId) : null;
+      if (!q) q = await db.getItemById(item.quotedMemoryId).catch(() => null);
+      const qBlocked = !!(q && q.userId && blockedIds.has(q.userId));
+      const qCollabBlocked = !!(q && q.collaboratorId && q.collabStatus === 'accepted' && blockedIds.has(q.collaboratorId));
+      if (q && db.isPubliclyVisible(q) && !qBlocked && !qCollabBlocked) {
+        const qSpoiler = !!q.isSpoiler;
+        quotedMemory = {
+          available: true,
+          id: q.id,
+          uploaderName: q.uploaderName,
+          caption: String(q.caption || '').slice(0, 100),
+          type: q.type,
+          isSpoiler: qSpoiler,
+          spoilerLabel: q.spoilerLabel || '',
+          thumbUrl: qSpoiler
+            ? null
+            : q.type === 'video'
+              ? (q.thumbnailUrl ? cloudImg(q.thumbnailUrl, 200) : videoPoster(q.url, 200))
+              : cloudImg(q.url, 200),
+        };
+      } else {
+        quotedMemory = { available: false };
+      }
+    }
+    const allQuoteReplies = item.status === 'approved'
+      ? visibleSnap
+          .filter((x) => x.quotedMemoryId === item.id && db.isPubliclyVisible(x))
+          .sort((a, b) => b.createdAt - a.createdAt)
+      : [];
+    const quoteReplyCount = allQuoteReplies.length;
+    const quoteReplies = allQuoteReplies.slice(0, 12);
     const visibleComments = blockedIds.size > 0 ? commentRows.filter((c) => !blockedIds.has(c.userId)) : commentRows;
     const ownerRaw = ownerMap[item.userId] || { username: item.uploaderName, avatarUrl: null, nameStyle: null, profileCustomization: {} };
     const ownerInfo = { ...ownerRaw, profileCustomization: normalizeCustomization(ownerRaw.profileCustomization) };
@@ -146,8 +197,15 @@ app.get(
     const isPendingCollab = !!v.id && item.collaboratorId === v.id && item.collabStatus === 'pending';
 
     const base = `${req.protocol}://${req.get('host')}`;
-    const ogImage = item.type === 'video' ? videoPoster(item.url, 1200) : cloudImg(item.url, 1200);
+    const isSpoiler = !!item.isSpoiler;
+    const rawOgImage = item.type === 'video'
+      ? (item.thumbnailUrl ? cloudImg(item.thumbnailUrl, 1200) : videoPoster(item.url, 1200))
+      : cloudImg(item.url, 1200);
+    const ogImage = isSpoiler ? `${base}/img/logo-192.png` : rawOgImage;
     const ogOwnerText = collaboratorInfo ? `${ownerInfo.username} ve ${collaboratorInfo.username}` : ownerInfo.username;
+    const ogDescription = isSpoiler
+      ? (item.spoilerLabel ? `Spoiler (${item.spoilerLabel}) — Görmek için CroShy Anı'nda aç` : 'Spoiler içerik — Görmek için CroShy Anı\'nda aç')
+      : String(item.caption || 'CroShy Anı\'nda paylaşılan bir anı').slice(0, 160);
     res.render('memory', {
       item,
       tags: item.tags || [],
@@ -164,6 +222,9 @@ app.get(
       commentTotal: countThread(thread),
       commentsDisabled: !!item.commentsDisabled,
       photoTags: resolvedPhotoTags,
+      quotedMemory,
+      quoteReplies,
+      quoteReplyCount,
       isScheduledFuture,
       relatedMemories,
       neighbors,
@@ -180,7 +241,7 @@ app.get(
       pageUrl: `${base}/m/${item.id}`,
       ogImage,
       ogTitle: `${ogOwnerText} bir anı paylaştı — CroShy Anı`,
-      ogDescription: String(item.caption || 'CroShy Anı\'nda paylaşılan bir anı').slice(0, 160),
+      ogDescription,
     });
   })
 );
@@ -280,7 +341,11 @@ app.post(
       audioUrl = rawAudioUrl;
       audioDurationSec = Math.min(VOICE_MAX_DURATION_SEC, Math.max(0.5, Math.round(dur * 10) / 10));
     }
-    if (body.length < 1 && !audioUrl) return res.status(400).json({ error: 'Yorum boş olamaz.' });
+    const gifCheck = gifsLib.sanitizeGifUrl(req.body.gifUrl, { cloudName: process.env.CLOUDINARY_CLOUD_NAME || '' });
+    if (!gifCheck.ok) return res.status(400).json({ error: gifCheck.error });
+    const gifUrl = gifCheck.url;
+
+    if (body.length < 1 && !audioUrl && !gifUrl) return res.status(400).json({ error: 'Yorum boş olamaz.' });
     if (body.length > 300) return res.status(400).json({ error: 'Yorum en fazla 300 karakter olabilir.' });
 
     // Yanıt: tek seviye — bir yanıta yanıt verilirse aynı üst yorumun altına eklenir
@@ -290,14 +355,15 @@ app.post(
       rootId = parent.parentId || parent.id;
     }
 
-    const c = await social.addComment({ itemId: item.id, userId: me.id, body, parentId: rootId, audioUrl, audioDurationSec });
+    const c = await social.addComment({ itemId: item.id, userId: me.id, body, parentId: rootId, audioUrl, audioDurationSec, gifUrl });
     typingStore.clearTyping(item.id, me.id);
     invalidateSnapshot();
 
-    // Bildirim ve bahsetme (mention) taramasını yanıtı bloklamadan arka planda yürüt
+    // Bildirim, puan ve bahsetme (mention) taramasını yanıtı bloklamadan arka planda yürüt
     const commentLink = `/m/${item.id}#comment-${c.id}`;
-    const snippet = body ? body.slice(0, 60) : 'Sesli yorum';
+    const snippet = body ? body.slice(0, 60) : (audioUrl ? 'Sesli yorum' : 'GIF yorum');
     runInBackground('comment-notifications', async () => {
+      pointsLib.awardPoints(me.id, 'comment', { dedupeKey: `comment:${c.id}` }).catch(() => {});
       const notified = new Set([me.id]);
       if (parent && parent.userId !== me.id) {
         notified.add(parent.userId);
@@ -335,6 +401,7 @@ app.post(
       body: c.body || '',
       audioUrl: c.audioUrl || null,
       audioDurationSec: c.audioDurationSec || null,
+      gifUrl: c.gifUrl || null,
       createdAt: c.createdAt,
       likes: 0,
       likedByMe: false,
@@ -479,8 +546,10 @@ app.post(
   requireUserApi,
   reactLimiter,
   asyncRoute(async (req, res) => {
-    const emoji = String(req.body.emoji || '');
-    if (!social.EMOJIS.includes(emoji)) return res.status(400).json({ error: 'Geçersiz tepki.' });
+    const emoji = String(req.body.emoji || '').trim();
+    const isStd = social.EMOJIS.includes(emoji);
+    const customHit = isStd ? null : await customEmojis.isValidCustomReaction(emoji);
+    if (!isStd && !customHit) return res.status(400).json({ error: 'Geçersiz tepki.' });
 
     const [item, me] = await Promise.all([db.getItemById(req.params.id), users.findUserById(req.session.userId)]);
     if (!item || !db.isPubliclyVisible(item)) return res.status(404).json({ error: 'Bulunamadı.' });
@@ -498,6 +567,29 @@ app.post(
       }
     }
     res.json({ ok: true, active: r.active, summary: await social.reactionSummary(item.id, me.id) });
+  })
+);
+
+// ---------- Özel Topluluk Emojileri (herkese açık önbellekli liste) ----------
+app.get(
+  '/api/emojis',
+  asyncRoute(async (req, res) => {
+    const list = await customEmojis.listEmojis().catch(() => []);
+    res.set('Cache-Control', 'public, max-age=60');
+    res.json({ emojis: list.map((e) => ({ id: e.id, shortcode: e.shortcode, imageUrl: e.imageUrl })) });
+  })
+);
+
+// ---------- Yorum GIF Arama Proxy (Tenor / Giphy / Yerleşik Güvenli Koleksiyon) ----------
+app.get(
+  '/api/gifs/search',
+  gifSearchLimiter,
+  asyncRoute(async (req, res) => {
+    const q = String(req.query.q || '').trim().slice(0, 60);
+    const limit = Math.max(1, Math.min(24, Number(req.query.limit) || 18));
+    const result = await gifsLib.searchGifs(q, { limit });
+    res.set('Cache-Control', 'public, max-age=60');
+    res.json({ ok: true, source: result.source, gifs: result.gifs });
   })
 );
 

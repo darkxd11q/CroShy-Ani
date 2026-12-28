@@ -46,13 +46,21 @@
   }
 
   function card(it) {
-    const a = el('a', 'search-card');
+    const a = el('a', 'search-card' + (it.isSpoiler ? ' is-spoiler-card' : ''));
     a.href = '/m/' + encodeURIComponent(it.id);
     const img = document.createElement('img');
-    img.src = it.type === 'video' ? poster(it.url, 480) : cloudImg(it.url, 480);
+    img.src = it.type === 'video'
+      ? (it.thumbnailUrl ? cloudImg(it.thumbnailUrl, 480) : poster(it.url, 480))
+      : cloudImg(it.url, 480);
     img.alt = it.caption || 'Anı';
     img.loading = 'lazy';
     a.appendChild(img);
+    if (it.isSpoiler) {
+      const sp = el('span', 'spoiler-mini-badge');
+      const eye = window.CroshyIcons ? window.CroshyIcons.svg('eye', 13) + ' ' : '';
+      sp.innerHTML = eye + (it.spoilerLabel ? it.spoilerLabel.replace(/[<>&]/g, '') : 'Spoiler');
+      a.appendChild(sp);
+    }
     if (it.type === 'video') a.appendChild(el('span', 'search-badge', '▶'));
     const meta = el('div', 'search-meta');
     meta.appendChild(el('strong', null, it.uploaderName));

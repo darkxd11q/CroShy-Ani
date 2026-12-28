@@ -3,10 +3,12 @@
 const crypto = require('crypto');
 
 const ACTIVE_WINDOW_MS = 90 * 1000; // Son 90 saniye içinde etkileşim/sayfa/kalp atışı gönderenler
+const PRESENCE_WINDOW_MS = 5 * 60 * 1000; // Canlı "Şu An Aktif" şeridi için son 5 dk
 const MAX_ENTRIES = 5000;
 const STATIC_SKIP_RE = /\.(css|js|png|jpe?g|gif|svg|ico|webp|woff2?|map|txt|webmanifest)$/i;
 
 const visitors = new Map();
+const loggedInPresence = new Map();
 
 function guestIdFor(req) {
   const ip = String((req && req.ip) || (req && req.socket && req.socket.remoteAddress) || '0.0.0.0');
@@ -19,6 +21,10 @@ function pruneExpired(now = Date.now()) {
   const cutoff = now - ACTIVE_WINDOW_MS;
   for (const [key, entry] of visitors) {
     if (entry.lastSeen < cutoff) visitors.delete(key);
+  }
+  const pCutoff = now - PRESENCE_WINDOW_MS;
+  for (const [uid, entry] of loggedInPresence) {
+    if (entry.lastSeen < pCutoff) loggedInPresence.delete(uid);
   }
 }
 
@@ -35,14 +41,24 @@ function touchVisitor(req, now = Date.now()) {
   if (s && s.userId) {
     // Aynı tarayıcı misafirken giriş yaptıysa eski misafir kaydını düşür (çift sayılmasın)
     visitors.delete(gKey);
-    const key = 'u:' + s.userId;
+    const uid = String(s.userId);
+    const uname = String(s.username || 'üye');
+    const key = 'u:' + uid;
     visitors.set(key, {
       key,
       isLoggedIn: true,
-      userId: String(s.userId),
-      username: String(s.username || 'üye'),
+      userId: uid,
+      username: uname,
       lastSeen: now,
     });
+    loggedInPresence.set(uid, { userId: uid, username: uname, lastSeen: now });
+    if (loggedInPresence.size > MAX_ENTRIES) {
+      pruneExpired(now);
+      if (loggedInPresence.size > MAX_ENTRIES) {
+        const oldest = loggedInPresence.keys().next().value;
+        if (oldest) loggedInPresence.delete(oldest);
+      }
+    }
   } else {
     visitors.set(gKey, {
       key: gKey,
@@ -89,8 +105,20 @@ function getActiveSummary(now = Date.now()) {
   };
 }
 
+function getRecentLoggedInUsers(now = Date.now(), windowMs = PRESENCE_WINDOW_MS) {
+  pruneExpired(now);
+  const cutoff = now - windowMs;
+  const list = [];
+  for (const entry of loggedInPresence.values()) {
+    if (entry.lastSeen >= cutoff) list.push({ ...entry });
+  }
+  list.sort((a, b) => b.lastSeen - a.lastSeen || a.username.localeCompare(b.username, 'tr'));
+  return list;
+}
+
 function _resetForTests() {
   visitors.clear();
+  loggedInPresence.clear();
 }
 
 const cleanupTimer = setInterval(() => pruneExpired(Date.now()), 30 * 1000);
@@ -98,8 +126,10 @@ if (cleanupTimer && typeof cleanupTimer.unref === 'function') cleanupTimer.unref
 
 module.exports = {
   ACTIVE_WINDOW_MS,
+  PRESENCE_WINDOW_MS,
   touchVisitor,
   getActiveSummary,
+  getRecentLoggedInUsers,
   pruneExpired,
   _resetForTests,
 };

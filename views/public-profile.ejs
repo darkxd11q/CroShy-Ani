@@ -310,13 +310,14 @@
     <% if (locals.pinned) { %>
       <section class="pinned-memory" aria-label="Vitrin anısı">
         <h2 class="profile-section-title"><svg class="ui-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 17v5M9 4h6l-1 6 3 3v2H7v-2l3-3-1-6z"/></svg> Vitrin anısı</h2>
-        <a class="pinned-card" href="/m/<%= pinned.id %>">
+        <a class="pinned-card<%= pinned.isSpoiler ? ' is-spoiler-card' : '' %>" href="/m/<%= pinned.id %>">
           <% if (pinned.type === 'video') { %>
-            <img src="<%= videoPoster(pinned.url, 900) %>" alt="<%= pinned.caption || 'Vitrin anısı' %>" />
+            <img src="<%= pinned.thumbnailUrl ? cloudImg(pinned.thumbnailUrl, 900) : videoPoster(pinned.url, 900) %>" alt="<%= pinned.caption || 'Vitrin anısı' %>" />
             <span class="pinned-play">▶</span>
           <% } else { %>
             <img src="<%= cloudImg(pinned.url, 900) %>" alt="<%= pinned.caption || 'Vitrin anısı' %>" />
           <% } %>
+          <% if (pinned.isSpoiler) { %><span class="spoiler-mini-badge"><svg class="ui-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg> <%= pinned.spoilerLabel || 'Spoiler' %></span><% } %>
           <span class="pinned-meta"><%= pinned.caption || '' %> <small><svg class="ui-ico" viewBox="0 0 24 24" width="12" height="12" fill="currentColor" stroke="none" aria-hidden="true"><path d="M12 20.4s-7.2-4.5-9.6-9.1C.8 8.1 2.7 4.8 6.1 4.8c2 0 3.4 1 4.1 2.2.7-1.2 2.1-2.2 4.1-2.2 3.4 0 5.3 3.3 3.7 6.5-2.4 4.6-9.6 9.1-9.6 9.1z"/></svg> <%= pinned.likes %></small></span>
         </a>
       </section>
@@ -335,24 +336,31 @@
     <% if (items.length === 0) { %>
       <div class="empty-state" style="margin-bottom: 40px;">Henüz onaylanmış bir anısı yok.</div>
     <% } else { %>
-      <div class="public-gallery">
+      <div class="cal-view-bar" id="publicCalendarToggle" role="group" aria-label="Görünüm seçimi">
+        <button type="button" class="view-btn active" data-cal-mode="grid" aria-pressed="true"><svg class="ui-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg> Izgara</button>
+        <button type="button" class="view-btn" data-cal-mode="calendar" aria-pressed="false"><svg class="ui-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg> Takvim</button>
+      </div>
+      <div class="public-gallery" id="publicMineGrid">
         <% items.forEach(function(item, idx) {
           var fx = Number.isFinite(Number(item.focalX)) ? item.focalX : 50;
           var fy = Number.isFinite(Number(item.focalY)) ? item.focalY : 50;
+          var vPost = item.thumbnailUrl ? _cImg(item.thumbnailUrl, 480) : _vPoster(item.url, 480);
         %>
-          <div class="public-item-card" data-index="<%= idx %>">
+          <div class="public-item-card<%= item.isSpoiler ? ' is-spoiler-card' : '' %>" data-index="<%= idx %>">
             <% if (item.type === 'video') { %>
-              <video src="<%= item.url %>" poster="<%= _vPoster(item.url, 480) %>" muted loop playsinline preload="metadata" style="object-position:<%= fx %>% <%= fy %>%;"></video>
+              <video src="<%= item.url %>" poster="<%= vPost %>" muted loop playsinline preload="metadata" style="object-position:<%= fx %>% <%= fy %>%;"></video>
               <div class="play-icon public-play-corner" aria-hidden="true">▶</div>
             <% } else { %>
               <img src="<%= _cImg(item.url, 480) %>" alt="<%= item.altText || item.caption || '' %>" loading="lazy" decoding="async" style="object-position:<%= fx %>% <%= fy %>%;" />
             <% } %>
+            <% if (item.isSpoiler) { %><span class="spoiler-mini-badge"><svg class="ui-ico" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg> <%= item.spoilerLabel || 'Spoiler' %></span><% } %>
             <span class="public-item-likes"><svg class="ui-ico" viewBox="0 0 24 24" width="12" height="12" fill="currentColor" stroke="none" aria-hidden="true"><path d="M12 20.4s-7.2-4.5-9.6-9.1C.8 8.1 2.7 4.8 6.1 4.8c2 0 3.4 1 4.1 2.2.7-1.2 2.1-2.2 4.1-2.2 3.4 0 5.3 3.3 3.7 6.5-2.4 4.6-9.6 9.1-9.6 9.1z"/></svg> <%= item.likes %></span>
             <% if (item.isCollab) { %><span class="public-item-collab" title="Ortak anı"><svg class="ui-ico" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></svg> Ortak</span><% } %>
             <% if (item.caption) { %><div class="public-item-caption"><%= item.caption %></div><% } %>
           </div>
         <% }) %>
       </div>
+      <div id="publicCalendarView" class="memory-calendar-host" hidden></div>
     <% } %>
     </div>
 
@@ -386,6 +394,7 @@
   <script src="/js/block-user.js"></script>
   <script>
     const PROFILE_ITEMS = <%- JSON.stringify(items).replace(/</g, '\\u003c') %>;
+    window.PROFILE_ITEMS = PROFILE_ITEMS;
     const PROFILE_HIGHLIGHTS = <%- JSON.stringify(locals.highlights || []).replace(/</g, '\\u003c') %>;
     document.querySelectorAll('.highlight-item').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -504,6 +513,7 @@
       });
     }
   </script>
+  <script src="/js/memory-calendar.js" defer></script>
   <script src="/js/cookie-banner.js"></script>
 </body>
 </html>

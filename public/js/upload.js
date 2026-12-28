@@ -41,6 +41,66 @@ let myLimits = null; // /api/me üzerinden gelen fiili (kişiye özel ya da gene
 let videoDuration = null; // saniye, sadece video seçiliyken
 let needsTrim = false;
 let dragIdx = -1;
+let quotedMemoryId = null;
+
+// ?quote=<id> ile gelindiyse alıntılanan anının küçük önizlemesini yükle
+const quotePreviewBox = document.getElementById('quotePreviewBox');
+(function initQuoteFromUrl() {
+  try {
+    const qid = new URLSearchParams(location.search).get('quote');
+    if (!qid || !quotePreviewBox) return;
+    fetch('/api/memory/' + encodeURIComponent(qid) + '/quote-preview')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (!d || !d.memory) return;
+        const m = d.memory;
+        quotedMemoryId = m.id;
+        quotePreviewBox.textContent = '';
+        const head = document.createElement('div');
+        head.className = 'quote-upload-head';
+        const kicker = document.createElement('span');
+        kicker.textContent = '@' + m.uploaderName + ' anısına yanıt veriyorsun';
+        const clearBtn = document.createElement('button');
+        clearBtn.type = 'button';
+        clearBtn.className = 'quote-upload-clear';
+        clearBtn.textContent = '×';
+        clearBtn.setAttribute('aria-label', 'Alıntıyı kaldır');
+        clearBtn.addEventListener('click', () => {
+          quotedMemoryId = null;
+          quotePreviewBox.hidden = true;
+          quotePreviewBox.textContent = '';
+        });
+        head.append(kicker, clearBtn);
+
+        const body = document.createElement('div');
+        body.className = 'quote-upload-body';
+        if (m.thumbUrl) {
+          const img = document.createElement('img');
+          img.src = m.thumbUrl;
+          img.alt = '';
+          img.className = 'quote-upload-thumb';
+          body.appendChild(img);
+        } else {
+          const fb = document.createElement('span');
+          fb.className = 'quote-upload-thumb quote-upload-thumb-fb';
+          fb.innerHTML = window.CroshyIcons ? window.CroshyIcons.svg(m.isSpoiler ? 'eye' : 'image', 18) : '';
+          body.appendChild(fb);
+        }
+        const meta = document.createElement('div');
+        meta.className = 'quote-upload-meta';
+        const who = document.createElement('strong');
+        who.textContent = '@' + m.uploaderName;
+        const cap = document.createElement('span');
+        cap.textContent = m.isSpoiler ? (m.spoilerLabel ? 'Spoiler: ' + m.spoilerLabel : 'Spoiler içerik') : (m.caption || 'Anı');
+        meta.append(who, cap);
+        body.appendChild(meta);
+
+        quotePreviewBox.append(head, body);
+        quotePreviewBox.hidden = false;
+      })
+      .catch(() => {});
+  } catch {}
+})();
 
 const toast = (msg, type) => {
   if (window.showToast) window.showToast(msg, type);
@@ -159,6 +219,98 @@ function validateAddition(existing, incomingFiles) {
   return null;
 }
 
+// ---------- Algısal Görsel Parmak İzi (9x8 gri-tonlu dHash) & Kopya Uyarısı ----------
+const duplicateWarningBox = document.getElementById('duplicateWarningBox');
+const duplicateWarningText = document.getElementById('duplicateWarningText');
+const duplicateMatchLink = document.getElementById('duplicateMatchLink');
+const duplicateConfirmCheck = document.getElementById('duplicateConfirmCheck');
+let duplicateMatchInfo = null;
+
+function computeImageDHash(file) {
+  return new Promise((resolve) => {
+    if (!file || !file.type || !file.type.startsWith('image/')) return resolve(null);
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = 9;
+        canvas.height = 8;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return resolve(null);
+        ctx.drawImage(img, 0, 0, 9, 8);
+        const data = ctx.getImageData(0, 0, 9, 8).data;
+        let hex = '';
+        for (let y = 0; y < 8; y++) {
+          let byteVal = 0;
+          for (let x = 0; x < 8; x++) {
+            const i1 = (y * 9 + x) * 4;
+            const i2 = (y * 9 + x + 1) * 4;
+            const g1 = data[i1] * 0.299 + data[i1 + 1] * 0.587 + data[i1 + 2] * 0.114;
+            const g2 = data[i2] * 0.299 + data[i2 + 1] * 0.587 + data[i2 + 2] * 0.114;
+            byteVal = (byteVal << 1) | (g1 > g2 ? 1 : 0);
+          }
+          hex += byteVal.toString(16).padStart(2, '0');
+        }
+        resolve(hex);
+      } catch {
+        resolve(null);
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      resolve(null);
+    };
+    img.src = url;
+  });
+}
+
+function updateDuplicateWarningUI(match) {
+  duplicateMatchInfo = match || null;
+  if (!duplicateWarningBox) return;
+  if (!match) {
+    duplicateWarningBox.hidden = true;
+    if (duplicateConfirmCheck) duplicateConfirmCheck.checked = false;
+    return;
+  }
+  duplicateWarningBox.hidden = false;
+  if (duplicateConfirmCheck) duplicateConfirmCheck.checked = false;
+  if (duplicateWarningText) {
+    duplicateWarningText.textContent =
+      'Bu görsele çok benzeyen bir anı zaten paylaşılmış — yine de göndermek istiyor musun?';
+  }
+  if (duplicateMatchLink) {
+    if (match.itemId) {
+      duplicateMatchLink.href = '/m/' + encodeURIComponent(match.itemId);
+      duplicateMatchLink.hidden = false;
+    } else {
+      duplicateMatchLink.hidden = true;
+    }
+  }
+}
+
+async function checkDuplicateEntry(entry) {
+  if (!entry || entry.type !== 'image') return;
+  const hash = await computeImageDHash(entry.file);
+  entry.mediaHash = hash;
+  if (!hash) return;
+  try {
+    const res = await fetch('/api/media/check-duplicate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mediaHash: hash }),
+    });
+    if (!res.ok) return;
+    const d = await res.json();
+    if (d && d.duplicate && d.match) {
+      entry.duplicateMatch = d.match;
+      updateDuplicateWarningUI(d.match);
+    }
+  } catch {}
+}
+
 async function addFiles(files) {
   const validFiles = files.filter((f) => f && f.type && (f.type.startsWith('image/') || f.type.startsWith('video/')));
   if (validFiles.length === 0) {
@@ -185,11 +337,15 @@ async function addFiles(files) {
       previewUrl,
       duration: null,
       needsTrim: false,
+      mediaHash: null,
+      duplicateMatch: null,
     };
     selectedItems.push(entry);
 
     if (type === 'video') {
       await inspectVideoEntry(entry);
+    } else {
+      checkDuplicateEntry(entry);
     }
   }
   renderQueue();
@@ -239,17 +395,93 @@ function moveItem(from, to) {
 function removeItem(idx) {
   const [removed] = selectedItems.splice(idx, 1);
   if (removed && removed.previewUrl) URL.revokeObjectURL(removed.previewUrl);
+  if (removed && removed.customThumbPreviewUrl) URL.revokeObjectURL(removed.customThumbPreviewUrl);
+  const nextDup = selectedItems.find((it) => it.duplicateMatch);
+  updateDuplicateWarningUI(nextDup ? nextDup.duplicateMatch : null);
   syncTrimVisibility();
   renderQueue();
 }
 
 function clearSelectedItems() {
-  selectedItems.forEach((it) => it.previewUrl && URL.revokeObjectURL(it.previewUrl));
+  selectedItems.forEach((it) => {
+    if (it.previewUrl) URL.revokeObjectURL(it.previewUrl);
+    if (it.customThumbPreviewUrl) URL.revokeObjectURL(it.customThumbPreviewUrl);
+  });
   selectedItems = [];
   videoDuration = null;
   needsTrim = false;
   trimField.style.display = 'none';
+  updateDuplicateWarningUI(null);
   renderQueue();
+}
+
+// ---------- Görünüm Modu (2 fotoğraf: Karusel vs Önce/Sonra) & Spoiler ----------
+const displayModeField = document.getElementById('displayModeField');
+const compareLabelsRow = document.getElementById('compareLabelsRow');
+const compareModeHint = document.getElementById('compareModeHint');
+const compareLabelLeft = document.getElementById('compareLabelLeft');
+const compareLabelRight = document.getElementById('compareLabelRight');
+const isSpoilerToggle = document.getElementById('isSpoilerToggle');
+const spoilerLabelWrap = document.getElementById('spoilerLabelWrap');
+const spoilerLabelInput = document.getElementById('spoilerLabelInput');
+let selectedDisplayMode = 'carousel';
+
+function setDisplayMode(mode) {
+  selectedDisplayMode = mode === 'compare' ? 'compare' : 'carousel';
+  if (displayModeField) {
+    displayModeField.querySelectorAll('[data-display-mode]').forEach((b) => {
+      const on = b.dataset.displayMode === selectedDisplayMode;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-checked', on ? 'true' : 'false');
+    });
+  }
+  const isCmp = selectedDisplayMode === 'compare';
+  if (compareLabelsRow) compareLabelsRow.hidden = !isCmp;
+  if (compareModeHint) compareModeHint.hidden = !isCmp;
+}
+
+function syncDisplayModeVisibility() {
+  const eligible = selectedItems.length === 2 && selectedItems.every((it) => it.type === 'image');
+  if (displayModeField) displayModeField.hidden = !eligible;
+  if (!eligible) setDisplayMode('carousel');
+}
+
+if (displayModeField) {
+  displayModeField.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-display-mode]');
+    if (btn) setDisplayMode(btn.dataset.displayMode);
+  });
+}
+if (isSpoilerToggle) {
+  isSpoilerToggle.addEventListener('change', () => {
+    if (spoilerLabelWrap) spoilerLabelWrap.hidden = !isSpoilerToggle.checked;
+  });
+}
+
+function captureVideoFrameToFile(videoEl, baseName) {
+  return new Promise((resolve, reject) => {
+    try {
+      const vw = videoEl.videoWidth || 1280;
+      const vh = videoEl.videoHeight || 720;
+      const scale = Math.min(1, 1280 / Math.max(vw, vh));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(vw * scale));
+      canvas.height = Math.max(1, Math.round(vh * scale));
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(videoEl, 0, 0, canvas.width, canvas.height);
+      canvas.toBlob(
+        (blob) => {
+          if (!blob) return reject(new Error('Video karesi yakalanamadı.'));
+          const safe = String(baseName || 'thumb').replace(/\.[^.]+$/, '') + '-kapak.jpg';
+          resolve(new File([blob], safe, { type: 'image/jpeg' }));
+        },
+        'image/jpeg',
+        0.88
+      );
+    } catch (err) {
+      reject(err);
+    }
+  });
 }
 
 const scheduledAtInput = document.getElementById('scheduledAt');
@@ -317,6 +549,7 @@ async function applyCanvasFilter(file, filterId) {
 }
 
 function renderQueue() {
+  syncDisplayModeVisibility();
   const count = selectedItems.length;
   if (count === 0) {
     filenameEl.textContent = '';
@@ -639,6 +872,25 @@ function renderQueue() {
       modeRow.appendChild(tagModeBtn);
 
       const isGif = /gif/i.test(entry.file.type) || /\.gif$/i.test(entry.file.name);
+      if (!isGif && window.CroshyMediaEditor) {
+        const editCanvasBtn = document.createElement('button');
+        editCanvasBtn.type = 'button';
+        editCanvasBtn.className = 'media-q-pill media-q-edit-btn';
+        editCanvasBtn.innerHTML =
+          (window.CroshyIcons ? window.CroshyIcons.svg('edit', 13) + ' ' : '') + 'Düzenle';
+        editCanvasBtn.addEventListener('click', () => {
+          window.CroshyMediaEditor.open(entry.file, {
+            onApply: (editedFile) => {
+              if (entry.previewUrl) URL.revokeObjectURL(entry.previewUrl);
+              entry.file = editedFile;
+              entry.previewUrl = URL.createObjectURL(editedFile);
+              toast('Fotoğraf düzenlemesi uygulandı.', 'ok');
+              renderQueue();
+            },
+          });
+        });
+        modeRow.appendChild(editCanvasBtn);
+      }
       if (!isGif) {
         const fRow = document.createElement('div');
         fRow.className = 'upload-filter-pills';
@@ -657,6 +909,106 @@ function renderQueue() {
         });
         extras.appendChild(fRow);
       }
+    } else if (entry.type === 'video') {
+      const thumbPickerBtn = document.createElement('button');
+      thumbPickerBtn.type = 'button';
+      thumbPickerBtn.className = 'media-q-pill' + (entry.customThumbFile ? ' active' : '');
+      thumbPickerBtn.innerHTML =
+        (window.CroshyIcons ? window.CroshyIcons.svg('camera', 13) + ' ' : '') +
+        (entry.customThumbFile ? 'Kapak Karesi Seçildi ✓' : 'Kapak Karesi Seç');
+      modeRow.appendChild(thumbPickerBtn);
+
+      const pickerBox = document.createElement('div');
+      pickerBox.className = 'thumb-picker-box';
+      pickerBox.hidden = !entry.thumbPickerOpen;
+
+      const pv = document.createElement('video');
+      pv.src = entry.previewUrl;
+      pv.muted = true;
+      pv.playsInline = true;
+      pv.preload = 'auto';
+      pv.className = 'thumb-picker-video';
+
+      const scrubRow = document.createElement('div');
+      scrubRow.className = 'thumb-picker-scrub';
+      const scrubRange = document.createElement('input');
+      scrubRange.type = 'range';
+      scrubRange.min = '0';
+      scrubRange.max = String(entry.duration || 10);
+      scrubRange.step = '0.1';
+      scrubRange.value = String(entry.thumbTime || 0);
+      scrubRange.className = 'thumb-scrubber';
+      scrubRange.setAttribute('aria-label', 'Kapak karesi zamanı');
+      const scrubTime = document.createElement('span');
+      scrubTime.className = 'thumb-picker-time';
+      scrubTime.textContent = formatTime(entry.thumbTime || 0) + ' / ' + formatTime(entry.duration || 0);
+      pv.addEventListener('loadedmetadata', () => {
+        const dur = Number.isFinite(pv.duration) && pv.duration > 0 ? pv.duration : (entry.duration || 1);
+        scrubRange.max = String(Math.max(0.1, dur));
+        scrubTime.textContent = formatTime(Number(scrubRange.value) || 0) + ' / ' + formatTime(dur);
+        if (entry.thumbTime) {
+          try { pv.currentTime = Math.min(dur, entry.thumbTime); } catch {}
+        }
+      });
+      scrubRange.addEventListener('input', () => {
+        const t = Number(scrubRange.value) || 0;
+        entry.thumbTime = t;
+        try { pv.currentTime = t; } catch {}
+        scrubTime.textContent = formatTime(t) + ' / ' + formatTime(Number(scrubRange.max) || 0);
+      });
+      scrubRow.append(scrubRange, scrubTime);
+
+      const pickerActs = document.createElement('div');
+      pickerActs.className = 'thumb-picker-actions';
+      const captureBtn = document.createElement('button');
+      captureBtn.type = 'button';
+      captureBtn.className = 'btn primary small';
+      captureBtn.textContent = 'Bu Kareyi Kapak Yap';
+
+      const clearThumbBtn = document.createElement('button');
+      clearThumbBtn.type = 'button';
+      clearThumbBtn.className = 'btn ghost small';
+      clearThumbBtn.textContent = 'Özel Kapağı Kaldır';
+      clearThumbBtn.hidden = !entry.customThumbFile;
+
+      const thumbPreviewRow = document.createElement('div');
+      thumbPreviewRow.className = 'thumb-picker-preview';
+      thumbPreviewRow.hidden = !entry.customThumbPreviewUrl;
+      if (entry.customThumbPreviewUrl) {
+        const tImg = document.createElement('img');
+        tImg.src = entry.customThumbPreviewUrl;
+        tImg.alt = 'Seçilen kapak karesi';
+        thumbPreviewRow.append(tImg, document.createTextNode(' Seçilen özel kapak'));
+      }
+
+      captureBtn.addEventListener('click', async () => {
+        try {
+          const captured = await captureVideoFrameToFile(pv, entry.file.name);
+          if (entry.customThumbPreviewUrl) URL.revokeObjectURL(entry.customThumbPreviewUrl);
+          entry.customThumbFile = captured;
+          entry.customThumbPreviewUrl = URL.createObjectURL(captured);
+          entry.thumbPickerOpen = true;
+          toast('Özel video kapak karesi seçildi.', 'ok');
+          renderQueue();
+        } catch (err) {
+          toast((err && err.message) || 'Kapak karesi yakalanamadı.', 'err');
+        }
+      });
+      clearThumbBtn.addEventListener('click', () => {
+        if (entry.customThumbPreviewUrl) URL.revokeObjectURL(entry.customThumbPreviewUrl);
+        entry.customThumbFile = null;
+        entry.customThumbPreviewUrl = null;
+        renderQueue();
+      });
+
+      thumbPickerBtn.addEventListener('click', () => {
+        entry.thumbPickerOpen = !entry.thumbPickerOpen;
+        pickerBox.hidden = !entry.thumbPickerOpen;
+      });
+
+      pickerActs.append(captureBtn, clearThumbBtn);
+      pickerBox.append(pv, scrubRow, pickerActs, thumbPreviewRow);
+      extras.appendChild(pickerBox);
     }
     modeRow.appendChild(modeHint);
     extras.prepend(modeRow);
@@ -863,6 +1215,25 @@ async function handleSubmit(mode) {
         trimmed = true;
       }
 
+      let thumbUrl = '';
+      let thumbPublicId = '';
+      if (resourceType === 'video' && entry.customThumbFile) {
+        try {
+          showStatus('Video kapak karesi yükleniyor…', 'info');
+          const thumbTarget = await cloudUploadTarget('thumb', 'image');
+          const tfd = new FormData();
+          tfd.append('file', entry.customThumbFile);
+          Object.entries(thumbTarget.fields).forEach(([k, v]) => tfd.append(k, v));
+          const tRes = await uploadWithProgress(thumbTarget.url, tfd, () => {});
+          if (tRes && tRes.secure_url) {
+            thumbUrl = tRes.secure_url;
+            thumbPublicId = tRes.public_id || '';
+          }
+        } catch (thumbErr) {
+          console.warn('Özel kapak yüklenemedi, varsayılan kullanılacak:', thumbErr && thumbErr.message);
+        }
+      }
+
       uploadedItems.push({
         url: finalUrl,
         publicId: cloudResult.public_id,
@@ -873,11 +1244,13 @@ async function handleSubmit(mode) {
         focalX: entry.focalX != null ? entry.focalX : 50,
         focalY: entry.focalY != null ? entry.focalY : 50,
         altText: (entry.altText || '').slice(0, 150),
+        ...(thumbUrl ? { thumbnailUrl: thumbUrl, thumbnailPublicId: thumbPublicId } : {}),
       });
     }
 
     submitBtn.textContent = isDraft ? 'Taslak kaydediliyor…' : 'Onaya gönderiliyor…';
     const first = uploadedItems[0];
+    const thumbItem = uploadedItems.find((u) => u.thumbnailUrl);
 
     const collabEl = document.getElementById('collaboratorInput');
     const collaboratorUsername = !isDraft && collabEl ? collabEl.value.trim().replace(/^@+/, '') : '';
@@ -890,6 +1263,27 @@ async function handleSubmit(mode) {
       }
     });
     const scheduledVal = !isDraft && scheduledAtInput && scheduledAtInput.value ? new Date(scheduledAtInput.value).getTime() : null;
+    const spoilerOn = !!(isSpoilerToggle && isSpoilerToggle.checked);
+    const spoilerLbl = spoilerOn && spoilerLabelInput ? spoilerLabelInput.value.trim().slice(0, 40) : '';
+    const canCompare = uploadedItems.length === 2 && uploadedItems.every((u) => u.type === 'image');
+    const displayMode = canCompare && selectedDisplayMode === 'compare' ? 'compare' : 'carousel';
+    const compareLabels = displayMode === 'compare'
+      ? [
+          ((compareLabelLeft && compareLabelLeft.value.trim()) || 'Önce').slice(0, 24),
+          ((compareLabelRight && compareLabelRight.value.trim()) || 'Sonra').slice(0, 24),
+        ]
+      : [];
+
+    if (!isDraft && duplicateMatchInfo && duplicateConfirmCheck && !duplicateConfirmCheck.checked) {
+      const msg = 'Benzer bir anı uyarısını onaylamak için kutucuğu işaretle.';
+      showStatus(msg, 'err');
+      toast(msg, 'warn');
+      if (duplicateWarningBox) duplicateWarningBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+
+    const primaryHashEntry = selectedItems.find((it) => it.type === 'image' && it.mediaHash);
+    const primaryMediaHash = primaryHashEntry ? primaryHashEntry.mediaHash : undefined;
 
     const res = await fetch(isDraft ? '/api/drafts' : '/api/submit', {
       method: 'POST',
@@ -904,6 +1298,14 @@ async function handleSubmit(mode) {
         focalX: first.focalX,
         focalY: first.focalY,
         altText: first.altText,
+        thumbnailUrl: thumbItem ? thumbItem.thumbnailUrl : undefined,
+        thumbnailPublicId: thumbItem ? thumbItem.thumbnailPublicId : undefined,
+        isSpoiler: spoilerOn,
+        spoilerLabel: spoilerLbl,
+        displayMode,
+        compareLabels,
+        quotedMemoryId: quotedMemoryId || undefined,
+        mediaHash: primaryMediaHash,
         mediaItems: uploadedItems,
         photoTags: photoTagsPayload,
         scheduledAt: scheduledVal && Number.isFinite(scheduledVal) ? scheduledVal : undefined,
@@ -928,6 +1330,10 @@ async function handleSubmit(mode) {
     toast(isDraft ? 'Taslak kaydedildi.' : 'Anın onaya gönderildi.', 'ok');
     clearAutosave();
     form.reset();
+    quotedMemoryId = null;
+    if (quotePreviewBox) { quotePreviewBox.hidden = true; quotePreviewBox.textContent = ''; }
+    if (spoilerLabelWrap) spoilerLabelWrap.hidden = true;
+    setDisplayMode('carousel');
     if (typeof syncCaptionCounter === 'function') syncCaptionCounter();
     if (window.uploadTags) window.uploadTags.setTags([]);
     clearSelectedItems();

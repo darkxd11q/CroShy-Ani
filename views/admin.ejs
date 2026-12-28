@@ -181,8 +181,8 @@
         <div class="empty-state">Şu an onay bekleyen anı yok 🎉</div>
       <% } %>
 
-      <% pending.forEach(function(item) { var mList = _mediaList(item); %>
-        <div class="pending-item" data-id="<%= item.id %>" data-media-count="<%= mList.length %>">
+      <% pending.forEach(function(item) { var mList = _mediaList(item); var _mFlags = Array.isArray(item.modFlags) ? item.modFlags : []; %>
+        <div class="pending-item<%= _mFlags.length > 0 ? ' has-mod-warning' : '' %>" data-id="<%= item.id %>" data-media-count="<%= mList.length %>">
           <div class="pending-media-strip <%= mList.length > 1 ? 'is-multi' : '' %>">
             <% mList.forEach(function(m, idx) { %>
               <div class="thumb"
@@ -205,6 +205,17 @@
           </div>
           <div class="info">
             <div class="name"><%= item.uploaderName %> <span style="color:var(--text-dim); font-weight:400;">— <%= _mediaLabel(mList, item.type) %></span></div>
+            <% if (_mFlags.length > 0) { %>
+              <div class="mod-flags-bar" role="status" aria-label="Otomatik moderasyon uyarıları">
+                <span class="mod-flag-head">⚠ Otomatik Uyarı</span>
+                <% _mFlags.forEach(function(fl) { %>
+                  <span class="mod-flag-pill sev-<%= fl.severity || 'medium' %>" title="<%= fl.detail || '' %>">
+                    <strong><%= fl.label || fl.code %></strong><% if (fl.detail) { %> · <%= fl.detail %><% } %>
+                    <% if (fl.matchId) { %> <a href="/m/<%= encodeURIComponent(fl.matchId) %>" target="_blank" rel="noopener">Karşılaştır ↗</a><% } %>
+                  </span>
+                <% }) %>
+              </div>
+            <% } %>
             <% if (item.caption) { %><div class="caption"><%= item.caption %></div><% } %>
             <div class="date">
               <%= new Date(item.createdAt).toLocaleString('tr-TR') %>
@@ -753,6 +764,39 @@
             <% }) %>
           </ol>
         <% } %>
+      </div>
+    </div>
+    <div class="admin-topbar" style="margin-top: 40px;">
+      <div>
+        <h2 style="margin:0;">Özel Topluluk Emojileri</h2>
+        <div class="admin-stat">Yorumlarda, açıklamalarda ve tepkilerde <code>:shortcode:</code> olarak kullanılabilen özel PNG / WebP / GIF emojileri</div>
+      </div>
+    </div>
+    <div class="upload-card" style="margin:0 0 24px;" id="customEmojiAdminBox">
+      <form id="customEmojiForm" class="admin-emoji-form">
+        <div class="field" style="margin:0; flex:1; min-width:170px;">
+          <label for="emojiShortcode">Kısayol (ör. croshy)</label>
+          <input type="text" id="emojiShortcode" placeholder="croshy_gg" pattern="[a-z0-9_]{2,24}" maxlength="24" required autocomplete="off" />
+        </div>
+        <div class="field" style="margin:0; flex:1; min-width:190px;">
+          <label for="emojiFile">Görsel (PNG / WebP / GIF, max 512 KB)</label>
+          <input type="file" id="emojiFile" accept="image/png,image/webp,image/gif,image/jpeg" required />
+        </div>
+        <button type="submit" class="btn primary" id="emojiUploadBtn" style="height:44px;">Emoji Ekle</button>
+      </form>
+      <div class="status-msg" id="emojiAdminStatus"></div>
+      <div class="admin-emoji-grid" id="adminEmojiGrid">
+        <% const _ceList = Array.isArray(locals.customEmojis) ? customEmojis : []; %>
+        <% if (_ceList.length === 0) { %>
+          <div class="empty-state" id="adminEmojiEmpty">Henüz özel topluluk emojisi eklenmemiş.</div>
+        <% } %>
+        <% _ceList.forEach(function(em) { %>
+          <div class="admin-emoji-card" data-emoji-id="<%= em.id %>">
+            <img class="custom-emoji admin-emoji-img" src="<%= em.imageUrl %>" alt=":<%= em.shortcode %>:" />
+            <code class="admin-emoji-code">:<%= em.shortcode %>:</code>
+            <button type="button" class="btn danger small" data-del-emoji="<%= em.id %>">Sil</button>
+          </div>
+        <% }) %>
       </div>
     </div>
     <% } %>

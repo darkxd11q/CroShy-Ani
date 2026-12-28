@@ -35,6 +35,14 @@
         <audio preload="metadata" src="<%= c.audioUrl %>"></audio>
       </div>
     <% } %>
+    <% if (c.gifUrl) { %>
+      <div class="comment-gif-wrap" data-gif-url="<%= c.gifUrl %>">
+        <button type="button" class="comment-gif-btn" aria-label="GIF büyüt">
+          <img class="comment-gif-img" src="<%= c.gifUrl %>" alt="Yorum GIF" loading="lazy" decoding="async" />
+          <span class="gif-badge-pill">GIF</span>
+        </button>
+      </div>
+    <% } %>
     <div class="comment-actions">
       <% if (canInteract) { %><button type="button" class="comment-act" data-reply="<%= c.id %>" data-name="<%= c.username %>">↩ Yanıtla</button><% } %>
       <% if (c.canEdit) { %><button type="button" class="comment-act" data-edit-comment="<%= c.id %>" data-body="<%= c.body || '' %>">Düzenle</button><% } %>

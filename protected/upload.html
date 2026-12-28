@@ -106,6 +106,7 @@
 
     <div class="upload-card">
       <form id="upload-form">
+        <div class="quote-upload-preview" id="quotePreviewBox" hidden aria-live="polite"></div>
         <div class="field">
           <label for="caption">Kısa not <span style="color:var(--accent-2);">*</span></label>
           <textarea id="caption" placeholder="Bu anla ilgili birkaç kelime… (zorunlu)" maxlength="200" required></textarea>
@@ -161,10 +162,45 @@
           </div>
         </div>
 
+        <div class="field display-mode-field" id="displayModeField" hidden>
+          <label>Görünüm Modu <small style="color:var(--text-dim); font-weight:400;">(2 fotoğraf seçildi)</small></label>
+          <div class="display-mode-toggle" role="radiogroup" aria-label="2 fotoğraf görünüm modu">
+            <button type="button" class="media-q-pill active" data-display-mode="carousel" role="radio" aria-checked="true">Karusel</button>
+            <button type="button" class="media-q-pill" data-display-mode="compare" role="radio" aria-checked="false">Önce / Sonra Kıyasla</button>
+          </div>
+          <div class="compare-labels-row" id="compareLabelsRow" hidden>
+            <input type="text" id="compareLabelLeft" maxlength="24" value="Önce" placeholder="Sol etiket (ör. Önce)" aria-label="Sol karşılaştırma etiketi" />
+            <input type="text" id="compareLabelRight" maxlength="24" value="Sonra" placeholder="Sağ etiket (ör. Sonra)" aria-label="Sağ karşılaştırma etiketi" />
+          </div>
+          <div class="hint" id="compareModeHint" style="color:var(--text-dim); font-size:0.78rem; margin-top:5px;" hidden>1. fotoğraf sol (Önce), 2. fotoğraf sağ (Sonra) olarak ortadan kaydırılabilir karşılaştırma sürgüsüyle gösterilir.</div>
+        </div>
+
+        <div class="field spoiler-field">
+          <label class="spoiler-check-row">
+            <input type="checkbox" id="isSpoilerToggle" />
+            <span><strong>Spoiler / Sürpriz olarak işaretle</strong> — Akışta ve anı sayfasında bulanık perdeyle gizlenir, tıklanınca açılır.</span>
+          </label>
+          <div class="spoiler-label-wrap" id="spoilerLabelWrap" hidden>
+            <input type="text" id="spoilerLabelInput" maxlength="40" placeholder="Kısa uyarı etiketi (isteğe bağlı, ör. Oyun Spoiler'ı)" autocomplete="off" />
+          </div>
+        </div>
+
         <div class="field">
           <label for="scheduledAt">İleri Tarihte Yayınla <small style="color:var(--text-dim); font-weight:400;">(isteğe bağlı, en fazla 30 gün)</small></label>
           <input type="datetime-local" id="scheduledAt" />
           <div class="hint" style="color:var(--text-dim); font-size:0.78rem; margin-top:5px;">Boş bırakırsan onaylanınca hemen yayınlanır. Seçersen belirtilen zamana kadar gizli kalır.</div>
+        </div>
+
+        <div class="duplicate-warn-box" id="duplicateWarningBox" role="alert" hidden>
+          <div class="duplicate-warn-text">
+            <strong>Benzer bir anı tespit edildi:</strong>
+            <span id="duplicateWarningText">Bu görsele çok benzeyen bir anı zaten paylaşılmış — yine de göndermek istiyor musun?</span>
+            <a id="duplicateMatchLink" href="#" target="_blank" rel="noopener" hidden>Mevcut anıyı gör ↗</a>
+          </div>
+          <label class="duplicate-confirm-row">
+            <input type="checkbox" id="duplicateConfirmCheck" />
+            <span>Evet, yine de göndermek istiyorum</span>
+          </label>
         </div>
 
         <button type="submit" class="btn primary" id="submitBtn" style="width:100%; justify-content:center;">
@@ -186,6 +222,7 @@
   <script src="/js/auto-login-badge.js"></script>
   <script src="/js/compress.js"></script>
   <script src="/js/cloud-upload.js"></script>
+  <script src="/js/media-editor.js"></script>
   <script src="/js/tag-input.js"></script>
   <script src="/js/mention-autocomplete.js"></script>
   <script src="/js/upload.js"></script>

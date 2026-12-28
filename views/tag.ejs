@@ -98,15 +98,19 @@
     <% } else { %>
       <div class="tag-grid-3">
         <% items.forEach(function(it) {
-          var list = Array.isArray(it.mediaItems) && it.mediaItems.length ? it.mediaItems : [{ url: it.url, type: it.type, focalX: it.focalX, focalY: it.focalY, altText: it.altText }];
+          var list = Array.isArray(it.mediaItems) && it.mediaItems.length ? it.mediaItems : [{ url: it.url, type: it.type, focalX: it.focalX, focalY: it.focalY, altText: it.altText, thumbnailUrl: it.thumbnailUrl }];
           var first = list[0];
           var fx = Number.isFinite(Number(first.focalX)) ? first.focalX : 50;
           var fy = Number.isFinite(Number(first.focalY)) ? first.focalY : 50;
-          var thumb = first.type === 'video' ? videoPoster(first.url, 540) : cloudImg(first.url, 540, { eco: !!locals.dataSaver });
+          var customThumb = first.thumbnailUrl || it.thumbnailUrl;
+          var thumb = first.type === 'video'
+            ? (customThumb ? cloudImg(customThumb, 540, { eco: !!locals.dataSaver }) : videoPoster(first.url, 540))
+            : cloudImg(first.url, 540, { eco: !!locals.dataSaver });
         %>
-          <a href="/m/<%= it.id %>" class="tag-grid-card">
+          <a href="/m/<%= it.id %>" class="tag-grid-card<%= it.isSpoiler ? ' is-spoiler-card' : '' %>">
             <div class="tag-grid-media">
               <img src="<%= thumb %>" alt="<%= first.altText || it.caption || ('#' + tag) %>" loading="lazy" style="object-position:<%= fx %>% <%= fy %>%;" />
+              <% if (it.isSpoiler) { %><span class="spoiler-mini-badge"><svg class="ui-ico" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg> <%= it.spoilerLabel || 'Spoiler' %></span><% } %>
               <% if (list.length > 1) { %>
                 <span class="tag-grid-badge" aria-label="Çoklu medya"><%= list.length %></span>
               <% } else if (first.type === 'video') { %>

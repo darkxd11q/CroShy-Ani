@@ -1,6 +1,8 @@
 // Web push: bildirim oluşturulunca kullanıcının kayıtlı cihazlarına da gönderilir.
 // VAPID anahtarları yoksa özellik tamamen kapalıdır (site normal çalışır).
 const pushSubs = require('../pushSubs');
+const users = require('../users');
+const { isNotificationEnabled, isInQuietHours, DEFAULT_NOTIFICATION_PREFS } = require('./lib/notificationPrefs');
 
 let wp = null;
 try {
@@ -23,8 +25,23 @@ function configure() {
   configured = true;
 }
 
-async function sendToUser(userId, { type, text, link }) {
+async function sendToUser(userId, { type, text, link, dedupeKey, prefs, now } = {}) {
   if (!isEnabled() || !PUSH_TYPES.has(type)) return { sent: 0 };
+  let effectivePrefs = prefs;
+  if (!effectivePrefs) {
+    try {
+      const u = await users.findUserById(userId);
+      effectivePrefs = (u && u.notificationPrefs) || DEFAULT_NOTIFICATION_PREFS;
+    } catch {
+      effectivePrefs = DEFAULT_NOTIFICATION_PREFS;
+    }
+  }
+  if (!isNotificationEnabled(effectivePrefs, { type, dedupeKey })) {
+    return { sent: 0, skipped: 'disabled' };
+  }
+  if (isInQuietHours(effectivePrefs, now != null ? now : Date.now())) {
+    return { sent: 0, skipped: 'quiet_hours' };
+  }
   configure();
   let subs;
   try {

@@ -202,6 +202,10 @@
           <div class="profile-stat-value"><%= totalLikes %></div>
           <div class="profile-stat-label">Toplam Beğeni</div>
         </div>
+        <button type="button" class="profile-stat-card profile-points-stat" id="openPointsHistoryBtn" aria-haspopup="dialog">
+          <div class="profile-stat-value"><span data-points-balance><%= Number(locals.pointsBalance || 0) %></span></div>
+          <div class="profile-stat-label">CroShy Puanı · Geçmiş</div>
+        </button>
       </div>
 
       <% if (locals.profileLevel) { %>
@@ -287,16 +291,21 @@
           <% if (items.length === 0) { %>
             <div class="empty-state">Henüz bir anı göndermedin.</div>
           <% } else { %>
-            <div class="profile-grid">
+            <div class="cal-view-bar" id="profileCalendarToggle" role="group" aria-label="Görünüm seçimi">
+              <button type="button" class="view-btn active" data-cal-mode="grid" aria-pressed="true"><svg class="ui-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg> Izgara</button>
+              <button type="button" class="view-btn" data-cal-mode="calendar" aria-pressed="false"><svg class="ui-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg> Takvim</button>
+            </div>
+            <div class="profile-grid" id="profileMineGrid">
               <% items.forEach(function(item) { %>
-                <div class="profile-item-card">
+                <div class="profile-item-card<%= item.isSpoiler ? ' is-spoiler-card' : '' %>">
                   <% if (item.status === 'approved') { %><a class="profile-item-media-link" href="/m/<%= encodeURIComponent(item.id) %>" aria-label="Anıyı aç"><% } %>
                   <% if (item.type === 'video') { %>
-                    <video src="<%= item.url %>" poster="<%= _vPoster(item.url, 420) %>" muted loop playsinline preload="metadata"></video>
+                    <video src="<%= item.url %>" poster="<%= item.thumbnailUrl ? _cImg(item.thumbnailUrl, 420) : _vPoster(item.url, 420) %>" muted loop playsinline preload="metadata"></video>
                   <% } else { %>
                     <img src="<%= _cImg(item.url, 420) %>" alt="" loading="lazy" decoding="async" />
                   <% } %>
                   <% if (item.status === 'approved') { %></a><% } %>
+                  <% if (item.isSpoiler) { %><span class="spoiler-mini-badge"><svg class="ui-ico" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg> <%= item.spoilerLabel || 'Spoiler' %></span><% } %>
                   <% if (item.scheduledAt && Number(item.scheduledAt) > Date.now()) { %>
                     <span class="profile-item-status is-scheduled">Zamanlanmış · <%= new Date(item.scheduledAt).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' }) %></span>
                   <% } else { %>
@@ -315,6 +324,7 @@
                 </div>
               <% }) %>
             </div>
+            <div id="profileCalendarView" class="memory-calendar-host" hidden></div>
           <% } %>
         </div>
 
@@ -324,12 +334,13 @@
           <% } else { %>
             <div class="profile-grid">
               <% likedItems.forEach(function(item) { %>
-                <a class="profile-item-card liked-item-card" href="/m/<%= encodeURIComponent(item.id) %>">
+                <a class="profile-item-card liked-item-card<%= item.isSpoiler ? ' is-spoiler-card' : '' %>" href="/m/<%= encodeURIComponent(item.id) %>">
                   <% if (item.type === 'video') { %>
-                    <video src="<%= item.url %>" poster="<%= _vPoster(item.url, 420) %>" muted loop playsinline preload="metadata"></video>
+                    <video src="<%= item.url %>" poster="<%= item.thumbnailUrl ? _cImg(item.thumbnailUrl, 420) : _vPoster(item.url, 420) %>" muted loop playsinline preload="metadata"></video>
                   <% } else { %>
                     <img src="<%= _cImg(item.url, 420) %>" alt="<%= item.caption || 'Beğenilen anı' %>" loading="lazy" decoding="async" />
                   <% } %>
+                  <% if (item.isSpoiler) { %><span class="spoiler-mini-badge"><svg class="ui-ico" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg> <%= item.spoilerLabel || 'Spoiler' %></span><% } %>
                   <span class="profile-item-status is-approved">@<%= item.uploaderName %></span>
                   <span class="profile-item-likes"><svg class="ui-ico" viewBox="0 0 24 24" width="12" height="12" fill="currentColor" stroke="none" aria-hidden="true"><path d="M12 20.4s-7.2-4.5-9.6-9.1C.8 8.1 2.7 4.8 6.1 4.8c2 0 3.4 1 4.1 2.2.7-1.2 2.1-2.2 4.1-2.2 3.4 0 5.3 3.3 3.7 6.5-2.4 4.6-9.6 9.1-9.6 9.1z"/></svg> <%= item.likes %></span>
                 </a>
@@ -349,14 +360,15 @@
           <% } else { %>
             <div class="profile-grid">
               <% archivedItems.forEach(function(item) { %>
-                <div class="profile-item-card" data-archived-card="<%= item.id %>">
+                <div class="profile-item-card<%= item.isSpoiler ? ' is-spoiler-card' : '' %>" data-archived-card="<%= item.id %>">
                   <a class="profile-item-media-link" href="/m/<%= encodeURIComponent(item.id) %>" aria-label="Arşivli anıyı aç">
                     <% if (item.type === 'video') { %>
-                      <video src="<%= item.url %>" poster="<%= _vPoster(item.url, 420) %>" muted loop playsinline preload="metadata"></video>
+                      <video src="<%= item.url %>" poster="<%= item.thumbnailUrl ? _cImg(item.thumbnailUrl, 420) : _vPoster(item.url, 420) %>" muted loop playsinline preload="metadata"></video>
                     <% } else { %>
                       <img src="<%= _cImg(item.url, 420) %>" alt="<%= item.caption || 'Arşivli anı' %>" loading="lazy" decoding="async" />
                     <% } %>
                   </a>
+                  <% if (item.isSpoiler) { %><span class="spoiler-mini-badge"><svg class="ui-ico" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg> <%= item.spoilerLabel || 'Spoiler' %></span><% } %>
                   <span class="profile-item-status is-pending">Arşivde</span>
                   <button type="button" class="btn small profile-unarchive-btn" data-unarchive-id="<%= item.id %>">Arşivden Çıkar</button>
                 </div>
@@ -383,12 +395,18 @@
       <summary class="acc-summary"><span><svg class="ui-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="8" cy="10" r="1"/><circle cx="12" cy="7" r="1"/><circle cx="16" cy="10" r="1"/><path d="M14.5 15a2 2 0 0 0-2 2c0 1.2.8 2 2 2h1a4 4 0 0 0 0-8"/></svg> Görünüm &amp; Profil Stüdyosu</span><span class="acc-hint">Afiş, dekorasyon, efekt, tema, sosyal hesaplar</span></summary>
       <div class="acc-body">
 
-      <div class="studio-wrap" id="profileStudio" data-username="<%= username %>" data-initial="<%= JSON.stringify(_pc) %>">
+      <% var _unlockedKeys = Array.isArray(locals.unlockedShopKeys) ? unlockedShopKeys : []; %>
+      <div class="studio-wrap" id="profileStudio" data-username="<%= username %>" data-initial="<%= JSON.stringify(_pc) %>" data-points="<%= Number(locals.pointsBalance || 0) %>" data-unlocked="<%= JSON.stringify(_unlockedKeys) %>">
         <div class="studio-head-row">
           <div>
             <h3 class="profile-section-title acc-sub" style="margin-top:0;"><svg class="ui-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3l1.5 5.5L19 10l-5.5 1.5L12 17l-1.5-5.5L5 10l5.5-1.5L12 3z"/></svg> Profil Stüdyosu (Canlı Önizleme)</h3>
             <p class="profile-section-sub" style="margin-bottom:0;">Afiş, avatar dekorasyonu, profil efekti, isim plakası, çift renkli profil teması, yazı tipi ve özel durumunu herkese açık profiline özgürce uygula.</p>
           </div>
+          <button type="button" class="points-pill-btn" id="studioPointsPill" data-open-points aria-haspopup="dialog" title="CroShy Puanı geçmişini gör">
+            <svg class="ui-ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5l1.4 3 3.1.4-2.3 2.1.6 3.1-2.8-1.5-2.8 1.5.6-3.1-2.3-2.1 3.1-.4L12 7.5z"/></svg>
+            <strong data-points-balance><%= Number(locals.pointsBalance || 0) %></strong>
+            <span>Puan</span>
+          </button>
         </div>
 
         <div class="studio-split">
@@ -425,6 +443,14 @@
                   </div>
                 </div>
               </div>
+            </div>
+
+            <div class="studio-shop-unlock-bar" id="studioShopUnlockBar" hidden>
+              <div class="studio-shop-unlock-info">
+                <svg class="ui-ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+                <span id="studioShopUnlockText">Önizleme modu</span>
+              </div>
+              <button type="button" class="btn primary small" id="studioShopUnlockBtn">Aç</button>
             </div>
 
             <div class="studio-sticky-bar">
@@ -534,6 +560,28 @@
                     <span class="studio-vc-label"><%= d.label %></span>
                   </button>
                 <% }) %>
+                <% (_cat.shopDecorations || []).forEach(function(d) {
+                  var _on = _pc.avatarDecoration === d.id;
+                  var _skey = 'avatarDecoration:' + d.id;
+                  var _unlocked = _unlockedKeys.includes(_skey);
+                %>
+                  <button type="button" class="studio-visual-card studio-opt studio-shop-card <%= _on ? 'active' : '' %> <%= _unlocked ? '' : 'is-shop-locked' %>" data-studio-field="avatarDecoration" data-studio-val="<%= d.id %>" data-shop-type="avatarDecoration" data-shop-id="<%= d.id %>" data-shop-cost="<%= d.cost %>" data-shop-label="<%= d.label %>" aria-pressed="<%= _on ? 'true' : 'false' %>">
+                    <span class="studio-vc-check" aria-hidden="true"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4L19 7"/></svg></span>
+                    <span class="shop-lock-badge" <%= _unlocked ? 'hidden' : '' %>><svg class="ui-ico" viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg> <%= d.cost %> Puan</span>
+                    <div class="studio-mini-card">
+                      <div class="mini-prof-banner"></div>
+                      <div class="mini-prof-body">
+                        <span class="avatar-deco-wrap mini-prof-deco" data-deco="<%= d.id %>"><span class="mini-prof-avatar"></span></span>
+                        <div class="mini-prof-lines">
+                          <span class="mini-bar mini-bar-name"></span>
+                          <span class="mini-bar mini-bar-sub"></span>
+                          <span class="mini-bar mini-bar-bio"></span>
+                        </div>
+                      </div>
+                    </div>
+                    <span class="studio-vc-label"><%= d.label %></span>
+                  </button>
+                <% }) %>
               </div>
             </div>
 
@@ -558,6 +606,29 @@
                     <span class="studio-vc-label"><%= ef.label %></span>
                   </button>
                 <% }) %>
+                <% (_cat.shopEffects || []).forEach(function(ef) {
+                  var _on = _pc.profileEffect === ef.id;
+                  var _skey = 'profileEffect:' + ef.id;
+                  var _unlocked = _unlockedKeys.includes(_skey);
+                %>
+                  <button type="button" class="studio-visual-card studio-opt studio-shop-card <%= _on ? 'active' : '' %> <%= _unlocked ? '' : 'is-shop-locked' %>" data-studio-field="profileEffect" data-studio-val="<%= ef.id %>" data-shop-type="profileEffect" data-shop-id="<%= ef.id %>" data-shop-cost="<%= ef.cost %>" data-shop-label="<%= ef.label %>" aria-pressed="<%= _on ? 'true' : 'false' %>">
+                    <span class="studio-vc-check" aria-hidden="true"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4L19 7"/></svg></span>
+                    <span class="shop-lock-badge" <%= _unlocked ? 'hidden' : '' %>><svg class="ui-ico" viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg> <%= ef.cost %> Puan</span>
+                    <div class="studio-mini-card profile-custom-card" data-effect="<%= ef.id %>">
+                      <div class="profile-effect-layer" aria-hidden="true"></div>
+                      <div class="mini-prof-banner"></div>
+                      <div class="mini-prof-body">
+                        <span class="mini-prof-avatar"></span>
+                        <div class="mini-prof-lines">
+                          <span class="mini-bar mini-bar-name"></span>
+                          <span class="mini-bar mini-bar-sub"></span>
+                          <span class="mini-bar mini-bar-bio"></span>
+                        </div>
+                      </div>
+                    </div>
+                    <span class="studio-vc-label"><%= ef.label %></span>
+                  </button>
+                <% }) %>
               </div>
             </div>
 
@@ -567,6 +638,28 @@
                 <% _cat.nameplates.forEach(function(np) { var _on = _pc.nameplate === np.id; %>
                   <button type="button" class="studio-visual-card studio-opt <%= _on ? 'active' : '' %>" data-studio-field="nameplate" data-studio-val="<%= np.id %>" aria-pressed="<%= _on ? 'true' : 'false' %>">
                     <span class="studio-vc-check" aria-hidden="true"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4L19 7"/></svg></span>
+                    <div class="studio-mini-card">
+                      <div class="mini-prof-banner"></div>
+                      <div class="mini-prof-body">
+                        <span class="mini-prof-avatar"></span>
+                        <div class="mini-prof-lines">
+                          <span class="nameplate-wrap mini-prof-nameplate" data-nameplate="<%= np.id %>"><span class="mini-bar mini-bar-name"></span></span>
+                          <span class="mini-bar mini-bar-sub"></span>
+                          <span class="mini-bar mini-bar-bio"></span>
+                        </div>
+                      </div>
+                    </div>
+                    <span class="studio-vc-label"><%= np.label %></span>
+                  </button>
+                <% }) %>
+                <% (_cat.shopNameplates || []).forEach(function(np) {
+                  var _on = _pc.nameplate === np.id;
+                  var _skey = 'nameplate:' + np.id;
+                  var _unlocked = _unlockedKeys.includes(_skey);
+                %>
+                  <button type="button" class="studio-visual-card studio-opt studio-shop-card <%= _on ? 'active' : '' %> <%= _unlocked ? '' : 'is-shop-locked' %>" data-studio-field="nameplate" data-studio-val="<%= np.id %>" data-shop-type="nameplate" data-shop-id="<%= np.id %>" data-shop-cost="<%= np.cost %>" data-shop-label="<%= np.label %>" aria-pressed="<%= _on ? 'true' : 'false' %>">
+                    <span class="studio-vc-check" aria-hidden="true"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4L19 7"/></svg></span>
+                    <span class="shop-lock-badge" <%= _unlocked ? 'hidden' : '' %>><svg class="ui-ico" viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg> <%= np.cost %> Puan</span>
                     <div class="studio-mini-card">
                       <div class="mini-prof-banner"></div>
                       <div class="mini-prof-body">
@@ -745,6 +838,39 @@
         <input type="checkbox" id="dataSaverToggle" />
         <span><strong>Veri Tasarrufu Modu</strong> — Videolar otomatik oynamaz (tıklayınca oynar), görseller daha düşük boyutta yüklenir ve üst barda fotoğraf yerine baş harf gösterilir.</span>
       </label>
+
+      <%
+        var _np = locals.notificationPrefs || {};
+        var _npList = Array.isArray(locals.NOTIFICATION_PREF_TOGGLES) ? NOTIFICATION_PREF_TOGGLES : [];
+      %>
+      <div class="notif-prefs-box" id="notifPrefsBox">
+        <h3 class="profile-section-title acc-sub">Bildirim Tercihleri &amp; Sessiz Saatler</h3>
+        <p class="profile-section-sub" style="margin-top:0;">Hangi olaylarda bildirim almak istediğini seç. Değişiklikler alttaki tek <strong>Kaydet</strong> çubuğuyla kaydedilir.</p>
+        <div class="notif-prefs-grid">
+          <% _npList.forEach(function(item) { var _on = _np[item.key] !== false; %>
+            <label class="notif-pref-item">
+              <input type="checkbox" data-notif-pref="<%= item.key %>" <%= _on ? 'checked' : '' %> />
+              <span><strong><%= item.label %></strong><small><%= item.desc %></small></span>
+            </label>
+          <% }) %>
+        </div>
+        <div class="quiet-hours-card">
+          <label class="quiet-toggle-row">
+            <input type="checkbox" id="notifQuietEnabled" <%= _np.quiet_enabled ? 'checked' : '' %> />
+            <span><strong>Sessiz Saatler (Rahatsız Etme · TR saati)</strong><small>Bu saat aralığında bildirimler çanına sessizce düşer, telefonuna push bildirimi gitmez.</small></span>
+          </label>
+          <div class="quiet-time-row">
+            <label class="quiet-time-field">
+              <span>Başlangıç</span>
+              <input type="time" id="notifQuietStart" value="<%= _np.quiet_start || '00:00' %>" />
+            </label>
+            <label class="quiet-time-field">
+              <span>Bitiş</span>
+              <input type="time" id="notifQuietEnd" value="<%= _np.quiet_end || '09:00' %>" />
+            </label>
+          </div>
+        </div>
+      </div>
     
       </div>
     </details>
@@ -867,6 +993,40 @@
     </div>
   </div>
 
+  <div class="report-modal points-modal" id="pointsHistoryModal" hidden role="dialog" aria-modal="true" aria-labelledby="pointsHistoryTitle">
+    <div class="report-card points-modal-card">
+      <div class="points-modal-head">
+        <h3 id="pointsHistoryTitle">CroShy Puanı</h3>
+        <button type="button" class="btn ghost small" id="pointsHistoryClose" aria-label="Kapat">×</button>
+      </div>
+      <div class="points-balance-hero">
+        <span class="points-balance-num" data-points-balance><%= Number(locals.pointsBalance || 0) %></span>
+        <span class="points-balance-lbl">Ücretsiz Topluluk Puanı</span>
+      </div>
+      <div class="points-rules-grid">
+        <span>Anı onaylandığında <strong>+25</strong></span>
+        <span>Yorum yazdığında (günlük limitli) <strong>+5</strong></span>
+        <span>Anın beğenildiğinde <strong>+2</strong></span>
+        <span>Haftalık rozet <strong>+100</strong></span>
+        <span>Geri bildirim kabulü <strong>+50</strong></span>
+      </div>
+      <h4 class="points-tx-title">Son İşlemler</h4>
+      <ul class="points-tx-list" id="pointsTxList">
+        <% const _ptx = Array.isArray(locals.pointTransactions) ? pointTransactions : []; %>
+        <% if (_ptx.length === 0) { %>
+          <li class="points-tx-empty">Henüz puan hareketi yok. Anı paylaşarak veya yorum yaparak puan kazanabilirsin.</li>
+        <% } else { %>
+          <% _ptx.forEach(function(tx) { %>
+            <li class="points-tx-item">
+              <span class="points-tx-label"><%= tx.label || tx.reason %></span>
+              <span class="points-tx-delta <%= tx.delta >= 0 ? 'is-pos' : 'is-neg' %>"><%= tx.delta >= 0 ? '+' + tx.delta : tx.delta %></span>
+            </li>
+          <% }) %>
+        <% } %>
+      </ul>
+    </div>
+  </div>
+
   <footer class="site">CroShy Anı · Bu sayfa ileride daha da geliştirilecek<span class="footer-links"> · <a href="/gizlilik">Gizlilik</a> · <a href="/kosullar">Şartlar</a> · <a href="/cerezler">Çerezler</a></span></footer>
 
   <div class="avatar-modal" id="avatarModal" hidden>
@@ -889,7 +1049,8 @@
       </div>
     </div>
   </div>
-  <script>window.AVATAR_CFG = { canGif: <%= locals.canGif ? 'true' : 'false' %>, maxBytes: 5242880, maxGifBytes: 8388608 };</script>
+  <script>window.AVATAR_CFG = { canGif: <%= locals.canGif ? 'true' : 'false' %>, maxBytes: 5242880, maxGifBytes: 8388608 }; window.PROFILE_CALENDAR_ITEMS = <%- JSON.stringify(items.map(function(it){ return { id: it.id, url: it.url, type: it.type, thumbnailUrl: it.thumbnailUrl || null, focalX: it.focalX, focalY: it.focalY, isSpoiler: !!it.isSpoiler, spoilerLabel: it.spoilerLabel || '', caption: it.caption || '', likes: it.likes || 0, status: it.status, createdAt: it.createdAt }; })).replace(/</g, '\\u003c') %>;</script>
+  <script src="/js/memory-calendar.js" defer></script>
   <script src="/js/tag-input.js"></script>
   <script src="/js/drafts.js"></script>
   <script src="/js/pin.js"></script>

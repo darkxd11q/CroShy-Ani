@@ -1,12 +1,34 @@
 // Anılar: liste, beğeni, gönderme.
 const { ABSOLUTE_VIDEO_CEILING_BYTES, SAFE_CLOUD_URL, app, asyncRoute, bans, cloudinary, createRateLimiter, crypto, db, effectiveLimitsFor, formatDuration, getSettingsSafe, likes, logs, requireUserApi, users, viewsStore } = require('../core');
-const { notifyAsync } = require('../notify');
+const { notifyAsync, runInBackground } = require('../notify');
+const pointsLib = require('../lib/points');
+const moderation = require('../lib/moderation');
 const { nextMidnightTR } = require('../lib/time');
 const { getSnapshot, invalidateSnapshot, createBrowse, getBrowse, seenKeyFor } = require('../snapshot');
 const { extractTags } = require('../lib/richtext');
 const { collectTags } = require('../lib/tags');
 const { checkMedia, extractMediaList, destroyMediaList } = require('../lib/mediaChecks');
+const { cloudImg, videoPoster } = require('../lib/cloud');
 const collections = require('../../collections');
+
+function buildQuotedPreview(q) {
+  const isSpoiler = !!q.isSpoiler;
+  return {
+    available: true,
+    id: q.id,
+    uploaderName: q.uploaderName,
+    caption: String(q.caption || '').slice(0, 90),
+    type: q.type,
+    isSpoiler,
+    spoilerLabel: q.spoilerLabel || '',
+    thumbUrl: isSpoiler
+      ? null
+      : q.type === 'video'
+        ? (q.thumbnailUrl ? cloudImg(q.thumbnailUrl, 160) : videoPoster(q.url, 160))
+        : cloudImg(q.url, 160),
+    createdAt: q.createdAt,
+  };
+}
 const blocks = require('../../blocks');
 const social = require('../../social');
 const photoTags = require('../../photoTags');
@@ -100,13 +122,61 @@ app.get(
     viewsStore.markSeen(pageIds, seenKey).catch((e) => console.error('markSeen hatası:', e.message));
 
     res.json({
-      items: pageItems.map((i) => ({ ...i, likedByMe: liked.has(i.id), savedByMe: saved.has(i.id) })),
+      items: pageItems.map((i) => {
+        let quotedMemory = null;
+        if (i.quotedMemoryId) {
+          const q = snap.byId.get(i.quotedMemoryId);
+          const qOk =
+            q &&
+            db.isPubliclyVisible(q) &&
+            !blockedIds.has(q.userId) &&
+            !(q.collaborator && blockedIds.has(q.collaborator.id));
+          quotedMemory = qOk ? buildQuotedPreview(q) : { available: false };
+        }
+        return { ...i, quotedMemory, likedByMe: liked.has(i.id), savedByMe: saved.has(i.id) };
+      }),
       total: visibleIds.length,
       offset,
       nextOffset: offset + pageIds.length,
       hasMore: offset + limit < visibleIds.length,
       token,
     });
+  })
+);
+
+// Yükleme ekranında (?quote=<id>) alıntılanan anının güvenli önizlemesi
+app.get(
+  '/api/memory/:id/quote-preview',
+  asyncRoute(async (req, res) => {
+    const uid = req.session && req.session.userId;
+    const [item, blockedIds] = await Promise.all([
+      db.getItemById(req.params.id),
+      uid ? blocks.getBlockedIds(uid) : Promise.resolve(new Set()),
+    ]);
+    if (!item || !db.isPubliclyVisible(item)) return res.status(404).json({ error: 'Alıntılanacak anı bulunamadı.' });
+    if (item.userId && blockedIds.has(item.userId)) return res.status(404).json({ error: 'Alıntılanacak anı bulunamadı.' });
+    if (uid && item.userId && item.userId !== uid) {
+      const theyBlocked = await blocks.isBlocked(item.userId, uid).catch(() => false);
+      if (theyBlocked) return res.status(404).json({ error: 'Alıntılanacak anı bulunamadı.' });
+    }
+    res.set('Cache-Control', 'private, max-age=30');
+    res.json({ ok: true, memory: buildQuotedPreview(item) });
+  })
+);
+
+// Yükleme öncesi hafif kopya görsel (dHash) kontrolü — yalnızca uyarı verir, engellemez
+app.post(
+  '/api/media/check-duplicate',
+  requireUserApi,
+  asyncRoute(async (req, res) => {
+    const hash = moderation.normalizeMediaHash(req.body && req.body.mediaHash);
+    if (!hash) return res.json({ ok: true, duplicate: false, match: null });
+    const snap = await getSnapshot().catch(() => null);
+    const pool = (snap && Array.isArray(snap.items) && snap.items.length > 0)
+      ? snap.items
+      : await db.getApprovedItems().catch(() => []);
+    const match = moderation.findDuplicateMatch(hash, pool);
+    res.json({ ok: true, duplicate: !!match, match });
   })
 );
 
@@ -130,6 +200,9 @@ app.post(
         link: `/m/${item.id}`,
         dedupeKey: `like:${item.id}:${user.id}`,
       });
+      runInBackground('points-like', () =>
+        pointsLib.awardPoints(item.userId, 'like', { dedupeKey: `like:${item.id}:${user.id}` })
+      );
     }
     res.json(result);
   })
@@ -203,8 +276,20 @@ app.post(
     const rootFocalY = db.clampPct(req.body.focalY != null ? req.body.focalY : (rawMediaMeta[0] && rawMediaMeta[0].focalY), 50);
     const rootAltText = db.cleanAltText(req.body.altText != null ? req.body.altText : (rawMediaMeta[0] && rawMediaMeta[0].altText));
 
+    const cloudName = process.env.CLOUDINARY_CLOUD_NAME || '';
+    const checkThumbUrl = (raw) => {
+      const clean = db.cleanThumbnailUrl(raw);
+      if (!clean) return '';
+      if (cloudName && !clean.startsWith(`https://res.cloudinary.com/${cloudName}/`)) return '';
+      return clean;
+    };
+    const rootThumbUrl = checkThumbUrl(req.body.thumbnailUrl);
+    const rootThumbPid = rootThumbUrl ? String(req.body.thumbnailPublicId || '').replace(/[^A-Za-z0-9_/\-.]/g, '').slice(0, 200) : '';
+
     const mediaList = extractMediaList(req.body).map((m, idx) => {
       const meta = rawMediaMeta[idx] || {};
+      const mThumb = m.type === 'video' ? (checkThumbUrl(meta.thumbnailUrl) || rootThumbUrl) : '';
+      const mThumbPid = mThumb ? String(meta.thumbnailPublicId || rootThumbPid || '').replace(/[^A-Za-z0-9_/\-.]/g, '').slice(0, 200) : '';
       return {
         url: m.url,
         publicId: m.publicId,
@@ -212,9 +297,16 @@ app.post(
         focalX: db.clampPct(meta.focalX != null ? meta.focalX : (idx === 0 ? rootFocalX : 50), 50),
         focalY: db.clampPct(meta.focalY != null ? meta.focalY : (idx === 0 ? rootFocalY : 50), 50),
         altText: db.cleanAltText(meta.altText != null ? meta.altText : (idx === 0 ? rootAltText : '')),
+        ...(mThumb ? { thumbnailUrl: mThumb, thumbnailPublicId: mThumbPid } : {}),
       };
     });
     const primary = mediaList[0];
+    const isSpoiler = !!req.body.isSpoiler;
+    const spoilerLabel = isSpoiler ? db.cleanSpoilerLabel(req.body.spoilerLabel) : '';
+    const displayMode = db.cleanDisplayMode(req.body.displayMode, mediaList);
+    const compareLabels = displayMode === 'compare' ? db.cleanCompareLabels(req.body.compareLabels) : [];
+    const effectiveThumbUrl = rootThumbUrl || (mediaList.find((m) => m.thumbnailUrl)?.thumbnailUrl || null);
+    const effectiveThumbPid = effectiveThumbUrl ? (rootThumbPid || (mediaList.find((m) => m.thumbnailPublicId)?.thumbnailPublicId || '')) : '';
     const { caption } = req.body;
     const cleanCaption = (caption || '').toString().trim();
     const kill = (why) => destroyMediaList(mediaList, cloudinary, why);
@@ -274,12 +366,58 @@ app.post(
       }
     }
 
+    // İsteğe bağlı alıntılanan anı (Quote / Remix Memory)
+    let quotedItem = null;
+    const rawQuotedId = String(req.body.quotedMemoryId || '').trim().slice(0, 64);
+    if (rawQuotedId) {
+      quotedItem = await db.getItemById(rawQuotedId);
+      if (!quotedItem || !db.isPubliclyVisible(quotedItem)) {
+        await kill('alıntılanan anı bulunamadı');
+        return res.status(400).json({ error: 'Alıntılanan anı bulunamadı veya yanıtlanamaz.' });
+      }
+      if (quotedItem.userId && quotedItem.userId !== uploader.id) {
+        const [iBlockedQ, qBlockedMe] = await Promise.all([
+          blocks.isBlocked(uploader.id, quotedItem.userId).catch(() => false),
+          blocks.isBlocked(quotedItem.userId, uploader.id).catch(() => false),
+        ]);
+        if (iBlockedQ || qBlockedMe) {
+          await kill('engelli alıntı anısı');
+          return res.status(400).json({ error: 'Bu anıya yanıt verilemez.' });
+        }
+      }
+    }
+
+    // Kopya görsel parmak izi (dHash) ve akıllı metin moderasyon işaretleri (reddetmez, admin kuyruğunda öne çıkarır)
+    const mediaHash = moderation.normalizeMediaHash(req.body.mediaHash);
+    const snapForMod = await getSnapshot().catch(() => null);
+    const approvedPool =
+      snapForMod && Array.isArray(snapForMod.items) && snapForMod.items.length > 0
+        ? snapForMod.items
+        : mediaHash
+          ? await db.getApprovedItems().catch(() => [])
+          : [];
+    const modFlags = moderation.buildModFlags({
+      caption: cleanCaption.slice(0, 200),
+      tags: tagRes.tags,
+      mediaHash,
+      approvedItems: approvedPool,
+    });
+
     const item = {
       id: crypto.randomUUID(),
       url: primary.url,
       publicId: primary.publicId,
       type: primary.type,
       mediaItems: mediaList,
+      thumbnailUrl: effectiveThumbUrl,
+      thumbnailPublicId: effectiveThumbPid,
+      isSpoiler,
+      spoilerLabel,
+      displayMode,
+      compareLabels,
+      quotedMemoryId: quotedItem ? quotedItem.id : null,
+      mediaHash,
+      modFlags,
       focalX: rootFocalX,
       focalY: rootFocalY,
       altText: rootAltText,
@@ -331,6 +469,15 @@ app.post(
         text: `${item.uploaderName} seni bir anıya ortak (collab) olarak davet etti 🤝`,
         link: `/m/${item.id}`,
         dedupeKey: `collab:${item.id}:${collaborator.id}`,
+      });
+    }
+
+    if (quotedItem && quotedItem.userId && quotedItem.userId !== uploader.id) {
+      notifyAsync(quotedItem.userId, {
+        type: 'quote',
+        text: `${item.uploaderName} anına yeni bir anıyla yanıt verdi`,
+        link: `/m/${item.id}`,
+        dedupeKey: `quote:${item.id}:${quotedItem.userId}`,
       });
     }
 
@@ -392,10 +539,27 @@ app.post(
     const tagRes = collectTags({ tagsInput: req.body && req.body.tags, caption: cleanCaption, required: true });
     if (tagRes.error) return res.status(400).json({ error: tagRes.error });
 
-    await db.updateMemoryDetails(item.id, me.id, { caption: cleanCaption, tags: tagRes.tags });
+    const hasSpoiler = req.body && typeof req.body.isSpoiler === 'boolean';
+    const nextSpoiler = hasSpoiler ? req.body.isSpoiler : !!item.isSpoiler;
+    const nextSpoilerLabel = hasSpoiler
+      ? (nextSpoiler ? db.cleanSpoilerLabel(req.body.spoilerLabel) : '')
+      : (item.spoilerLabel || '');
+
+    await db.updateMemoryDetails(item.id, me.id, {
+      caption: cleanCaption,
+      tags: tagRes.tags,
+      ...(hasSpoiler ? { isSpoiler: nextSpoiler, spoilerLabel: nextSpoilerLabel } : {}),
+    });
     invalidateSnapshot();
     const { renderRich } = require('../lib/richtext');
-    res.json({ ok: true, caption: cleanCaption, captionHtml: renderRich(cleanCaption), tags: tagRes.tags });
+    res.json({
+      ok: true,
+      caption: cleanCaption,
+      captionHtml: renderRich(cleanCaption),
+      tags: tagRes.tags,
+      isSpoiler: nextSpoiler,
+      spoilerLabel: nextSpoilerLabel,
+    });
   })
 );
 

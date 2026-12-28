@@ -11,6 +11,8 @@ const { buildWrapped, trYear } = require('../lib/wrapped');
 const { computeCommunityStats, computeLeaderboard } = require('../lib/communityStats');
 const { cloudImg, videoPoster } = require('../lib/cloud');
 const blocks = require('../../blocks');
+const activeUsers = require('../activeUsers');
+const { normalizeCustomization, statusLabelFor } = require('../lib/profileCustomization');
 
 app.locals.videoPoster = videoPoster;
 
@@ -44,7 +46,10 @@ app.get(
 );
 
 const pub = (i) => ({
-  id: i.id, url: i.url, type: i.type, uploaderName: i.uploaderName, uploaderAvatar: i.uploaderAvatar || null,
+  id: i.id, url: i.url, type: i.type, thumbnailUrl: i.thumbnailUrl || null,
+  isSpoiler: !!i.isSpoiler, spoilerLabel: i.spoilerLabel || '',
+  displayMode: i.displayMode || 'carousel', compareLabels: i.compareLabels || [],
+  uploaderName: i.uploaderName, uploaderAvatar: i.uploaderAvatar || null,
   caption: i.caption || '', tags: i.tags || [], likes: i.likes || 0, commentCount: i.commentCount || 0, createdAt: i.createdAt,
 });
 
@@ -69,6 +74,46 @@ app.get('/ara', renderSearch);
 app.get('/search', renderSearch);
 app.get('/liderler', (req, res) => res.render('leaderboard'));
 app.get('/leaderboard', (req, res) => res.render('leaderboard'));
+
+// Canlı "Şu An Aktif" şeridi: son 5 dk içinde istek atan girişli üyeler (en fazla 20).
+// Profil Stüdyosu özel durumu 'hidden' veya 'none' ("Gizli") olanlar ve engellenenler kesinlikle hariç tutulur.
+app.get(
+  '/api/presence/active',
+  asyncRoute(async (req, res) => {
+    const uid = req.session && req.session.userId;
+    const recent = activeUsers.getRecentLoggedInUsers().slice(0, 60);
+    if (recent.length === 0) {
+      res.set('Cache-Control', 'no-store');
+      return res.json({ users: [], count: 0, windowSec: Math.round(activeUsers.PRESENCE_WINDOW_MS / 1000) });
+    }
+    const [userMap, blockedIds] = await Promise.all([
+      core.users.getUsersByIds(recent.map((r) => r.userId)).catch(() => ({})),
+      uid ? blocks.getBlockedIds(uid).catch(() => new Set()) : Promise.resolve(new Set()),
+    ]);
+    const list = [];
+    for (const entry of recent) {
+      if (list.length >= 20) break;
+      if (blockedIds.has(entry.userId)) continue;
+      const u = userMap[entry.userId];
+      if (!u || u.banned) continue;
+      const rawCustom = u.profileCustomization && typeof u.profileCustomization === 'object' ? u.profileCustomization : {};
+      const rawState = String(rawCustom.statusState || '').trim().toLowerCase();
+      if (rawState === 'hidden' || rawState === 'none') continue;
+      const pc = normalizeCustomization(rawCustom);
+      const effState = rawState && rawState !== 'none' ? pc.statusState : 'online';
+      list.push({
+        username: u.username,
+        displayName: pc.displayName || u.username,
+        avatarUrl: u.avatarUrl ? cloudImg(u.avatarUrl, 96) : null,
+        statusState: effState,
+        statusLabel: statusLabelFor(effState) || 'Çevrimiçi',
+        statusText: pc.statusText || '',
+      });
+    }
+    res.set('Cache-Control', 'no-store');
+    res.json({ users: list, count: list.length, windowSec: Math.round(activeUsers.PRESENCE_WINDOW_MS / 1000) });
+  })
+);
 
 // Canlı akış kontrolü: sekme görünürken yeni onaylanmış anı var mı?
 app.get(
@@ -230,9 +275,15 @@ app.get(
         ? searchItems(visibleItems, itemQuery, { limit: 4, offset: 0 }).items.map((i) => ({
             id: i.id,
             type: i.type,
-            thumbUrl: i.type === 'video' ? videoPoster(i.url, 160) : cloudImg(i.url, 160),
+            isSpoiler: !!i.isSpoiler,
+            spoilerLabel: i.spoilerLabel || '',
+            thumbUrl: i.isSpoiler
+              ? null
+              : i.type === 'video'
+                ? (i.thumbnailUrl ? cloudImg(i.thumbnailUrl, 160) : videoPoster(i.url, 160))
+                : cloudImg(i.url, 160),
             uploaderName: i.uploaderName,
-            caption: (i.caption || '').slice(0, 72),
+            caption: i.isSpoiler ? (i.spoilerLabel ? `Spoiler: ${i.spoilerLabel}` : 'Spoiler içerik') : (i.caption || '').slice(0, 72),
             likes: i.likes || 0,
           }))
         : [];

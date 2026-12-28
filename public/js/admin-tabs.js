@@ -16,7 +16,7 @@
     [/şikayet|geri bildirim|onaylı anı|son silinen|bekle/i, 'mod'],
     [/hesap yönetimi|yasaklı|limit/i, 'users'],
     [/rozet|öne çıkan/i, 'badges'],
-    [/ayar/i, 'settings'],
+    [/ayar|emoji/i, 'settings'],
     [/yönetici|işlem kaydı/i, 'security'],
   ];
   const catFor = (el) => {

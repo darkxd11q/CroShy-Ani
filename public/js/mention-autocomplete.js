@@ -1,8 +1,8 @@
-// @kullanıcı ve #etiket otomatik tamamlama: yorum / yanıt / düzenleme kutularında ve anı açıklamasında.
+// @kullanıcı, #etiket ve :özel_emoji: otomatik tamamlama: yorum / yanıt / düzenleme kutularında ve anı açıklamasında.
 // Olay yetkilendirme (delegation) ile çalışır: sonradan açılan yanıt/düzenleme kutuları da otomatik desteklenir.
 (function () {
   const SELECTOR = '#commentBody, #caption, #editMemoryCaption, .reply-form textarea, .comment-edit-form textarea';
-  const TOKEN = /(^|[\s(])([@#])([\p{L}\p{N}_.\-]{0,24})$/u; // imlecin hemen önündeki "@ab" / "#ya" (e-posta ve kelime ortası sayılmaz)
+  const TOKEN = /(^|[\s(])([@#:])([\p{L}\p{N}_.\-]{0,24})$/u; // imlecin hemen önündeki "@ab" / "#ya" / ":cr"
   const DEBOUNCE_MS = 120;
   const CACHE_MS = 60 * 1000;
 
@@ -31,6 +31,7 @@
     const type = m[2];
     const query = m[3];
     if (type === '#' && /[.\-]/.test(query)) return null; // etiket yalnızca harf / rakam / _
+    if (type === ':' && /[^a-zA-Z0-9_]/.test(query)) return null;
     return { type, query, start: caret - query.length - 1 };
   }
 
@@ -91,6 +92,11 @@
           av = el('span', 'mention-avatar fallback', it.value.charAt(0).toUpperCase());
         }
         row.append(av, el('span', 'mention-name', '@' + it.value), el('small', 'mention-count', it.count + ' anı'));
+      } else if (it.kind === 'emoji') {
+        const im = el('img', 'custom-emoji mention-emoji-img');
+        im.src = it.imageUrl;
+        im.alt = ':' + it.value + ':';
+        row.append(im, el('span', 'mention-name', ':' + it.value + ':'), el('small', 'mention-count', 'emoji'));
       } else {
         row.append(el('span', 'mention-name', '#' + it.value), el('small', 'mention-count', it.count + ' anı'));
       }
@@ -122,7 +128,8 @@
     if (!t) return hide();
     const before = ta.value.slice(0, t.start);
     const after = ta.value.slice(ta.selectionStart);
-    let ins = (it.kind === 'user' ? '@' : '#') + it.value + (after.startsWith(' ') ? '' : ' ');
+    const bodyToken = it.kind === 'emoji' ? ':' + it.value + ':' : (it.kind === 'user' ? '@' : '#') + it.value;
+    let ins = bodyToken + (after.startsWith(' ') ? '' : ' ');
     let next = before + ins + after;
     if (ta.maxLength > 0 && next.length > ta.maxLength) {
       ins = ins.trimEnd(); // sınır doluysa sondaki boşluktan vazgeç
@@ -139,6 +146,19 @@
   }
 
   async function fetchSuggestions(type, q) {
+    if (type === ':') {
+      const hitAll = cache.get('::all');
+      let all = hitAll && Date.now() - hitAll.at < CACHE_MS ? hitAll.list : null;
+      if (!all) {
+        const res = await fetch('/api/emojis');
+        if (!res.ok) return null;
+        const d = await res.json();
+        all = (d.emojis || []).map((e) => ({ kind: 'emoji', value: e.shortcode, imageUrl: e.imageUrl }));
+        cache.set('::all', { at: Date.now(), list: all });
+      }
+      const ql = String(q || '').toLowerCase();
+      return all.filter((e) => !ql || e.value.includes(ql)).slice(0, 8);
+    }
     const key = type + ':' + q;
     const hit = cache.get(key);
     if (hit && Date.now() - hit.at < CACHE_MS) return hit.list;

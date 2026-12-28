@@ -41,7 +41,27 @@ app.post(
     const bad = await checkMedia({ body: req.body, limits, cloudinary, formatDuration, ceilingBytes: ABSOLUTE_VIDEO_CEILING_BYTES, safeUrl: SAFE_CLOUD_URL });
     if (bad) return res.status(bad.status).json({ error: bad.error });
 
-    const mediaList = extractMediaList(req.body).map((m) => ({ url: m.url, publicId: m.publicId, type: m.type }));
+    const rawMediaMeta = Array.isArray(req.body.mediaItems) ? req.body.mediaItems : [];
+    const cloudName = process.env.CLOUDINARY_CLOUD_NAME || '';
+    const checkThumb = (u) => {
+      const c = db.cleanThumbnailUrl(u);
+      return c && (!cloudName || c.startsWith(`https://res.cloudinary.com/${cloudName}/`)) ? c : '';
+    };
+    const rootThumb = checkThumb(req.body.thumbnailUrl);
+    const rootThumbPid = rootThumb ? String(req.body.thumbnailPublicId || '').replace(/[^A-Za-z0-9_/\-.]/g, '').slice(0, 200) : '';
+    const mediaList = extractMediaList(req.body).map((m, idx) => {
+      const meta = rawMediaMeta[idx] || {};
+      const mThumb = m.type === 'video' ? (checkThumb(meta.thumbnailUrl) || rootThumb) : '';
+      return {
+        url: m.url,
+        publicId: m.publicId,
+        type: m.type,
+        focalX: db.clampPct(meta.focalX, 50),
+        focalY: db.clampPct(meta.focalY, 50),
+        altText: db.cleanAltText(meta.altText),
+        ...(mThumb ? { thumbnailUrl: mThumb, thumbnailPublicId: String(meta.thumbnailPublicId || rootThumbPid || '').slice(0, 200) } : {}),
+      };
+    });
     const primary = mediaList[0];
     if ((await db.countDrafts(me.id)) >= DRAFT_MAX) {
       await destroyMediaList(mediaList, cloudinary, 'taslak limiti');
@@ -53,7 +73,32 @@ app.post(
       await destroyMediaList(mediaList, cloudinary, 'taslak etiketi');
       return res.status(400).json({ error: t.error });
     }
-    const draft = { id: crypto.randomUUID(), url: primary.url, publicId: primary.publicId, type: primary.type, mediaItems: mediaList, uploaderName: me.username, userId: me.id, ip: null, caption, tags: t.tags, status: 'draft', createdAt: Date.now() };
+    const isSpoiler = !!req.body.isSpoiler;
+    const spoilerLabel = isSpoiler ? db.cleanSpoilerLabel(req.body.spoilerLabel) : '';
+    const displayMode = db.cleanDisplayMode(req.body.displayMode, mediaList);
+    const compareLabels = displayMode === 'compare' ? db.cleanCompareLabels(req.body.compareLabels) : [];
+    const quotedMemoryId = String(req.body.quotedMemoryId || '').trim().slice(0, 64) || null;
+    const draft = {
+      id: crypto.randomUUID(),
+      url: primary.url,
+      publicId: primary.publicId,
+      type: primary.type,
+      mediaItems: mediaList,
+      thumbnailUrl: rootThumb || (mediaList.find((m) => m.thumbnailUrl)?.thumbnailUrl || null),
+      thumbnailPublicId: rootThumbPid || '',
+      isSpoiler,
+      spoilerLabel,
+      displayMode,
+      compareLabels,
+      quotedMemoryId,
+      uploaderName: me.username,
+      userId: me.id,
+      ip: null,
+      caption,
+      tags: t.tags,
+      status: 'draft',
+      createdAt: Date.now(),
+    };
     await db.insertItem(draft);
     res.json({ ok: true, draft: pub(draft) });
   })
